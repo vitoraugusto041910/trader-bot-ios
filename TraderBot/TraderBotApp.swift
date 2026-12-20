@@ -1,0 +1,30 @@
+import UIKit
+
+@main
+final class AppDelegate: UIResponder, UIApplicationDelegate {
+    var window: UIWindow?
+
+    static let pitchBlack = UIColor(red: 6.0 / 255.0, green: 9.0 / 255.0, blue: 12.0 / 255.0, alpha: 1.0)
+
+    func application(_ application: UIApplication,
+                     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        let window = UIWindow(frame: UIScreen.main.bounds)
+        window.backgroundColor = AppDelegate.pitchBlack
+        window.overrideUserInterfaceStyle = .dark
+        window.rootViewController = TraderBotViewController()
+        window.makeKeyAndVisible()
+        self.window = window
+        return true
+    }
+
+    func applicationWillResignActive(_ application: UIApplication) {
+        // Ao sair do primeiro plano, devolve o controle de brilho/bloqueio ao iOS.
+        application.isIdleTimerDisabled = false
+    }
+
+    func applicationDidBecomeActive(_ application: UIApplication) {
+        if let vc = window?.rootViewController as? TraderBotViewController {
+            vc.restoreKeepAwakeIfNeeded()
+        }
+    }
+}
