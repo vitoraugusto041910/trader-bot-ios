@@ -114,8 +114,9 @@ type Counters struct {
 type PersistedState struct {
 	CashUSD        float64       `json:"cash_usd"`
 	StartingUSD    float64       `json:"starting_usd"`
-	Universe       string        `json:"universe"` // "memecoins", "majors", "all"
-	Mode           string        `json:"mode"`     // "dual", "meme_sniper", "bounce", "fast"
+	Universe       string        `json:"universe"`          // "memecoins", "majors", "all"
+	Mode           string        `json:"mode"`              // "dual", "meme_sniper", "bounce", "fast"
+	Profile        string        `json:"profile,omitempty"` // "conservative", "medium", "aggressive" (v2.3)
 	Positions      []Position    `json:"positions"`
 	Trades         []TradeRecord `json:"trades"`
 	Feed           []FeedEvent   `json:"feed"`
@@ -129,6 +130,7 @@ type StatusResponse struct {
 	Running        bool           `json:"running"`
 	Universe       string         `json:"universe"`
 	Mode           string         `json:"mode"`
+	Profile        string         `json:"profile"`
 	SolGateOK      bool           `json:"sol_gate_ok"`
 	SolGateNote    string         `json:"sol_gate_note"`
 	CashUSD        float64        `json:"cash_usd"`

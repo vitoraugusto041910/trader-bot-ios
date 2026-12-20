@@ -1,7 +1,7 @@
 {
-  "version": "2.2.0",
-  "notes": "4º modo Rápido (1m) com vela fechada, spread ≤ 0.25% e stops ajustados",
+  "version": "2.3.0",
+  "notes": "3 perfis de risco (Conservador, Mediano e Arriscado) aplicados às 4 estratégias",
   "ios_html_url": "https://raw.githubusercontent.com/vitoraugusto041910/trader-bot-ios/main/TraderBot/Resources/index.html",
   "windows_exe_url": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/SolanaTrader.exe",
-  "updated_at": "2026-12-20T08:20:00-03:00"
+  "updated_at": "2026-12-20T10:30:00-03:00"
 }

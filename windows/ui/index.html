@@ -135,6 +135,16 @@
   .seg-btn.active {
     background: #162230; color: var(--text); box-shadow: inset 0 0 0 1px #27394d;
   }
+  /* v2.3: 3 perfis de risco */
+  #profileGroup { display: grid; grid-template-columns: 1fr 1fr 1fr; }
+  #profileGroup .seg-btn { padding: 5px 4px; }
+  #profileGroup .seg-btn.prof-conservative { background: rgba(56, 189, 248, 0.14); color: #7dd3fc; box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.4); }
+  #profileGroup .seg-btn.prof-medium { background: rgba(0, 230, 118, 0.14); color: var(--green); box-shadow: inset 0 0 0 1px rgba(0, 230, 118, 0.35); }
+  #profileGroup .seg-btn.prof-aggressive { background: rgba(245, 158, 11, 0.15); color: #fbbf24; box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.42); }
+  .profile-summary { font-family: var(--mono); font-size: 9.5px; color: var(--muted); text-align: center; margin-top: -2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .profile-summary.prof-conservative { color: #7dd3fc; }
+  .profile-summary.prof-medium { color: var(--green); }
+  .profile-summary.prof-aggressive { color: #fbbf24; }
   /* 4 modos de estratégia em grade 2x2 (legível no iPhone e no desktop) */
   #modeGroup { display: grid; grid-template-columns: 1fr 1fr; }
   #modeGroup .seg-btn { padding: 6px 4px; }
@@ -315,12 +325,12 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Solana Trader</span><span class="pill-paper" style="opacity:.8">v2.2</span>
+      <span class="brand-name">Solana Trader</span><span class="pill-paper" style="opacity:.8">v2.3</span>
       <span class="pill-paper">SIMULAÇÃO · PAPER</span>
     </div>
     <div class="top-right">
       <span id="connPill" class="conn-pill">● Jupiter + Gecko</span>
-      <button id="btnUpdate" class="btn-update" title="Verificar atualizações (v2.2.0)">↻ Atualizar</button>
+      <button id="btnUpdate" class="btn-update" title="Verificar atualizações (v2.3.0)">↻ Atualizar</button>
       <button id="btnReset" class="btn-reset" title="Zerar saldo para $100">Reset $100</button>
     </div>
   </header>
@@ -336,7 +346,7 @@
         <button class="seg-btn" data-univ="majors">Majors</button>
         <button class="seg-btn active" data-univ="all">Todos</button>
       </div>
-      <button id="btnTestBuy" class="btn-test-buy" title="Simular compra de $20 no par selecionado">⚡ Comprar $WIF</button>
+      <button id="btnTestBuy" class="btn-test-buy" title="Simular compra com a mão do perfil ativo (15%/20%/30% do saldo)">⚡ Comprar $WIF</button>
     </div>
     <div class="ctrl-row">
       <div class="seg-group" id="modeGroup">
@@ -346,6 +356,14 @@
         <button class="seg-btn" data-mode="fast">Rápido (1m)</button>
       </div>
     </div>
+    <div class="ctrl-row">
+      <div class="seg-group" id="profileGroup">
+        <button class="seg-btn" data-profile="conservative">Conservador</button>
+        <button class="seg-btn prof-medium" data-profile="medium">Mediano</button>
+        <button class="seg-btn" data-profile="aggressive">Arriscado</button>
+      </div>
+    </div>
+    <div id="profileSummary" class="profile-summary prof-medium">Mediano · mão 20% · máx 2 pos · spread ≤0.30%/0.25%</div>
   </section>
 
   <section class="hero">
@@ -560,6 +578,12 @@
       '</svg>';
   }
 
+  var PROFILES = {
+    conservative: { label: "Conservador", summary: "Conservador · mão 15% · máx 1 pos · spread ≤0.25%/0.20%" },
+    medium: { label: "Mediano", summary: "Mediano · mão 20% · máx 2 pos · spread ≤0.30%/0.25%" },
+    aggressive: { label: "Arriscado", summary: "Arriscado · mão 30% · máx 3 pos · spread ≤0.35%/0.30%" }
+  };
+
   function render() {
     if (!state) return;
 
@@ -600,6 +624,17 @@
       var mv = mBtns[m].getAttribute("data-mode");
       mBtns[m].className = "seg-btn" + (mv === state.mode ? " active" : "");
     }
+
+    // Profile buttons (v2.3)
+    var prof = PROFILES[state.profile] ? state.profile : "medium";
+    var pBtns = $("profileGroup").querySelectorAll("button[data-profile]");
+    for (var q = 0; q < pBtns.length; q++) {
+      var pv = pBtns[q].getAttribute("data-profile");
+      pBtns[q].className = "seg-btn" + (pv === prof ? " prof-" + pv : "");
+    }
+    var pSum = $("profileSummary");
+    pSum.textContent = PROFILES[prof].summary;
+    pSum.className = "profile-summary prof-" + prof;
 
     // Hero Balance
     var eq = Number(state.equity_usd || 0);
@@ -849,15 +884,32 @@
     }
   });
 
+  $("profileGroup").addEventListener("click", async function (ev) {
+    var btn = ev.target.closest("button[data-profile]");
+    if (!btn || busy) return;
+    var p = btn.getAttribute("data-profile");
+    busy = true;
+    try {
+      state = await api("/api/profile", "POST", { profile: p });
+      render();
+      showToast("Perfil: " + btn.textContent + " · posições abertas mantidas");
+    } catch (e) {
+      showToast("Erro: " + e.message);
+    } finally {
+      busy = false;
+    }
+  });
+
   $("btnTestBuy").addEventListener("click", async function () {
     if (busy) return;
     busy = true;
     $("btnTestBuy").disabled = true;
     try {
-      var res = await api("/api/sim-buy", "POST", { symbol: selectedSymbol, amount_usd: 20 });
+      var res = await api("/api/sim-buy", "POST", { symbol: selectedSymbol });
       state = res.status;
       render();
-      showToast("Compra simulada de $20 em $" + selectedSymbol + "!");
+      var bought = res.position ? Number(res.position.cost_usd || 0) : 0;
+      showToast("Compra simulada de $" + bought.toFixed(2) + " em $" + selectedSymbol + "!");
     } catch (e) {
       showToast("Erro: " + e.message);
     } finally {
@@ -869,7 +921,7 @@
   if ($("btnUpdate")) $("btnUpdate").addEventListener("click", onUpdateClick);
 
   // ---------------- Botão ↻ Atualizar (auto-update do .exe via /api/update/*) ----------------
-  var APP_VERSION = "2.2.0";
+  var APP_VERSION = "2.3.0";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 

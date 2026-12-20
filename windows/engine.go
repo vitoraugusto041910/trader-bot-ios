@@ -18,6 +18,7 @@ type Engine struct {
 	running        bool
 	universe       string // "memecoins", "majors", "all"
 	mode           string // "dual", "meme_sniper", "bounce", "fast"
+	profile        string // "conservative", "medium", "aggressive" (v2.3)
 	solGateOK      bool
 	solGateNote    string
 	cashUSD        float64
@@ -47,6 +48,7 @@ func NewEngine() *Engine {
 		running:     false,
 		universe:    "all",
 		mode:        "dual",
+		profile:     DefaultProfile,
 		solGateOK:   true,
 		solGateNote: "SOL 1h: aguardando leitura",
 		cashUSD:     StartingBalance,
@@ -124,6 +126,7 @@ func (e *Engine) loadState() {
 	if ps.Mode != "" {
 		e.mode = migrateMode(ps.Mode) // legacy v1 "rg2" -> "dual"; "fast" is valid again (v2.2)
 	}
+	e.profile = normalizeProfile(ps.Profile) // v2.2 states (sem perfil) -> Mediano
 	if ps.Version < 2 {
 		// One-time upgrade to v2 defaults: Dual (1h+15m) on Todos.
 		e.mode = "dual"
@@ -147,6 +150,7 @@ func (e *Engine) saveStateLocked() {
 		StartingUSD:    e.startingUSD,
 		Universe:       e.universe,
 		Mode:           e.mode,
+		Profile:        normalizeProfile(e.profile),
 		Positions:      e.positions,
 		Trades:         e.trades,
 		Feed:           e.feed,
@@ -388,7 +392,10 @@ func (e *Engine) refreshSolGate() (bool, string) {
 	if err != nil || len(solCandles) < 21 {
 		return true, "SOL 1h: OK (fallback)"
 	}
-	gateOK, note := evaluateSolTrendGate(solCandles)
+	e.mu.RLock()
+	prof := profileFor(e.profile)
+	e.mu.RUnlock()
+	gateOK, note := evaluateSolTrendGateP(solCandles, prof)
 	e.mu.Lock()
 	e.solGateOK = gateOK
 	e.solGateNote = note
@@ -433,6 +440,7 @@ func (e *Engine) RefreshMarketOnly() {
 	e.updatePositionsMarkLocked(prices)
 	mode := e.mode
 	univ := e.universe
+	profID := normalizeProfile(e.profile)
 	e.mu.Unlock()
 
 	solOK := true
@@ -443,7 +451,7 @@ func (e *Engine) RefreshMarketOnly() {
 	now = nowUnix()
 
 	for _, tok := range tokens {
-		te := e.evaluateTokenV2(tok, mode, solOK, now)
+		te := e.evaluateTokenV2(tok, mode, profID, solOK, now)
 		e.mu.Lock()
 		ps := e.pairs[tok.Symbol]
 		if px := prices[tok.Symbol]; px > 0 {
@@ -501,6 +509,8 @@ func (e *Engine) RunCycle() {
 	e.lastError = ""
 	mode := e.mode
 	univ := e.universe
+	profID := normalizeProfile(e.profile)
+	prof := profileFor(profID)
 	for sym, px := range prices {
 		if ps, ok := e.pairs[sym]; ok {
 			ps.Price = px
@@ -521,7 +531,7 @@ func (e *Engine) RunCycle() {
 
 	for _, tok := range tokens {
 		e.setStage("Filter")
-		te := e.evaluateTokenV2(tok, mode, solOK, nowUnix())
+		te := e.evaluateTokenV2(tok, mode, profID, solOK, nowUnix())
 		if !te.haveData {
 			e.mu.Lock()
 			e.counters.Blocked++
@@ -587,6 +597,7 @@ func (e *Engine) RunCycle() {
 		alreadyOpen := e.hasPositionLocked(tok.Symbol)
 		openCount := len(e.positions)
 		cash := e.cashUSD
+		equity := e.equityLocked()
 		isRunning := e.running
 		e.mu.Unlock()
 
@@ -607,10 +618,10 @@ func (e *Engine) RunCycle() {
 			e.mu.Unlock()
 			continue
 		}
-		if openCount >= MaxOpenPos {
+		if openCount >= prof.MaxOpen {
 			e.mu.Lock()
 			e.counters.Blocked++
-			e.pushFeedLocked("FILTER", "$"+tok.Symbol, te.tag+" · sinal, mas limite de 2 posições abertas", "BLOQ", "red")
+			e.pushFeedLocked("FILTER", "$"+tok.Symbol, fmt.Sprintf("%s · sinal, mas limite de %d posição(ões) aberta(s) (%s)", te.tag, prof.MaxOpen, prof.Label), "BLOQ", "red")
 			e.mu.Unlock()
 			continue
 		}
@@ -624,8 +635,9 @@ func (e *Engine) RunCycle() {
 
 		// Stage 3: Sniper execution
 		e.setStage("Sniper")
-		orderUSD := math.Min(TradeSizeUSD, cash-SolanaFeeUSD)
-		_, _ = e.executeBuy(tok, orderUSD, te.tag, "["+te.tag+"] "+ev.Reason, ev.SLPct, ev.TPPct, ev.TrailActPct, ev.TrailDistPct, ev.MaxHoldMin, ps.Price)
+		orderUSD := positionSizeUSD(equity, cash, prof)
+		tag := profileTag(te.tag, profID)
+		_, _ = e.executeBuy(tok, orderUSD, tag, "["+tag+"] "+ev.Reason, ev.SLPct, ev.TPPct, ev.TrailActPct, ev.TrailDistPct, ev.MaxHoldMin, ps.Price)
 	}
 
 	e.mu.Lock()
@@ -681,21 +693,26 @@ func (e *Engine) checkExits(prices map[string]float64) {
 	}
 }
 
+// SimBuy: amountUSD <= 0 => tamanho de mão do perfil ativo (% do patrimônio).
 func (e *Engine) SimBuy(symbol string, amountUSD float64) (*Position, error) {
 	symbol = strings.ToUpper(strings.TrimSpace(symbol))
 	tok, ok := findToken(symbol)
 	if !ok {
 		return nil, fmt.Errorf("par desconhecido: %s", symbol)
 	}
-	if amountUSD < 5.0 {
-		amountUSD = 5.0
-	}
-
 	e.mu.RLock()
 	cash := e.cashUSD
 	curMode := e.mode
+	profID := normalizeProfile(e.profile)
+	prof := profileFor(profID)
+	if amountUSD <= 0 {
+		amountUSD = positionSizeUSD(e.equityLocked(), cash, prof)
+	}
 	spot := e.pairs[tok.Symbol].Price
 	e.mu.RUnlock()
+	if amountUSD < MinOrderUSD {
+		amountUSD = MinOrderUSD
+	}
 
 	if cash < amountUSD+SolanaFeeUSD {
 		return nil, fmt.Errorf("saldo insuficiente ($%.2f disponível)", cash)
@@ -711,8 +728,8 @@ func (e *Engine) SimBuy(symbol string, amountUSD float64) (*Position, error) {
 	}
 
 	// Global spread guard: manual buys are blocked when the live Jupiter round-trip spread > 0.30%.
-	if sp, sErr := e.market.GetRoundTripSpreadPct(tok); sErr == nil && sp > MaxMemeSpreadPct {
-		msg := fmt.Sprintf("⛔ Compra manual bloqueada: spread $%s %.2f%% > %.2f%%", tok.Symbol, sp, MaxMemeSpreadPct)
+	if sp, sErr := e.market.GetRoundTripSpreadPct(tok); sErr == nil && sp > prof.Spread1hPct {
+		msg := fmt.Sprintf("⛔ Compra manual bloqueada: spread $%s %.2f%% > %.2f%% (%s)", tok.Symbol, sp, prof.Spread1hPct, prof.Label)
 		e.mu.Lock()
 		e.banner = BannerState{Kind: "stop", Text: msg, TS: nowUnix()}
 		e.pushFeedLocked("FILTER", "$"+tok.Symbol, msg, "BLOQ", "red")
@@ -721,9 +738,9 @@ func (e *Engine) SimBuy(symbol string, amountUSD float64) (*Position, error) {
 		return nil, fmt.Errorf("%s", msg)
 	}
 	_ = curMode
-	// Manual buys use the Meme Sniper exit profile (SL 4.5%, trailing +4%/3%, max 48h) and are tagged "Manual".
-	slPct, tpPct, trailAct, trailDist, maxHold := 4.5, 0.0, 4.0, 3.0, 48*60
-	strat := "Manual"
+	// Manual buys use the active profile's Meme Sniper exit profile (max 48h) and are tagged "Manual · <perfil>".
+	slPct, tpPct, trailAct, trailDist, maxHold := prof.SniperSL, 0.0, prof.SniperTrailAct, prof.SniperTrailDist, 48*60
+	strat := profileTag("Manual", profID)
 	pos, err := e.executeBuy(tok, amountUSD, strat, "Compra manual de teste", slPct, tpPct, trailAct, trailDist, maxHold, spot)
 	e.setStage("Idle")
 	return pos, err
@@ -910,6 +927,38 @@ func (e *Engine) executeClose(posID, exitReason string, fallbackSpot float64) (*
 	return &tr, nil
 }
 
+// SetProfile switches the risk profile. Open positions keep their own SL/TP/trailing/max hold and tag.
+func (e *Engine) SetProfile(profile string) error {
+	if !validProfile(profile) {
+		return fmt.Errorf("perfil inválido: %s", profile)
+	}
+	e.mu.Lock()
+	changed := normalizeProfile(e.profile) != profile
+	e.profile = profile
+	if changed {
+		p := profileFor(profile)
+		e.pushFeedLocked("SCAN", "PERFIL", "Alterado para "+p.summary()+" · posições abertas mantêm suas regras", strings.ToUpper(p.Abbr), "blue")
+	}
+	e.saveStateLocked()
+	e.mu.Unlock()
+
+	go e.RefreshMarketOnly()
+	return nil
+}
+
+// equityLocked = caixa + valor marcado das posições abertas. Caller holds e.mu.
+func (e *Engine) equityLocked() float64 {
+	eq := e.cashUSD
+	for _, p := range e.positions {
+		px := p.CurrentPrice
+		if px <= 0 {
+			px = p.EntryPrice
+		}
+		eq += p.Qty * px
+	}
+	return eq
+}
+
 func (e *Engine) hasPositionLocked(sym string) bool {
 	for _, p := range e.positions {
 		if p.Symbol == sym {
@@ -984,6 +1033,7 @@ func (e *Engine) Status() StatusResponse {
 		Running:        e.running,
 		Universe:       e.universe,
 		Mode:           e.mode,
+		Profile:        normalizeProfile(e.profile),
 		SolGateOK:      e.solGateOK,
 		SolGateNote:    e.solGateNote,
 		CashUSD:        e.cashUSD,
@@ -1055,8 +1105,9 @@ func engineTag(mode, eng string) string {
 }
 
 // evaluateTokenV2 fetches closed candles + live spread and evaluates the engine(s) of the current mode.
-func (e *Engine) evaluateTokenV2(tok TokenConfig, mode string, solOK bool, now int64) tokenEval {
+func (e *Engine) evaluateTokenV2(tok TokenConfig, mode string, profile string, solOK bool, now int64) tokenEval {
 	te := tokenEval{}
+	prof := profileFor(profile)
 	if sp, err := e.market.GetRoundTripSpreadPct(tok); err == nil {
 		te.spreadPct = sp
 		te.spreadOK = true
@@ -1064,9 +1115,9 @@ func (e *Engine) evaluateTokenV2(tok TokenConfig, mode string, solOK bool, now i
 	useA := modeUsesSniper(mode)
 	useB := modeUsesBounce(mode)
 	useF := modeUsesFast(mode)
-	fAllowed := useF && (!te.spreadOK || te.spreadPct <= MaxFastSpreadPct)
-	aAllowed := useA && (!te.spreadOK || te.spreadPct <= MaxMemeSpreadPct)
-	bAllowed := useB && (!te.spreadOK || te.spreadPct <= MaxBounceSpreadPct)
+	fAllowed := useF && (!te.spreadOK || te.spreadPct <= prof.SpreadShortPct)
+	aAllowed := useA && (!te.spreadOK || te.spreadPct <= prof.Spread1hPct)
+	bAllowed := useB && (!te.spreadOK || te.spreadPct <= prof.SpreadShortPct)
 
 	var evA, evB SignalEval
 	var c1h, c15 []Candle
@@ -1075,7 +1126,7 @@ func (e *Engine) evaluateTokenV2(tok TokenConfig, mode string, solOK bool, now i
 		if raw, err := e.market.GetCandles(tok.Pool, "1h", 72); err == nil && len(raw) > 0 {
 			c1h = raw
 			closed := closedCandles(raw, 3600, now)
-			evA = evaluateMemeSniper1h(closed, solOK)
+			evA = evaluateMemeSniper1hP(closed, solOK, prof)
 			okA = true
 		}
 	}
@@ -1083,7 +1134,7 @@ func (e *Engine) evaluateTokenV2(tok TokenConfig, mode string, solOK bool, now i
 		if raw, err := e.market.GetCandles(tok.Pool, "15m", 160); err == nil && len(raw) > 0 {
 			c15 = raw
 			closed := closedCandles(raw, 900, now)
-			evB = evaluateBounce15m(closed)
+			evB = evaluateBounce15mP(closed, prof)
 			okB = true
 		}
 	}
@@ -1094,14 +1145,14 @@ func (e *Engine) evaluateTokenV2(tok TokenConfig, mode string, solOK bool, now i
 		if raw, err := e.market.GetCandles(tok.Pool, "1m", 120); err == nil && len(raw) > 0 {
 			c1m = raw
 			closed := closedCandles(raw, 60, now)
-			evF = evaluateFast1m(closed)
+			evF = evaluateFast1mP(closed, prof)
 			okF = true
 		}
 		te.haveData = okF
 		te.chart = c1m
 		if !fAllowed {
 			te.blocked = true
-			te.blockNote = fmt.Sprintf("Spread %.2f%% > %.2f%% (bloqueado p/ Rápido 1m)", te.spreadPct, MaxFastSpreadPct)
+			te.blockNote = fmt.Sprintf("Spread %.2f%% > %.2f%% (bloqueado p/ Rápido 1m)", te.spreadPct, prof.SpreadShortPct)
 		}
 		if fAllowed && okF && evF.ShouldBuy {
 			te.ev = evF
@@ -1133,17 +1184,17 @@ func (e *Engine) evaluateTokenV2(tok TokenConfig, mode string, solOK bool, now i
 	case useA && useB:
 		if !aAllowed && !bAllowed {
 			te.blocked = true
-			te.blockNote = fmt.Sprintf("Spread %.2f%% > %.2f%% (bloqueado p/ Dual 1h e 15m)", te.spreadPct, MaxBounceSpreadPct)
+			te.blockNote = fmt.Sprintf("Spread %.2f%% > %.2f%% (bloqueado p/ Dual 1h e 15m)", te.spreadPct, prof.SpreadShortPct)
 		}
 	case useA:
 		if !aAllowed {
 			te.blocked = true
-			te.blockNote = fmt.Sprintf("Spread %.2f%% > %.2f%% (bloqueado)", te.spreadPct, MaxMemeSpreadPct)
+			te.blockNote = fmt.Sprintf("Spread %.2f%% > %.2f%% (bloqueado)", te.spreadPct, prof.Spread1hPct)
 		}
 	case useB:
 		if !bAllowed {
 			te.blocked = true
-			te.blockNote = fmt.Sprintf("Spread %.2f%% > %.2f%% (bloqueado p/ Bounce 15m)", te.spreadPct, MaxBounceSpreadPct)
+			te.blockNote = fmt.Sprintf("Spread %.2f%% > %.2f%% (bloqueado p/ Bounce 15m)", te.spreadPct, prof.SpreadShortPct)
 		}
 	}
 
@@ -1166,14 +1217,14 @@ func (e *Engine) evaluateTokenV2(tok TokenConfig, mode string, solOK bool, now i
 			if okA {
 				a := evA.Reason
 				if !aAllowed {
-					a = fmt.Sprintf("spread %.2f%% > %.2f%% bloq.", te.spreadPct, MaxMemeSpreadPct)
+					a = fmt.Sprintf("spread %.2f%% > %.2f%% bloq.", te.spreadPct, prof.Spread1hPct)
 				}
 				parts = append(parts, "1h: "+a)
 			}
 			if okB {
 				b := evB.Reason
 				if !bAllowed {
-					b = fmt.Sprintf("spread %.2f%% > %.2f%% bloq.", te.spreadPct, MaxBounceSpreadPct)
+					b = fmt.Sprintf("spread %.2f%% > %.2f%% bloq.", te.spreadPct, prof.SpreadShortPct)
 				} else if evB.ShouldBuy {
 					b = evB.Reason
 				}

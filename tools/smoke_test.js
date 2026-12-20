@@ -137,6 +137,55 @@ function check(name, cond, info) { results.push({ name, ok: !!cond, info }); con
   check("Todas as chamadas HTTP passaram pelo nativeFetch", nativeCalls.length > 10, { count: nativeCalls.length, hosts: [...new Set(nativeCalls.map((u) => new URL(u).host))] });
   check("Keep-awake nativo acionado ao iniciar/pausar", calls.includes("keepAwake:true") && calls.includes("keepAwake:false"));
 
+  // 7b. v2.3: perfis de risco Conservador / Mediano / Arriscado
+  Engine.stop();
+  const profTable = {};
+  for (const pid of ["conservative", "medium", "aggressive"]) {
+    const p = T.profileFor(pid);
+    profTable[pid] = { size: p.size_pct, max: p.max_open, spread: p.spread_1h + "/" + p.spread_short, sniperSL: p.sniper_sl, bounceRSI: p.bounce_rsi, fastRSI: p.fast_rsi };
+  }
+  check("Tabela dos 3 perfis (mão 15/20/30%, máx 1/2/3 pos, spread)",
+    profTable.conservative.size === 15 && profTable.conservative.max === 1 && profTable.conservative.spread === "0.25/0.2" &&
+    profTable.medium.size === 20 && profTable.medium.max === 2 && profTable.medium.spread === "0.3/0.25" &&
+    profTable.aggressive.size === 30 && profTable.aggressive.max === 3 && profTable.aggressive.spread === "0.35/0.3",
+    profTable);
+  Engine.reset();
+  check("Perfil padrão = Mediano", Engine.status().profile === "medium", Engine.status().profile);
+  let badProfile = false; try { Engine.setProfile("yolo"); } catch (e) { badProfile = true; }
+  check("Perfil inválido rejeitado", badProfile && Engine.status().profile === "medium");
+  const manual = {};
+  for (const pid of ["conservative", "medium", "aggressive"]) {
+    Engine.reset();
+    Engine.setProfile(pid);
+    try {
+      const mp = await Engine.simBuy("WIF");
+      manual[pid] = { cost: +mp.cost_usd.toFixed(2), tag: mp.strategy, slPct: +((1 - mp.stop_loss / mp.entry_price) * 100).toFixed(2) };
+      await Engine.simClose(mp.id);
+    } catch (e) { manual[pid] = "erro: " + e.message; }
+  }
+  const expSize = { conservative: 15, medium: 20, aggressive: 30 };
+  const expSL = { conservative: 3.5, medium: 4.5, aggressive: 6.0 };
+  check("Compra manual usa a mão do perfil (15/20/30% de $100) e SL do perfil",
+    ["conservative", "medium", "aggressive"].every((pid) => typeof manual[pid] === "object" && Math.abs(manual[pid].cost - expSize[pid]) < 0.01 && Math.abs(manual[pid].slPct - expSL[pid]) < 0.01 && / · (Cons\.|Med\.|Arrisc\.)$/.test(manual[pid].tag)),
+    manual);
+  // posições abertas não mudam ao trocar de perfil
+  Engine.reset(); Engine.setProfile("medium");
+  let keep = null;
+  try {
+    const kp = await Engine.simBuy("WIF");
+    const before = JSON.stringify({ sl: kp.stop_loss, tag: kp.strategy, mh: kp.max_hold_min });
+    Engine.setProfile("aggressive");
+    const after = Engine.E.positions[0];
+    keep = { before: JSON.parse(before), after: { sl: after.stop_loss, tag: after.strategy, mh: after.max_hold_min }, profile: Engine.status().profile };
+    await Engine.simClose(after.id);
+  } catch (e) { keep = "erro: " + e.message; }
+  check("Trocar perfil mantém SL/tag/tempo das posições abertas", typeof keep === "object" && JSON.stringify(keep.before) === JSON.stringify(keep.after) && keep.profile === "aggressive", keep);
+  Engine.reset(); Engine.setProfile("aggressive"); Engine.saveState();
+  await sleep(100);
+  const savedProf = JSON.parse(store.trader_bot_state_v1 || "null");
+  const envP = makeEnv(store); await sleep(400);
+  check("Perfil persistido em UserDefaults e restaurado ao reabrir", savedProf && savedProf.profile === "aggressive" && envP.Engine.status().profile === "aggressive", savedProf && savedProf.profile);
+  Engine.setProfile("medium");
   const failed = results.filter((r) => !r.ok).length;
   console.log("\nRESULTADO: " + (results.length - failed) + "/" + results.length + " OK");
   process.exit(failed ? 1 : 0);

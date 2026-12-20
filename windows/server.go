@@ -72,6 +72,25 @@ func startHTTPServer(engine *Engine, port int) (string, *http.Server, error) {
 		writeJSON(w, http.StatusOK, engine.Status())
 	})
 
+	mux.HandleFunc("/api/profile", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		var body struct {
+			Profile string `json:"profile"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		if err := engine.SetProfile(body.Profile); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, engine.Status())
+	})
+
 	mux.HandleFunc("/api/universe", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -116,9 +135,7 @@ func startHTTPServer(engine *Engine, port int) (string, *http.Server, error) {
 		if body.Symbol == "" {
 			body.Symbol = "WIF"
 		}
-		if body.AmountUSD <= 0 {
-			body.AmountUSD = TradeSizeUSD
-		}
+		// amount_usd omitido/<=0 => tamanho de mão do perfil ativo (v2.3)
 		pos, err := engine.SimBuy(body.Symbol, body.AmountUSD)
 		if err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})

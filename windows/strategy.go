@@ -168,8 +168,17 @@ func closedCandles(c []Candle, stepSec, now int64) []Candle {
 	return c
 }
 
-// evaluateSolTrendGate checks the last CLOSED SOL 1h candle: close > EMA(20) OR 4h return > -2.0%.
+// evaluateSolTrendGate checks the last CLOSED SOL 1h candle with the Mediano gate (v2.2 rules).
 func evaluateSolTrendGate(sol1h []Candle) (bool, string) {
+	return evaluateSolTrendGateP(sol1h, profileFor(DefaultProfile))
+}
+
+// evaluateSolTrendGateP applies the profile gate on the last CLOSED SOL 1h candle:
+//
+//	Conservador (strict): SOL > EMA20 && ret4h > -1.0%
+//	Mediano (balanced):   SOL > EMA20 || ret4h > -2.0%
+//	Arriscado (relaxed):  SOL > EMA20 || ret4h > -3.5%
+func evaluateSolTrendGateP(sol1h []Candle, p RiskProfile) (bool, string) {
 	n := len(sol1h)
 	if n < 21 {
 		return true, "SOL 1h: OK (aquecendo)"
@@ -185,7 +194,10 @@ func evaluateSolTrendGate(sol1h []Candle) (bool, string) {
 		ret4h = (cNow/closes[n-5] - 1.0) * 100.0
 	}
 	aboveEMA := cNow > ema20[n-1]
-	ok := aboveEMA || ret4h > -2.0
+	ok := aboveEMA || ret4h > p.SolRet4h
+	if p.SolStrict {
+		ok = aboveEMA && ret4h > p.SolRet4h
+	}
 	if ok {
 		return true, fmt.Sprintf("SOL 1h fechada OK (4h %+.2f%%)", ret4h)
 	}
@@ -198,13 +210,19 @@ func evaluateSolTrendGate(sol1h []Candle) (bool, string) {
 // closed volume >= 1.6x SMA(20) of previous 20 closed candles, SOL closed gate.
 // SL 4.5%, trailing activates at +4.0% and follows 3.0% below peak, max hold 48h.
 func evaluateMemeSniper1h(candles1h []Candle, solGateOK bool) SignalEval {
+	return evaluateMemeSniper1hP(candles1h, solGateOK, profileFor(DefaultProfile))
+}
+
+// evaluateMemeSniper1hP — Engine A with the profile parameters (lookback, volume mult, exits).
+// Volume is always compared with SMA(20) of the previous 20 closed candles.
+func evaluateMemeSniper1hP(candles1h []Candle, solGateOK bool, p RiskProfile) SignalEval {
 	ev := SignalEval{
 		StrategyName: "Meme Sniper",
 		Regime:       "Meme 1h BO20",
-		SLPct:        4.5,
+		SLPct:        p.SniperSL,
 		TPPct:        0.0,
-		TrailActPct:  4.0,
-		TrailDistPct: 3.0,
+		TrailActPct:  p.SniperTrailAct,
+		TrailDistPct: p.SniperTrailDist,
 		MaxHoldMin:   48 * 60,
 	}
 	n := len(candles1h)
@@ -222,11 +240,14 @@ func evaluateMemeSniper1h(candles1h []Candle, solGateOK bool) SignalEval {
 
 	cur := candles1h[n-1] // last CLOSED candle
 	high20 := 0.0
-	volSum := 0.0
-	for i := n - 21; i < n-1; i++ {
+	lb := p.SniperLookback
+	for i := n - 1 - lb; i < n-1; i++ {
 		if candles1h[i].High > high20 {
 			high20 = candles1h[i].High
 		}
+	}
+	volSum := 0.0
+	for i := n - 21; i < n-1; i++ {
 		volSum += candles1h[i].Volume
 	}
 	avgVol := volSum / 20.0
@@ -242,9 +263,9 @@ func evaluateMemeSniper1h(candles1h []Candle, solGateOK bool) SignalEval {
 		return ev
 	}
 
-	if high20 > 0 && cur.Close > high20 && (avgVol == 0 || volRatio >= 1.6) {
+	if high20 > 0 && cur.Close > high20 && (avgVol == 0 || volRatio >= p.SniperVolMult) {
 		ev.ShouldBuy = true
-		ev.Reason = fmt.Sprintf("Rompimento 20h (vela fechada) · vol fech. %.1fx · trail +4%%/3%%", volRatio)
+		ev.Reason = fmt.Sprintf("Rompimento %dh (vela fechada) · vol fech. %.1fx · trail +%.1f%%/%.1f%%", lb, volRatio, p.SniperTrailAct, p.SniperTrailDist)
 		ev.Readiness = 96
 		return ev
 	}
@@ -258,7 +279,7 @@ func evaluateMemeSniper1h(candles1h []Candle, solGateOK bool) SignalEval {
 		readiness += 8
 	}
 	ev.Readiness = math.Min(82, readiness)
-	ev.Reason = fmt.Sprintf("esp. romp. 20h (-%.2f%%) · vol fech. %.1fx", distPct, volRatio)
+	ev.Reason = fmt.Sprintf("esp. romp. %dh (-%.2f%%) · vol fech. %.1fx", lb, distPct, volRatio)
 	return ev
 }
 
@@ -267,12 +288,17 @@ func evaluateMemeSniper1h(candles1h []Candle, solGateOK bool) SignalEval {
 // Last CLOSED 15m candle: low <= lower BB(20,2); RSI14 <= 25 on it or the previous closed candle;
 // close > open AND close > previous closed close. SL -1.5%, no TP, max hold 12h.
 func evaluateBounce15m(candles15m []Candle) SignalEval {
+	return evaluateBounce15mP(candles15m, profileFor(DefaultProfile))
+}
+
+// evaluateBounce15mP — Engine B with the profile RSI threshold and exits.
+func evaluateBounce15mP(candles15m []Candle, p RiskProfile) SignalEval {
 	ev := SignalEval{
 		StrategyName: "Bounce 15m",
 		Regime:       "Bounce 15m",
-		SLPct:        1.5,
+		SLPct:        p.BounceSL,
 		TPPct:        0.0,
-		MaxHoldMin:   12 * 60,
+		MaxHoldMin:   p.BounceMaxHold,
 	}
 	n := len(candles15m)
 	if n < 25 {
@@ -292,7 +318,7 @@ func evaluateBounce15m(candles15m []Candle) SignalEval {
 	cur := candles15m[n-1]
 	prev := candles15m[n-2]
 	touch := cur.Low <= lowerNow
-	oversold := rsiNow <= 25.0 || rsiPrev <= 25.0
+	oversold := rsiNow <= p.BounceRSI || rsiPrev <= p.BounceRSI
 	green := cur.Close > cur.Open && cur.Close > prev.Close
 
 	if touch && oversold && green {
@@ -311,7 +337,7 @@ func evaluateBounce15m(candles15m []Candle) SignalEval {
 	ev.Readiness = math.Min(80, math.Max(15, readiness))
 	why := "esp. toque BB inf."
 	if touch && !oversold {
-		why = "tocou BB mas RSI > 25"
+		why = fmt.Sprintf("tocou BB mas RSI > %.0f", p.BounceRSI)
 	} else if touch && oversold && !green {
 		why = "sobrevendido, esp. vela verde"
 	}
@@ -331,14 +357,20 @@ func evaluateBounce15m(candles15m []Candle) SignalEval {
 //
 // Exits: SL -1.2%, TP +1.8%, trailing activates at +1.1% trailing 0.55% below peak, max hold 30 min.
 func evaluateFast1m(candles1m []Candle) SignalEval {
+	return evaluateFast1mP(candles1m, profileFor(DefaultProfile))
+}
+
+// evaluateFast1mP — Rápido (1m) with the profile parameters (lookback, volume mult, RSI, exits).
+// Volume is always compared with SMA(10) of the previous 10 closed candles.
+func evaluateFast1mP(candles1m []Candle, p RiskProfile) SignalEval {
 	ev := SignalEval{
 		StrategyName: "Rápido 1m",
 		Regime:       "Rápido 1m",
-		SLPct:        1.2,
-		TPPct:        1.8,
-		TrailActPct:  1.1,
-		TrailDistPct: 0.55,
-		MaxHoldMin:   30,
+		SLPct:        p.FastSL,
+		TPPct:        p.FastTP,
+		TrailActPct:  p.FastTrailAct,
+		TrailDistPct: p.FastTrailDist,
+		MaxHoldMin:   p.FastMaxHold,
 	}
 	n := len(candles1m)
 	if n < 25 {
@@ -355,12 +387,15 @@ func evaluateFast1m(candles1m []Candle) SignalEval {
 	green := cur.Close > cur.Open
 
 	// Setup A
-	hh := candles1m[n-11].High
-	volSum := 0.0
-	for i := n - 11; i < n-1; i++ {
+	lb := p.FastLookback
+	hh := candles1m[n-1-lb].High
+	for i := n - 1 - lb; i < n-1; i++ {
 		if candles1m[i].High > hh {
 			hh = candles1m[i].High
 		}
+	}
+	volSum := 0.0
+	for i := n - 11; i < n-1; i++ {
 		volSum += candles1m[i].Volume
 	}
 	volSMA := volSum / 10.0
@@ -371,7 +406,7 @@ func evaluateFast1m(candles1m []Candle) SignalEval {
 	ema5 := calcEMA(closes, 5)
 	ema13 := calcEMA(closes, 13)
 	breakout := cur.Close > hh
-	volOK := volSMA > 0 && cur.Volume >= 1.5*volSMA
+	volOK := volSMA > 0 && cur.Volume >= p.FastVolMult*volSMA
 	trendUp := ema5[n-1] > ema13[n-1]
 	setupA := breakout && green && volOK && trendUp
 
@@ -380,14 +415,14 @@ func evaluateFast1m(candles1m []Candle) SignalEval {
 	rsiPrev := calcRSI(closes[:n-1], 14)
 	ev.RSI = rsiNow
 	_, _, lowerNow, _ := calcBB(closes, 20, 2.0)
-	oversold := rsiNow <= 25.0 || rsiPrev <= 25.0
+	oversold := rsiNow <= p.FastRSI || rsiPrev <= p.FastRSI
 	touch := cur.Low <= lowerNow
 	snapGreen := green && cur.Close > prev.Close
 	setupB := oversold && touch && snapGreen
 
 	if setupA {
 		ev.ShouldBuy = true
-		ev.Reason = fmt.Sprintf("Rompimento 1m (10 velas) · vol fech. %.1fx · EMA5>EMA13", volRatio)
+		ev.Reason = fmt.Sprintf("Rompimento 1m (%d velas) · vol fech. %.1fx · EMA5>EMA13", lb, volRatio)
 		ev.Readiness = 95
 		return ev
 	}
@@ -405,7 +440,7 @@ func evaluateFast1m(candles1m []Candle) SignalEval {
 		}
 		readiness = math.Max(20, 70-dist*30)
 	}
-	if volRatio >= 1.5 {
+	if volRatio >= p.FastVolMult {
 		readiness += 6
 	}
 	if trendUp {
@@ -415,7 +450,7 @@ func evaluateFast1m(candles1m []Candle) SignalEval {
 		readiness = math.Max(readiness, 25+(40-rsiNow)*2.5)
 	}
 	ev.Readiness = math.Min(82, readiness)
-	why := "esp. rompimento 10 velas 1m"
+	why := fmt.Sprintf("esp. rompimento %d velas 1m", lb)
 	if breakout && !volOK {
 		why = "rompeu, vol fraco"
 	} else if breakout && volOK && !trendUp {
