@@ -1,13 +1,25 @@
+import Foundation
 import UIKit
 import WebKit
 
-/// Controlador principal: WKWebView em tela cheia + pontes nativas (HTTP, persistência, tela ativa).
+/// Controlador principal: WKWebView em tela cheia + pontes nativas (HTTP, persistência, tela ativa, atualização OTA).
 final class TraderBotViewController: UIViewController, WKNavigationDelegate, WKUIDelegate,
                                      WKScriptMessageHandler, UIScrollViewDelegate {
 
     private var webView: WKWebView!
     private let storeKey = "trader_bot_state_v1"
     private var keepAwakeRequested = false
+
+    // MARK: - OTA (atualização do index.html sem reinstalar o .ipa)
+
+    private let otaFileName = "index_ota.html"
+    private let otaVersionKey = "trader_bot_ota_version_v1"
+    private let manifestURLString = "https://raw.githubusercontent.com/vitoraugusto041910/trader-bot-ios/main/version.json"
+    private let defaultIOSHTMLURL = "https://raw.githubusercontent.com/vitoraugusto041910/trader-bot-ios/main/TraderBot/Resources/index.html"
+    private let allowedUpdateHosts: Set<String> = ["raw.githubusercontent.com", "github.com"]
+    /// true enquanto a página carregada veio do arquivo OTA (para fallback se falhar).
+    private var loadedFromOTA = false
+    private var updateInProgress = false
 
     /// Somente estes hosts podem ser acessados pelo proxy nativo.
     private let allowedHosts: Set<String> = [
@@ -30,6 +42,16 @@ final class TraderBotViewController: UIViewController, WKNavigationDelegate, WKU
         return URLSession(configuration: cfg)
     }()
 
+    private lazy var updateSession: URLSession = {
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.timeoutIntervalForRequest = 20
+        cfg.timeoutIntervalForResource = 60
+        cfg.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+        cfg.urlCache = nil
+        cfg.httpAdditionalHeaders = ["User-Agent": "TraderBot-iOS-Updater/2.1"]
+        return URLSession(configuration: cfg)
+    }()
+
     override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
     override var prefersStatusBarHidden: Bool { false }
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .portrait }
@@ -45,6 +67,7 @@ final class TraderBotViewController: UIViewController, WKNavigationDelegate, WKU
         ucc.add(WeakScriptMessageHandler(self), name: "nativeFetch")
         ucc.add(WeakScriptMessageHandler(self), name: "nativeStore")
         ucc.add(WeakScriptMessageHandler(self), name: "nativeKeepAwake")
+        ucc.add(WeakScriptMessageHandler(self), name: "checkAndApplyUpdate")
         config.userContentController = ucc
 
         let wv = WKWebView(frame: container.bounds, configuration: config)
@@ -78,12 +101,31 @@ final class TraderBotViewController: UIViewController, WKNavigationDelegate, WKU
         loadApp()
     }
 
+    // MARK: - Carregamento (OTA válido tem prioridade; senão, o index.html embutido)
+
     private func loadApp() {
+        if let ota = validOTAURL() {
+            loadedFromOTA = true
+            webView.loadFileURL(ota, allowingReadAccessTo: ota.deletingLastPathComponent())
+            return
+        }
+        loadBundled()
+    }
+
+    private func loadBundled() {
+        loadedFromOTA = false
         guard let url = Bundle.main.url(forResource: "index", withExtension: "html") else {
             showFallback("index.html não encontrado no app.")
             return
         }
         webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
+    }
+
+    /// Se o arquivo OTA falhar ao carregar, apaga e volta para o index.html embutido (o app nunca "bricar").
+    private func fallbackFromOTAIfNeeded() {
+        guard loadedFromOTA else { return }
+        removeOTA()
+        loadBundled()
     }
 
     private func showFallback(_ message: String) {
@@ -123,6 +165,14 @@ final class TraderBotViewController: UIViewController, WKNavigationDelegate, WKU
         }
     }
 
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        fallbackFromOTAIfNeeded()
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        fallbackFromOTAIfNeeded()
+    }
+
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         loadApp()
     }
@@ -143,6 +193,8 @@ final class TraderBotViewController: UIViewController, WKNavigationDelegate, WKU
             DispatchQueue.main.async {
                 UIApplication.shared.isIdleTimerDisabled = enabled && UIApplication.shared.applicationState == .active
             }
+        case "checkAndApplyUpdate":
+            handleUpdate(body)
         default:
             break
         }
@@ -196,6 +248,228 @@ final class TraderBotViewController: UIViewController, WKNavigationDelegate, WKU
             resolve(id: id, ok: true, value: ["cleared": true])
         default:
             resolve(id: id, ok: false, value: "operação inválida")
+        }
+    }
+
+    // MARK: - Atualização OTA
+
+    private struct RemoteManifest {
+        let version: String
+        let notes: String
+        let htmlURL: String
+    }
+
+    private func otaDirectory() -> URL? {
+        guard let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
+            return nil
+        }
+        if !FileManager.default.fileExists(atPath: dir.path) {
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: nil)
+        }
+        return dir
+    }
+
+    private func otaFileURL() -> URL? {
+        return otaDirectory()?.appendingPathComponent(otaFileName)
+    }
+
+    /// Retorna a URL do OTA somente se ele for válido e não for mais antigo que o index.html embutido
+    /// (caso o usuário reinstale um .ipa mais novo pelo Sideloadly).
+    private func validOTAURL() -> URL? {
+        guard let url = otaFileURL(),
+              let data = try? Data(contentsOf: url),
+              !data.isEmpty,
+              let text = String(data: data, encoding: .utf8),
+              text.contains("Trader Bot"),
+              text.contains("</html>") else {
+            return nil
+        }
+        if let bundled = bundledVersion(),
+           let otaVersion = UserDefaults.standard.string(forKey: otaVersionKey),
+           Self.compareVersions(otaVersion, bundled) < 0 {
+            removeOTA()
+            return nil
+        }
+        return url
+    }
+
+    private func removeOTA() {
+        if let url = otaFileURL() {
+            try? FileManager.default.removeItem(at: url)
+        }
+        UserDefaults.standard.removeObject(forKey: otaVersionKey)
+    }
+
+    private func bundledVersion() -> String? {
+        guard let url = Bundle.main.url(forResource: "index", withExtension: "html"),
+              let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
+        return Self.extractAppVersion(from: text)
+    }
+
+    static func extractAppVersion(from html: String) -> String? {
+        guard let regex = try? NSRegularExpression(pattern: "APP_VERSION\\s*=\\s*[\"']([0-9]+(\\.[0-9]+)*)[\"']") else {
+            return nil
+        }
+        let range = NSRange(html.startIndex..<html.endIndex, in: html)
+        guard let match = regex.firstMatch(in: html, options: [], range: range),
+              match.numberOfRanges > 1,
+              let r = Range(match.range(at: 1), in: html) else { return nil }
+        return String(html[r])
+    }
+
+    /// Compara versões "x.y.z" numericamente: -1 se a < b, 0 se iguais, 1 se a > b.
+    static func compareVersions(_ a: String, _ b: String) -> Int {
+        func parts(_ s: String) -> [Int] {
+            return s.trimmingCharacters(in: .whitespacesAndNewlines)
+                .replacingOccurrences(of: "v", with: "")
+                .split(separator: ".")
+                .map { Int($0) ?? 0 }
+        }
+        let pa = parts(a)
+        let pb = parts(b)
+        for i in 0..<max(pa.count, pb.count) {
+            let x = i < pa.count ? pa[i] : 0
+            let y = i < pb.count ? pb[i] : 0
+            if x < y { return -1 }
+            if x > y { return 1 }
+        }
+        return 0
+    }
+
+    private func cacheBusted(_ base: String) -> URL? {
+        let sep = base.contains("?") ? "&" : "?"
+        let ts = Int(Date().timeIntervalSince1970 * 1000)
+        return URL(string: base + sep + "t=" + String(ts))
+    }
+
+    private func fetchNoCache(_ url: URL, completion: @escaping (Data?, Int, Error?) -> Void) {
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 20)
+        request.httpMethod = "GET"
+        updateSession.dataTask(with: request) { data, response, error in
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            completion(data, status, error)
+        }.resume()
+    }
+
+    private func handleUpdate(_ body: [String: Any]) {
+        guard let id = body["id"] as? String else { return }
+        let current = (body["currentVersion"] as? String) ?? ""
+        let apply = (body["apply"] as? Bool) ?? false
+        let force = (body["force"] as? Bool) ?? false
+
+        if apply && updateInProgress {
+            resolve(id: id, ok: true, value: ["ok": false, "updated": false, "currentVersion": current,
+                                              "message": "Atualização já em andamento"])
+            return
+        }
+        guard let manifestURL = cacheBusted(manifestURLString) else {
+            resolve(id: id, ok: false, value: "URL inválida")
+            return
+        }
+        if apply { updateInProgress = true }
+
+        fetchNoCache(manifestURL) { [weak self] data, status, error in
+            guard let self = self else { return }
+            guard error == nil, status == 200, let data = data,
+                  let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+                  let remote = obj["version"] as? String, !remote.isEmpty else {
+                if apply { self.updateInProgress = false }
+                let msg = (error != nil) ? "⚠ Sem conexão para atualizar" : "⚠ Não foi possível ler version.json (HTTP \(status))"
+                self.resolve(id: id, ok: true, value: ["ok": false, "updated": false, "currentVersion": current,
+                                                       "networkError": error != nil, "message": msg])
+                return
+            }
+            let notes = (obj["notes"] as? String) ?? ""
+            var htmlURLString = (obj["ios_html_url"] as? String) ?? self.defaultIOSHTMLURL
+            if let u = URL(string: htmlURLString), u.scheme?.lowercased() == "https",
+               let h = u.host?.lowercased(), self.allowedUpdateHosts.contains(h) {
+                // ok
+            } else {
+                htmlURLString = self.defaultIOSHTMLURL
+            }
+            let manifest = RemoteManifest(version: remote, notes: notes, htmlURL: htmlURLString)
+            let cmp = Self.compareVersions(remote, current)
+            let hasUpdate = cmp > 0
+            let differs = cmp != 0
+
+            if !apply {
+                self.resolve(id: id, ok: true, value: ["ok": true, "updated": false, "hasUpdate": hasUpdate,
+                                                       "differs": differs, "currentVersion": current,
+                                                       "remoteVersion": remote, "notes": notes,
+                                                       "message": hasUpdate ? "Nova versão v\(remote) disponível" : "✓ Atualizado (v\(current))"])
+                return
+            }
+
+            // Clique do usuário: instala se o remoto for diferente (ou mais novo), ou se force = true.
+            let shouldInstall = force || (apply && differs)
+            if !shouldInstall {
+                self.updateInProgress = false
+                self.resolve(id: id, ok: true, value: ["ok": true, "updated": false, "hasUpdate": false,
+                                                       "currentVersion": current, "remoteVersion": remote, "notes": notes,
+                                                       "message": "✓ Atualizado (v\(current))"])
+                return
+            }
+            self.downloadAndInstall(id: id, current: current, manifest: manifest)
+        }
+    }
+
+    private func downloadAndInstall(id: String, current: String, manifest: RemoteManifest) {
+        guard let url = cacheBusted(manifest.htmlURL) else {
+            updateInProgress = false
+            resolve(id: id, ok: true, value: ["ok": false, "updated": false, "currentVersion": current,
+                                              "remoteVersion": manifest.version, "message": "URL de atualização inválida"])
+            return
+        }
+        fetchNoCache(url) { [weak self] data, status, error in
+            guard let self = self else { return }
+            defer { self.updateInProgress = false }
+            guard error == nil, status == 200, let data = data else {
+                let msg = (error != nil) ? "⚠ Sem conexão para atualizar" : "⚠ Falha ao baixar a atualização (HTTP \(status))"
+                self.resolve(id: id, ok: true, value: ["ok": false, "updated": false, "currentVersion": current,
+                                                       "remoteVersion": manifest.version, "message": msg])
+                return
+            }
+            guard let html = String(data: data, encoding: .utf8),
+                  data.count > 10 * 1024,
+                  html.lowercased().contains("<!doctype html"),
+                  html.contains("</html>"),
+                  html.contains("Trader Bot"),
+                  html.contains("APP_VERSION") else {
+                self.resolve(id: id, ok: true, value: ["ok": false, "updated": false, "currentVersion": current,
+                                                       "remoteVersion": manifest.version,
+                                                       "message": "⚠ Arquivo de atualização inválido — nada foi alterado"])
+                return
+            }
+            if let fileVersion = Self.extractAppVersion(from: html), fileVersion != manifest.version {
+                // O GitHub ainda está servindo uma cópia antiga em cache: tenta de novo no próximo clique.
+                self.resolve(id: id, ok: true, value: ["ok": false, "updated": false, "currentVersion": current,
+                                                       "remoteVersion": manifest.version,
+                                                       "message": "⚠ Atualização ainda propagando no GitHub — tente em 1 minuto"])
+                return
+            }
+            guard let target = self.otaFileURL() else {
+                self.resolve(id: id, ok: true, value: ["ok": false, "updated": false, "currentVersion": current,
+                                                       "remoteVersion": manifest.version,
+                                                       "message": "⚠ Não foi possível salvar a atualização"])
+                return
+            }
+            do {
+                try data.write(to: target, options: [.atomic])
+            } catch {
+                self.resolve(id: id, ok: true, value: ["ok": false, "updated": false, "currentVersion": current,
+                                                       "remoteVersion": manifest.version,
+                                                       "message": "⚠ Erro ao salvar: \(error.localizedDescription)"])
+                return
+            }
+            UserDefaults.standard.set(manifest.version, forKey: self.otaVersionKey)
+            self.resolve(id: id, ok: true, value: ["ok": true, "updated": true, "currentVersion": current,
+                                                   "remoteVersion": manifest.version, "notes": manifest.notes,
+                                                   "message": "⬇ Baixando v\(manifest.version)..." ])
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+                guard let self = self else { return }
+                self.loadedFromOTA = true
+                self.webView.loadFileURL(target, allowingReadAccessTo: target.deletingLastPathComponent())
+            }
         }
     }
 

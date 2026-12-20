@@ -5,8 +5,11 @@ on:
     branches: ['**']
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
-  build:
+  build-ipa:
     name: Compilar TraderBot.ipa (iOS, sem assinatura)
     runs-on: macos-latest
     steps:
@@ -55,3 +58,73 @@ jobs:
           path: TraderBot.ipa
           retention-days: 30
           if-no-files-found: error
+
+  build-windows:
+    name: Compilar SolanaTrader.exe (Windows)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+
+      - name: Configurar Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: windows/go.mod
+          cache-dependency-path: windows/go.sum
+
+      - name: Testes
+        working-directory: windows
+        run: |
+          go vet ./...
+          go test ./...
+
+      - name: Compilar SolanaTrader.exe
+        working-directory: windows
+        run: GOOS=windows GOARCH=amd64 go build -ldflags="-H=windowsgui -s -w" -o ../SolanaTrader.exe .
+
+      - name: Enviar SolanaTrader.exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: SolanaTrader-exe
+          path: SolanaTrader.exe
+          retention-days: 30
+          if-no-files-found: error
+
+  publish-release:
+    name: Publicar release "latest" (ipa + exe)
+    runs-on: ubuntu-latest
+    needs: [build-ipa, build-windows]
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+
+      - name: Baixar TraderBot.ipa
+        uses: actions/download-artifact@v4
+        with:
+          name: TraderBot-ipa
+          path: dist-ipa
+
+      - name: Baixar SolanaTrader.exe
+        uses: actions/download-artifact@v4
+        with:
+          name: SolanaTrader-exe
+          path: dist-win
+
+      - name: Criar/atualizar a release "latest"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la dist-ipa dist-win
+          test -f dist-ipa/TraderBot.ipa
+          test -f dist-win/SolanaTrader.exe
+          VERSION="$(python3 -c 'import json;print(json.load(open("version.json"))["version"])')"
+          NOTES="$(python3 -c 'import json;print(json.load(open("version.json")).get("notes",""))')"
+          if gh release view latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload latest dist-ipa/TraderBot.ipa dist-win/SolanaTrader.exe --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit latest --repo "$GITHUB_REPOSITORY" --title "Trader Bot v$VERSION (latest)" --notes "$NOTES" --target "$GITHUB_SHA"
+          else
+            gh release create latest dist-ipa/TraderBot.ipa dist-win/SolanaTrader.exe --repo "$GITHUB_REPOSITORY" \
+              --title "Trader Bot v$VERSION (latest)" --notes "$NOTES" --target "$GITHUB_SHA"
+          fi
+          gh release view latest --repo "$GITHUB_REPOSITORY"

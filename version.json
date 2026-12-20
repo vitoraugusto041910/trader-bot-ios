@@ -1,0 +1,7 @@
+{
+  "version": "2.1.0",
+  "notes": "Botão Atualizar dentro do app (OTA no iOS + auto-update no Windows) + estratégia Dual v2",
+  "ios_html_url": "https://raw.githubusercontent.com/vitoraugusto041910/trader-bot-ios/main/TraderBot/Resources/index.html",
+  "windows_exe_url": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/SolanaTrader.exe",
+  "updated_at": "2026-12-20T04:15:00-03:00"
+}

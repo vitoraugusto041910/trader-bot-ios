@@ -85,6 +85,19 @@
     padding: 3px 7px; border-radius: 6px; cursor: pointer;
   }
   .btn-reset:hover { color: var(--text); border-color: #2c3c4f; }
+  .btn-update {
+    font-family: var(--mono); font-size: 10px; color: var(--muted);
+    background: var(--card); border: 1px solid var(--border);
+    padding: 3px 7px; border-radius: 6px; cursor: pointer; white-space: nowrap;
+  }
+  .btn-update:hover { color: var(--text); border-color: #2c3c4f; }
+  .btn-update:disabled { opacity: 0.7; cursor: wait; }
+  .btn-update.has-update {
+    color: var(--green); border-color: rgba(0, 230, 118, 0.75);
+    background: rgba(0, 230, 118, 0.14); box-shadow: 0 0 8px rgba(0, 230, 118, 0.55);
+    animation: updPulse 1.6s ease-in-out infinite;
+  }
+  @keyframes updPulse { 0%, 100% { box-shadow: 0 0 4px rgba(0, 230, 118, 0.35); } 50% { box-shadow: 0 0 12px rgba(0, 230, 118, 0.85); } }
 
   /* Control Strip */
   .controls {
@@ -317,6 +330,7 @@
   .seg-btn { min-height: 34px; }
   .btn-test-buy, .btn-close { min-height: 34px; }
   .btn-reset { min-height: 30px; padding: 5px 9px; }
+  .btn-update { min-height: 30px; padding: 5px 8px; }
   .pair-tab { min-height: 28px; padding: 5px 8px; }
   button { -webkit-appearance: none; appearance: none; }
   .feed-list { max-height: 220px; -webkit-overflow-scrolling: touch; }
@@ -338,11 +352,12 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.8">v2</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.8" id="appVerPill">v2.1</span>
       <span class="pill-paper">SIMULAÇÃO · PAPER</span>
     </div>
     <div class="top-right">
       <span id="connPill" class="conn-pill">● Conectando...</span>
+      <button id="btnUpdate" class="btn-update" title="Verificar atualizações (v2.1.0)">↻ Atualizar</button>
       <button id="btnReset" class="btn-reset" title="Zerar saldo para $100">Reset $100</button>
     </div>
   </header>
@@ -1908,6 +1923,83 @@
     }
   });
 
+  if ($("btnUpdate")) $("btnUpdate").addEventListener("click", onUpdateClick);
+
+  // ---------------- Botão ↻ Atualizar (OTA via ponte Swift "checkAndApplyUpdate") ----------------
+  var APP_VERSION = "2.1.0";
+  var updateBusy = false;
+  var UPDATE_LABEL = "↻ Atualizar";
+
+  function setUpdateButton(text, hasUpdate, remoteVersion) {
+    var b = $("btnUpdate");
+    if (!b) return;
+    b.textContent = text;
+    if (hasUpdate) {
+      b.classList.add("has-update");
+      b.title = "Nova versão v" + remoteVersion + " disponível — toque para atualizar";
+    } else if (text === UPDATE_LABEL) {
+      b.classList.remove("has-update");
+      b.title = "Verificar atualizações (v" + APP_VERSION + ")";
+    }
+  }
+
+  function restoreUpdateLabel(delayMs, hasUpdate, remoteVersion) {
+    setTimeout(function () {
+      if (updateBusy) return;
+      setUpdateButton(hasUpdate ? UPDATE_LABEL + " · v" + remoteVersion : UPDATE_LABEL, hasUpdate, remoteVersion);
+    }, delayMs);
+  }
+
+  async function silentUpdateCheck() {
+    if (!Native.has("checkAndApplyUpdate") || updateBusy) return;
+    try {
+      var r = await Native.call("checkAndApplyUpdate", { currentVersion: APP_VERSION, apply: false }, 30000);
+      if (r && r.ok && r.hasUpdate && !updateBusy) {
+        setUpdateButton(UPDATE_LABEL + " · v" + r.remoteVersion, true, r.remoteVersion);
+      }
+    } catch (e) { /* silencioso: sem internet, mantém o botão normal */ }
+  }
+
+  async function onUpdateClick() {
+    if (updateBusy) return;
+    var b = $("btnUpdate");
+    if (!Native.has("checkAndApplyUpdate")) {
+      showToast("Esta versão do app ainda não tem o atualizador. Instale o novo TraderBot.ipa pelo Sideloadly uma vez.");
+      return;
+    }
+    updateBusy = true;
+    if (b) b.disabled = true;
+    setUpdateButton("↻ Verificando...", false);
+    try {
+      var r = await Native.call("checkAndApplyUpdate", { currentVersion: APP_VERSION, apply: true }, 90000);
+      if (r && r.updated) {
+        setUpdateButton("⬇ Baixando v" + r.remoteVersion + "...", true, r.remoteVersion);
+        showToast("⬇ Baixando v" + r.remoteVersion + "... o app vai recarregar sozinho");
+        // O Swift recarrega a página com a nova versão; libera o botão só se isso não acontecer.
+        setTimeout(function () { updateBusy = false; if (b) b.disabled = false; setUpdateButton(UPDATE_LABEL, false); }, 15000);
+        return;
+      }
+      updateBusy = false;
+      if (b) b.disabled = false;
+      if (r && r.ok) {
+        setUpdateButton("✓ Atualizado (v" + APP_VERSION + ")", false);
+        showToast("✓ Atualizado (v" + APP_VERSION + ")" + (r.notes ? " · " + r.notes : ""));
+        restoreUpdateLabel(3000, false);
+      } else {
+        var msg = (r && r.message) ? r.message : "⚠ Sem conexão para atualizar";
+        setUpdateButton(msg.indexOf("Sem conexão") >= 0 ? "⚠ Sem conexão" : "⚠ Erro ao atualizar", false);
+        showToast(msg);
+        restoreUpdateLabel(4000, false);
+      }
+    } catch (e) {
+      updateBusy = false;
+      if (b) b.disabled = false;
+      setUpdateButton("⚠ Sem conexão", false);
+      showToast("⚠ Sem conexão para atualizar");
+      restoreUpdateLabel(4000, false);
+    }
+  }
+
   $("btnReset").addEventListener("click", function () {
     if (busy) return;
     Engine.reset();
@@ -1953,6 +2045,7 @@
     setInterval(render, 1000);
     setInterval(function () { Engine.tick(); }, 5000);
     Engine.refreshMarketOnly();
+    setTimeout(silentUpdateCheck, 2500);
   }
   boot();
 })();
