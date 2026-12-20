@@ -1,0 +1,57 @@
+name: Build TraderBot IPA
+
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Compilar TraderBot.ipa (iOS, sem assinatura)
+    runs-on: macos-latest
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+
+      - name: Versões do Xcode
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Instalar XcodeGen
+        run: brew install xcodegen
+
+      - name: Gerar o projeto Xcode
+        run: xcodegen generate
+
+      - name: Compilar (Release, iphoneos, sem assinatura)
+        run: |
+          xcodebuild -project TraderBot.xcodeproj \
+            -scheme TraderBot \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Empacotar TraderBot.ipa
+        run: |
+          APP_PATH="build/Build/Products/Release-iphoneos/TraderBot.app"
+          test -d "$APP_PATH"
+          ls -la "$APP_PATH"
+          test -f "$APP_PATH/index.html"
+          rm -rf Payload TraderBot.ipa
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+          zip -r -y TraderBot.ipa Payload
+          unzip -l TraderBot.ipa
+
+      - name: Enviar TraderBot.ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: TraderBot-ipa
+          path: TraderBot.ipa
+          retention-days: 30
+          if-no-files-found: error
