@@ -17,7 +17,7 @@ type Engine struct {
 	statePath      string
 	running        bool
 	universe       string // "memecoins", "majors", "all"
-	mode           string // "dual", "meme_sniper", "bounce"
+	mode           string // "dual", "meme_sniper", "bounce", "fast"
 	solGateOK      bool
 	solGateNote    string
 	cashUSD        float64
@@ -122,7 +122,7 @@ func (e *Engine) loadState() {
 		e.universe = ps.Universe
 	}
 	if ps.Mode != "" {
-		e.mode = migrateMode(ps.Mode) // v1 "fast"/"rg2" -> "dual"
+		e.mode = migrateMode(ps.Mode) // legacy v1 "rg2" -> "dual"; "fast" is valid again (v2.2)
 	}
 	if ps.Version < 2 {
 		// One-time upgrade to v2 defaults: Dual (1h+15m) on Todos.
@@ -206,6 +206,8 @@ func (e *Engine) modeLabel(mode string) string {
 		return "Meme Sniper (1h)"
 	case "bounce":
 		return "Bounce (15m)"
+	case "fast":
+		return "Rápido (1m)"
 	default:
 		return mode
 	}
@@ -237,8 +239,8 @@ func (e *Engine) backgroundLoop() {
 
 			if isRunning {
 				interval := int64(60)
-				if mode == "bounce" {
-					interval = 60
+				if mode == "fast" {
+					interval = 30 // Rápido (1m): ciclo rápido de 30s
 				}
 				if nowUnix()-lastCycle >= interval {
 					e.RunCycle()
@@ -397,6 +399,9 @@ func (e *Engine) refreshSolGate() (bool, string) {
 func (e *Engine) timeframeForMode(mode string) (string, int) {
 	if mode == "bounce" {
 		return "15m", 160
+	}
+	if mode == "fast" {
+		return "1m", 120
 	}
 	return "1h", 72
 }
@@ -1005,10 +1010,11 @@ func (e *Engine) Status() StatusResponse {
 // ---------------- v2: mode helpers + per-token evaluation ----------------
 
 func validMode(m string) bool {
-	return m == "dual" || m == "meme_sniper" || m == "bounce"
+	return m == "dual" || m == "meme_sniper" || m == "bounce" || m == "fast"
 }
 
-// migrateMode maps legacy v1 modes (fast 1m / rg2 15m) to the v2 default.
+// migrateMode maps the legacy v1 "rg2" mode (and anything unknown) to the v2 default.
+// "fast" (Rápido 1m) is a first-class mode again since v2.2.
 func migrateMode(m string) string {
 	if validMode(m) {
 		return m
@@ -1018,10 +1024,11 @@ func migrateMode(m string) string {
 
 func modeUsesSniper(mode string) bool { return mode == "dual" || mode == "meme_sniper" }
 func modeUsesBounce(mode string) bool { return mode == "dual" || mode == "bounce" }
+func modeUsesFast(mode string) bool   { return mode == "fast" }
 
 type tokenEval struct {
 	ev        SignalEval
-	buyEngine string // "A" (Meme Sniper 1h) or "B" (Bounce 15m)
+	buyEngine string // "A" (Meme Sniper 1h), "B" (Bounce 15m) or "F" (Rápido 1m)
 	tag       string // strategy tag stored on the position
 	chart     []Candle
 	haveData  bool
@@ -1038,6 +1045,9 @@ func engineTag(mode, eng string) string {
 		}
 		return "Dual/15m"
 	}
+	if mode == "fast" || eng == "F" {
+		return "Rápido 1m"
+	}
 	if eng == "A" {
 		return "Meme Sniper"
 	}
@@ -1053,6 +1063,8 @@ func (e *Engine) evaluateTokenV2(tok TokenConfig, mode string, solOK bool, now i
 	}
 	useA := modeUsesSniper(mode)
 	useB := modeUsesBounce(mode)
+	useF := modeUsesFast(mode)
+	fAllowed := useF && (!te.spreadOK || te.spreadPct <= MaxFastSpreadPct)
 	aAllowed := useA && (!te.spreadOK || te.spreadPct <= MaxMemeSpreadPct)
 	bAllowed := useB && (!te.spreadOK || te.spreadPct <= MaxBounceSpreadPct)
 
@@ -1074,6 +1086,39 @@ func (e *Engine) evaluateTokenV2(tok TokenConfig, mode string, solOK bool, now i
 			evB = evaluateBounce15m(closed)
 			okB = true
 		}
+	}
+	var evF SignalEval
+	var c1m []Candle
+	okF := false
+	if useF {
+		if raw, err := e.market.GetCandles(tok.Pool, "1m", 120); err == nil && len(raw) > 0 {
+			c1m = raw
+			closed := closedCandles(raw, 60, now)
+			evF = evaluateFast1m(closed)
+			okF = true
+		}
+		te.haveData = okF
+		te.chart = c1m
+		if !fAllowed {
+			te.blocked = true
+			te.blockNote = fmt.Sprintf("Spread %.2f%% > %.2f%% (bloqueado p/ Rápido 1m)", te.spreadPct, MaxFastSpreadPct)
+		}
+		if fAllowed && okF && evF.ShouldBuy {
+			te.ev = evF
+			te.buyEngine = "F"
+		} else {
+			te.ev = evF
+		}
+		if te.buyEngine != "" {
+			te.tag = engineTag(mode, te.buyEngine)
+		}
+		if te.blocked {
+			te.ev.Regime = "Spread Alto"
+			te.ev.Reason = te.blockNote
+			te.ev.Readiness = 10
+			te.ev.ShouldBuy = false
+		}
+		return te
 	}
 	te.haveData = okA || okB
 	if mode == "bounce" {

@@ -115,7 +115,7 @@ type PersistedState struct {
 	CashUSD        float64       `json:"cash_usd"`
 	StartingUSD    float64       `json:"starting_usd"`
 	Universe       string        `json:"universe"` // "memecoins", "majors", "all"
-	Mode           string        `json:"mode"`     // "dual", "meme_sniper", "bounce"
+	Mode           string        `json:"mode"`     // "dual", "meme_sniper", "bounce", "fast"
 	Positions      []Position    `json:"positions"`
 	Trades         []TradeRecord `json:"trades"`
 	Feed           []FeedEvent   `json:"feed"`
@@ -161,6 +161,7 @@ const (
 	SolanaFeeUSD       = 0.0033
 	MaxMemeSpreadPct   = 0.30
 	MaxBounceSpreadPct = 0.25
+	MaxFastSpreadPct   = 0.25
 	StateVersion       = 2
 )
 

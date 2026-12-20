@@ -138,6 +138,9 @@
   .seg-btn.active {
     background: #162230; color: var(--text); box-shadow: inset 0 0 0 1px #27394d;
   }
+  /* 4 modos de estratégia em grade 2x2 (legível no iPhone e no desktop) */
+  #modeGroup { display: grid; grid-template-columns: 1fr 1fr; }
+  #modeGroup .seg-btn { padding: 6px 4px; }
   .seg-btn.meme-active {
     background: rgba(0, 230, 118, 0.14); color: var(--green); box-shadow: inset 0 0 0 1px rgba(0, 230, 118, 0.35);
   }
@@ -352,12 +355,12 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.8" id="appVerPill">v2.1</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.8" id="appVerPill">v2.2</span>
       <span class="pill-paper">SIMULAÇÃO · PAPER</span>
     </div>
     <div class="top-right">
       <span id="connPill" class="conn-pill">● Conectando...</span>
-      <button id="btnUpdate" class="btn-update" title="Verificar atualizações (v2.1.0)">↻ Atualizar</button>
+      <button id="btnUpdate" class="btn-update" title="Verificar atualizações (v2.2.0)">↻ Atualizar</button>
       <button id="btnReset" class="btn-reset" title="Zerar saldo para $100">Reset $100</button>
     </div>
   </header>
@@ -380,6 +383,7 @@
         <button class="seg-btn active" data-mode="dual">Dual (1h+15m)</button>
         <button class="seg-btn" data-mode="meme_sniper">Meme Sniper (1h)</button>
         <button class="seg-btn" data-mode="bounce">Bounce (15m)</button>
+        <button class="seg-btn" data-mode="fast">Rápido (1m)</button>
       </div>
     </div>
   </section>
@@ -478,6 +482,7 @@
   var SOLANA_FEE_USD = 0.0033;
   var MAX_MEME_SPREAD_PCT = 0.30;
   var MAX_BOUNCE_SPREAD_PCT = 0.25;
+  var MAX_FAST_SPREAD_PCT = 0.25;
   var JUP_BASE = "https://lite-api.jup.ag";
   var GECKO_BASE = "https://api.geckoterminal.com/api/v2";
   var DEX_BASE = "https://api.dexscreener.com";
@@ -969,18 +974,84 @@
     return ev;
   }
 
-  function validMode(m) { return m === "dual" || m === "meme_sniper" || m === "bounce"; }
+
+  // Rápido (1m) v2.2 — velas 1m FECHADAS apenas (espelha evaluateFast1m do desktop).
+  // Setup A: close > máxima das 10 velas 1m fechadas anteriores; close > open; volume >= 1.5 * SMA(10) anterior; EMA5 > EMA13.
+  // Setup B: RSI14 <= 25 na vela atual ou anterior; low <= BB(20,2) inferior; close > open; close > fechamento anterior.
+  // Saídas: SL -1.2%, TP +1.8%, SL móvel ativa em +1.1% e segue 0.55% abaixo do pico, tempo máx. 30 min.
+  function evaluateFast1m(candles1m) {
+    var ev = { should_buy: false, strategy: "Rápido 1m", regime: "Rápido 1m", adx: 0, rsi: 0, reason: "", readiness: 0,
+      sl_pct: 1.2, tp_pct: 1.8, trail_act_pct: 1.1, trail_dist_pct: 0.55, max_hold_min: 30 };
+    var c = candles1m || [];
+    var n = c.length;
+    if (n < 25) { ev.reason = "aguardando velas 1m fechadas"; ev.readiness = 15; return ev; }
+    var closes = c.map(function (x) { return x.close; });
+    var cur = c[n - 1], prev = c[n - 2];
+    var green = cur.close > cur.open;
+    var hh = c[n - 11].high, volSum = 0;
+    for (var i = n - 11; i < n - 1; i++) { if (c[i].high > hh) hh = c[i].high; volSum += c[i].volume; }
+    var volSMA = volSum / 10.0;
+    var volRatio = volSMA > 0 ? cur.volume / volSMA : 0;
+    var ema5 = calcEMA(closes, 5), ema13 = calcEMA(closes, 13);
+    var breakout = cur.close > hh;
+    var volOK = volSMA > 0 && cur.volume >= 1.5 * volSMA;
+    var trendUp = ema5[n - 1] > ema13[n - 1];
+    var setupA = breakout && green && volOK && trendUp;
+    var rsiNow = calcRSI(closes, 14), rsiPrev = calcRSI(closes.slice(0, n - 1), 14);
+    ev.rsi = rsiNow;
+    var bb = calcBB(closes, 20, 2.0);
+    var lowerNow = bb.lower;
+    var oversold = rsiNow <= 25.0 || rsiPrev <= 25.0;
+    var touch = cur.low <= lowerNow;
+    var snapGreen = green && cur.close > prev.close;
+    var setupB = oversold && touch && snapGreen;
+    if (setupA) {
+      ev.should_buy = true;
+      ev.reason = "Rompimento 1m (10 velas) · vol fech. " + volRatio.toFixed(1) + "x · EMA5>EMA13";
+      ev.readiness = 95;
+      return ev;
+    }
+    if (setupB) {
+      ev.should_buy = true;
+      ev.reason = "Snapback 1m BB inf. · RSI14 " + rsiNow.toFixed(1) + " · vela 1m fechada verde";
+      ev.readiness = 95;
+      return ev;
+    }
+    var readiness = 20;
+    if (hh > 0 && cur.close > 0) {
+      var dist = (hh / cur.close - 1.0) * 100.0;
+      if (dist < 0) dist = 0;
+      readiness = Math.max(20, 70 - dist * 30);
+    }
+    if (volRatio >= 1.5) readiness += 6;
+    if (trendUp) readiness += 6;
+    if (rsiNow < 40) readiness = Math.max(readiness, 25 + (40 - rsiNow) * 2.5);
+    ev.readiness = Math.min(82, readiness);
+    var why = "esp. rompimento 10 velas 1m";
+    if (breakout && !volOK) why = "rompeu, vol fraco";
+    else if (breakout && volOK && !trendUp) why = "rompeu, EMA5<=EMA13";
+    else if (breakout && !green) why = "rompeu, vela vermelha";
+    else if (touch && oversold && !snapGreen) why = "sobrevendido, esp. vela verde";
+    else if (rsiNow <= 30) why = "esp. toque BB inf.";
+    ev.reason = "Rápido 1m · RSI14 " + rsiNow.toFixed(1) + " · vol fech. " + volRatio.toFixed(1) + "x · " + why;
+    return ev;
+  }
+
+  function validMode(m) { return m === "dual" || m === "meme_sniper" || m === "bounce" || m === "fast"; }
   function migrateMode(m) { return validMode(m) ? m : "dual"; }
   function modeUsesSniper(mode) { return mode === "dual" || mode === "meme_sniper"; }
   function modeUsesBounce(mode) { return mode === "dual" || mode === "bounce"; }
+  function modeUsesFast(mode) { return mode === "fast"; }
   function engineTag(mode, eng) {
     if (mode === "dual") return eng === "A" ? "Dual/1h" : "Dual/15m";
+    if (mode === "fast" || eng === "F") return "Rápido 1m";
     return eng === "A" ? "Meme Sniper" : "Bounce 15m";
   }
   function modeLabel(mode) {
     if (mode === "dual") return "Dual (1h+15m)";
     if (mode === "meme_sniper") return "Meme Sniper (1h)";
     if (mode === "bounce") return "Bounce (15m)";
+    if (mode === "fast") return "Rápido (1m)";
     return mode;
   }
 
@@ -989,6 +1060,8 @@
     var te = { ev: null, buy_engine: "", tag: "", chart: [], have_data: false, spread_pct: 0, spread_ok: false, blocked: false, block_note: "" };
     try { te.spread_pct = await getRoundTripSpreadPct(tok); te.spread_ok = true; } catch (e) { /* ignore */ }
     var useA = modeUsesSniper(mode), useB = modeUsesBounce(mode);
+    var useF = modeUsesFast(mode);
+    var fAllowed = useF && (!te.spread_ok || te.spread_pct <= MAX_FAST_SPREAD_PCT);
     var aAllowed = useA && (!te.spread_ok || te.spread_pct <= MAX_MEME_SPREAD_PCT);
     var bAllowed = useB && (!te.spread_ok || te.spread_pct <= MAX_BOUNCE_SPREAD_PCT);
     var now = nowUnix();
@@ -1000,6 +1073,20 @@
     if (useB) {
       try { c15 = await getCandles(tok.pool, "15m", 160); } catch (e) { c15 = null; }
       if (c15 && c15.length) { evB = evaluateBounce15m(closedCandles(c15, 900, now)); okB = true; }
+    }
+    if (useF) {
+      var c1m = null;
+      try { c1m = await getCandles(tok.pool, "1m", 120); } catch (e) { c1m = null; }
+      var evF = evaluateFast1m([]), okF = false;
+      if (c1m && c1m.length) { evF = evaluateFast1m(closedCandles(c1m, 60, now)); okF = true; }
+      te.have_data = okF;
+      te.chart = c1m || [];
+      if (!fAllowed) { te.blocked = true; te.block_note = "Spread " + te.spread_pct.toFixed(2) + "% > " + MAX_FAST_SPREAD_PCT.toFixed(2) + "% (bloqueado p/ Rápido 1m)"; }
+      te.ev = evF;
+      if (fAllowed && okF && evF.should_buy) te.buy_engine = "F";
+      if (te.buy_engine) te.tag = engineTag(mode, te.buy_engine);
+      if (te.blocked) { te.ev.regime = "Spread Alto"; te.ev.reason = te.block_note; te.ev.readiness = 10; te.ev.should_buy = false; }
+      return te;
     }
     te.have_data = okA || okB;
     if (mode === "bounce") te.chart = c15 || [];
@@ -1504,7 +1591,7 @@
   var lastMarketRefresh = Date.now();
   function tick() {
     if (E.running) {
-      var interval = 60;
+      var interval = E.mode === "fast" ? 30 : 60; // Rápido (1m): ciclo rápido de 30s
       if (nowUnix() - E.lastCycleTS >= interval) { runCycle(); lastMarketRefresh = Date.now(); }
     } else if (Date.now() - lastMarketRefresh >= 30000) {
       refreshPricesOnly();
@@ -1520,7 +1607,7 @@
     _test: {
       ALL_TOKENS: ALL_TOKENS, tokensForUniverse: tokensForUniverse, getPrices: getPrices, getRoundTripSpreadPct: getRoundTripSpreadPct,
       getBuyQuote: getBuyQuote, getSellQuote: getSellQuote, getCandles: getCandles, evaluateMemeSniper1h: evaluateMemeSniper1h,
-      closedCandles: closedCandles, evaluateBounce15m: evaluateBounce15m, evaluateTokenV2: evaluateTokenV2, evaluateSolTrendGate: evaluateSolTrendGate,
+      closedCandles: closedCandles, evaluateBounce15m: evaluateBounce15m, evaluateFast1m: evaluateFast1m, evaluateTokenV2: evaluateTokenV2, evaluateSolTrendGate: evaluateSolTrendGate,
       calcRSI: calcRSI, calcADX: calcADX, calcEMA: calcEMA, normalizeAndFillCandles: normalizeAndFillCandles,
       updatePositionsMark: updatePositionsMark, checkExits: checkExits, MAX_MEME_SPREAD_PCT: MAX_MEME_SPREAD_PCT
     }
@@ -1762,7 +1849,7 @@
         var spCls = activePair.spread_blocked ? "spread-tag hi" : "spread-tag";
         rightParts.push('<span class="' + spCls + '">spread ' + activePair.spread_pct.toFixed(2) + '%</span>');
       }
-      if (state.mode !== "bounce" && state.sol_gate_note) {
+      if (state.mode !== "bounce" && state.mode !== "fast" && state.sol_gate_note) {
         rightParts.push(esc(state.sol_gate_note));
       }
       rightParts.push("RSI " + (activePair.rsi ? activePair.rsi.toFixed(1) : "--"));
@@ -1793,7 +1880,7 @@
       progFill.className = "prog-fill" + (openPosForPair.unrealized_usd < 0 ? " neg" : "");
     } else {
       var ready = activePair ? Number(activePair.readiness || 20) : 20;
-      var tfLbl = state.mode === "bounce" ? "15m fechada" : (state.mode === "dual" ? "Dual 1h+15m fechadas" : "1h BO20 fechada");
+      var tfLbl = state.mode === "fast" ? "1m fechada" : (state.mode === "bounce" ? "15m fechada" : (state.mode === "dual" ? "Dual 1h+15m fechadas" : "1h BO20 fechada"));
       $("progLabel").textContent = "prontidão do sinal · " + tfLbl;
       $("progPct").textContent = ready.toFixed(0) + "%";
       progFill.style.width = ready.toFixed(1) + "%";
@@ -1926,7 +2013,7 @@
   if ($("btnUpdate")) $("btnUpdate").addEventListener("click", onUpdateClick);
 
   // ---------------- Botão ↻ Atualizar (OTA via ponte Swift "checkAndApplyUpdate") ----------------
-  var APP_VERSION = "2.1.0";
+  var APP_VERSION = "2.2.0";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 

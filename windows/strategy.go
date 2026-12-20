@@ -318,3 +318,115 @@ func evaluateBounce15m(candles15m []Candle) SignalEval {
 	ev.Reason = fmt.Sprintf("Bounce 15m · RSI14 %.1f · %s", rsiNow, why)
 	return ev
 }
+
+// evaluateFast1m — Rápido (1m) v2.2 (closed 1m candles only).
+// candles1m MUST already exclude the forming 1m candle.
+// Setup A (1m Momentum Breakout): close > highest high of previous 10 closed candles; close > open;
+//
+//	volume >= 1.5 * SMA(10) of previous 10 closed candles; EMA(5) > EMA(13).
+//
+// Setup B (1m Oversold Snapback): RSI(14) <= 25 on current or previous closed candle; low <= lower BB(20,2);
+//
+//	close > open; close > previous close.
+//
+// Exits: SL -1.2%, TP +1.8%, trailing activates at +1.1% trailing 0.55% below peak, max hold 30 min.
+func evaluateFast1m(candles1m []Candle) SignalEval {
+	ev := SignalEval{
+		StrategyName: "Rápido 1m",
+		Regime:       "Rápido 1m",
+		SLPct:        1.2,
+		TPPct:        1.8,
+		TrailActPct:  1.1,
+		TrailDistPct: 0.55,
+		MaxHoldMin:   30,
+	}
+	n := len(candles1m)
+	if n < 25 {
+		ev.Reason = "aguardando velas 1m fechadas"
+		ev.Readiness = 15
+		return ev
+	}
+	closes := make([]float64, n)
+	for i, c := range candles1m {
+		closes[i] = c.Close
+	}
+	cur := candles1m[n-1]
+	prev := candles1m[n-2]
+	green := cur.Close > cur.Open
+
+	// Setup A
+	hh := candles1m[n-11].High
+	volSum := 0.0
+	for i := n - 11; i < n-1; i++ {
+		if candles1m[i].High > hh {
+			hh = candles1m[i].High
+		}
+		volSum += candles1m[i].Volume
+	}
+	volSMA := volSum / 10.0
+	volRatio := 0.0
+	if volSMA > 0 {
+		volRatio = cur.Volume / volSMA
+	}
+	ema5 := calcEMA(closes, 5)
+	ema13 := calcEMA(closes, 13)
+	breakout := cur.Close > hh
+	volOK := volSMA > 0 && cur.Volume >= 1.5*volSMA
+	trendUp := ema5[n-1] > ema13[n-1]
+	setupA := breakout && green && volOK && trendUp
+
+	// Setup B
+	rsiNow := calcRSI(closes, 14)
+	rsiPrev := calcRSI(closes[:n-1], 14)
+	ev.RSI = rsiNow
+	_, _, lowerNow, _ := calcBB(closes, 20, 2.0)
+	oversold := rsiNow <= 25.0 || rsiPrev <= 25.0
+	touch := cur.Low <= lowerNow
+	snapGreen := green && cur.Close > prev.Close
+	setupB := oversold && touch && snapGreen
+
+	if setupA {
+		ev.ShouldBuy = true
+		ev.Reason = fmt.Sprintf("Rompimento 1m (10 velas) · vol fech. %.1fx · EMA5>EMA13", volRatio)
+		ev.Readiness = 95
+		return ev
+	}
+	if setupB {
+		ev.ShouldBuy = true
+		ev.Reason = fmt.Sprintf("Snapback 1m BB inf. · RSI14 %.1f · vela 1m fechada verde", rsiNow)
+		ev.Readiness = 95
+		return ev
+	}
+	readiness := 20.0
+	if hh > 0 && cur.Close > 0 {
+		dist := (hh/cur.Close - 1.0) * 100.0
+		if dist < 0 {
+			dist = 0
+		}
+		readiness = math.Max(20, 70-dist*30)
+	}
+	if volRatio >= 1.5 {
+		readiness += 6
+	}
+	if trendUp {
+		readiness += 6
+	}
+	if rsiNow < 40 {
+		readiness = math.Max(readiness, 25+(40-rsiNow)*2.5)
+	}
+	ev.Readiness = math.Min(82, readiness)
+	why := "esp. rompimento 10 velas 1m"
+	if breakout && !volOK {
+		why = "rompeu, vol fraco"
+	} else if breakout && volOK && !trendUp {
+		why = "rompeu, EMA5<=EMA13"
+	} else if breakout && !green {
+		why = "rompeu, vela vermelha"
+	} else if touch && oversold && !snapGreen {
+		why = "sobrevendido, esp. vela verde"
+	} else if rsiNow <= 30 {
+		why = "esp. toque BB inf."
+	}
+	ev.Reason = fmt.Sprintf("Rápido 1m · RSI14 %.1f · vol fech. %.1fx · %s", rsiNow, volRatio, why)
+	return ev
+}

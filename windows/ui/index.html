@@ -135,6 +135,9 @@
   .seg-btn.active {
     background: #162230; color: var(--text); box-shadow: inset 0 0 0 1px #27394d;
   }
+  /* 4 modos de estratégia em grade 2x2 (legível no iPhone e no desktop) */
+  #modeGroup { display: grid; grid-template-columns: 1fr 1fr; }
+  #modeGroup .seg-btn { padding: 6px 4px; }
   .seg-btn.meme-active {
     background: rgba(0, 230, 118, 0.14); color: var(--green); box-shadow: inset 0 0 0 1px rgba(0, 230, 118, 0.35);
   }
@@ -312,12 +315,12 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Solana Trader</span><span class="pill-paper" style="opacity:.8">v2.1</span>
+      <span class="brand-name">Solana Trader</span><span class="pill-paper" style="opacity:.8">v2.2</span>
       <span class="pill-paper">SIMULAÇÃO · PAPER</span>
     </div>
     <div class="top-right">
       <span id="connPill" class="conn-pill">● Jupiter + Gecko</span>
-      <button id="btnUpdate" class="btn-update" title="Verificar atualizações (v2.1.0)">↻ Atualizar</button>
+      <button id="btnUpdate" class="btn-update" title="Verificar atualizações (v2.2.0)">↻ Atualizar</button>
       <button id="btnReset" class="btn-reset" title="Zerar saldo para $100">Reset $100</button>
     </div>
   </header>
@@ -340,6 +343,7 @@
         <button class="seg-btn active" data-mode="dual">Dual (1h+15m)</button>
         <button class="seg-btn" data-mode="meme_sniper">Meme Sniper (1h)</button>
         <button class="seg-btn" data-mode="bounce">Bounce (15m)</button>
+        <button class="seg-btn" data-mode="fast">Rápido (1m)</button>
       </div>
     </div>
   </section>
@@ -661,7 +665,7 @@
         var spCls = activePair.spread_blocked ? "spread-tag hi" : "spread-tag";
         rightParts.push('<span class="' + spCls + '">spread ' + activePair.spread_pct.toFixed(2) + '%</span>');
       }
-      if (state.mode !== "bounce" && state.sol_gate_note) {
+      if (state.mode !== "bounce" && state.mode !== "fast" && state.sol_gate_note) {
         rightParts.push(esc(state.sol_gate_note));
       }
       rightParts.push("RSI " + (activePair.rsi ? activePair.rsi.toFixed(1) : "--"));
@@ -694,7 +698,7 @@
       progFill.className = "prog-fill" + (openPosForPair.unrealized_usd < 0 ? " neg" : "");
     } else {
       var ready = activePair ? Number(activePair.readiness || 20) : 20;
-      var tfLbl = state.mode === "bounce" ? "15m fechada" : (state.mode === "dual" ? "Dual 1h+15m fechadas" : "1h BO20 fechada");
+      var tfLbl = state.mode === "fast" ? "1m fechada" : (state.mode === "bounce" ? "15m fechada" : (state.mode === "dual" ? "Dual 1h+15m fechadas" : "1h BO20 fechada"));
       $("progLabel").textContent = "prontidão do sinal · " + tfLbl;
       $("progPct").textContent = ready.toFixed(0) + "%";
       progFill.style.width = ready.toFixed(1) + "%";
@@ -865,7 +869,7 @@
   if ($("btnUpdate")) $("btnUpdate").addEventListener("click", onUpdateClick);
 
   // ---------------- Botão ↻ Atualizar (auto-update do .exe via /api/update/*) ----------------
-  var APP_VERSION = "2.1.0";
+  var APP_VERSION = "2.2.0";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 

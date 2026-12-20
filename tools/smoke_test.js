@@ -110,11 +110,17 @@ function check(name, cond, info) { results.push({ name, ok: !!cond, info }); con
   for (let i = 0; i < 240 && (Engine.E.busyCycle || Engine.E.cycleCount < 1); i++) await sleep(500);
   const fastTok = T.ALL_TOKENS.find((t) => t.symbol === "BONK");
   const c1m = await T.getCandles(fastTok.pool, "1m", 90);
-  const f = T.evaluateFast1m(c1m);
-  check("Rápido (1m): velas 1m + sinal", c1m.length >= 18 && f.sl_pct === 0.6 && f.tp_pct === 1.0, { n: c1m.length, reason: f.reason });
-  const c15 = await T.getCandles(fastTok.pool, "15m", 160);
-  const g = T.evaluateRG215m(c15);
-  check("RG2 (15m): velas 15m + regime", c15.length >= 60 && !!g.regime, { n: c15.length, regime: g.regime, reason: g.reason });
+  const closed1m = T.closedCandles(c1m, 60, Math.floor(Date.now() / 1000));
+  const f = T.evaluateFast1m(closed1m);
+  check("Rápido (1m) v2.2: velas 1m fechadas + SL 1.2 / TP 1.8 / trail 1.1-0.55 / 30 min", c1m.length >= 18 && closed1m.length >= c1m.length - 1 && f.sl_pct === 1.2 && f.tp_pct === 1.8 && f.trail_act_pct === 1.1 && f.trail_dist_pct === 0.55 && f.max_hold_min === 30, { n: c1m.length, closed: closed1m.length, regime: f.regime, reason: f.reason });
+  let rg2Rejected = false; try { Engine.setMode("rg2"); } catch (e) { rg2Rejected = true; }
+  check("Modo legado rg2 rejeitado; fast é modo válido", rg2Rejected && Engine.status().mode === "fast", { mode: Engine.status().mode });
+  await sleep(100);
+  for (let i = 0; i < 240 && Engine.E.busyCycle; i++) await sleep(500);
+  const stF = Engine.status();
+  const blockedF = stF.pairs.filter((p) => p.spread_blocked).map((p) => p.symbol + " " + p.spread_pct.toFixed(2) + "%");
+  const highF = stF.pairs.filter((p) => p.spread_pct > 0.25).map((p) => p.symbol + " " + p.spread_pct.toFixed(2) + "%");
+  check("Rápido (1m): spread > 0,25% => Spread Alto", JSON.stringify(blockedF) === JSON.stringify(highF) && stF.pairs.filter((p) => p.spread_blocked).every((p) => p.regime === "Spread Alto"), { blocked: blockedF, high: highF });
   check("Universos: memecoins=6, majors=4, todos=9", T.tokensForUniverse("memecoins").length === 6 && T.tokensForUniverse("majors").length === 4 && T.tokensForUniverse("all").length === 9);
 
   // 8. Persistência via nativeStore (UserDefaults simulado)
