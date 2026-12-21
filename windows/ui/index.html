@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Solana Trader v2 · Simulação (PAPER)</title>
+<title>Solana Trader v3.0 · Análise Gráfica (PAPER)</title>
 <style>
   :root {
     --bg: #06090c;
@@ -53,11 +53,13 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 6px;
-    padding: 2px 2px 4px;
+    flex-wrap: wrap;
+    gap: 5px 8px;
+    padding: 2px 2px 5px;
     border-bottom: 1px solid #121a23;
   }
-  .brand { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .brand { display: flex; align-items: center; gap: 5px; min-width: 0; flex-wrap: nowrap; }
+  .top-right { display: flex; align-items: center; gap: 5px; flex-wrap: nowrap; margin-left: auto; }
   .pulse-dot {
     width: 9px; height: 9px; border-radius: 50%;
     background: var(--green); box-shadow: 0 0 8px var(--green); flex-shrink: 0;
@@ -69,7 +71,6 @@
     color: #93c5fd; background: rgba(59, 130, 246, 0.14); border: 1px solid rgba(59, 130, 246, 0.3);
     padding: 2px 6px; border-radius: 999px; white-space: nowrap;
   }
-  .top-right { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
   .conn-pill {
     font-family: var(--mono); font-size: 9.5px; color: var(--green);
     background: rgba(0, 230, 118, 0.08); border: 1px solid rgba(0, 230, 118, 0.25);
@@ -145,9 +146,6 @@
   .profile-summary.prof-conservative { color: #7dd3fc; }
   .profile-summary.prof-medium { color: var(--green); }
   .profile-summary.prof-aggressive { color: #fbbf24; }
-  /* 4 modos de estratégia em grade 2x2 (legível no iPhone e no desktop) */
-  #modeGroup { display: grid; grid-template-columns: 1fr 1fr; }
-  #modeGroup .seg-btn { padding: 6px 4px; }
   .seg-btn.meme-active {
     background: rgba(0, 230, 118, 0.14); color: var(--green); box-shadow: inset 0 0 0 1px rgba(0, 230, 118, 0.35);
   }
@@ -373,6 +371,99 @@
     background: linear-gradient(180deg, #00e676 0%, #16a34a 100%); border: none; padding: 7px 14px; border-radius: 7px; cursor: pointer;
   }
   .btn-modal-apply:disabled { opacity: 0.6; cursor: wait; }
+
+  /* v3.0: Análise Gráfica card */
+  .analysis-card {
+    background: var(--card-2);
+    border: 1px solid #1b2836;
+    border-radius: 9px;
+    padding: 8px 9px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .analysis-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .analysis-title {
+    font-family: var(--mono);
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+  }
+  .analysis-right {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .verdict-pill {
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--muted);
+  }
+  .verdict-pill.v-buy { color: #04130a; background: #00e676; border-color: #00e676; }
+  .verdict-pill.v-hold { color: #7dd3fc; background: rgba(56, 189, 248, 0.16); border-color: rgba(56, 189, 248, 0.45); }
+  .verdict-pill.v-wait { color: #fcd34d; background: rgba(245, 158, 11, 0.14); border-color: rgba(245, 158, 11, 0.4); }
+  .verdict-pill.v-sell { color: #fff; background: #ef4444; border-color: #ef4444; }
+  .verdict-pill.v-avoid { color: #fca5a5; background: var(--red-bg); border-color: var(--red-bd); }
+  .score-num {
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 800;
+    color: var(--text);
+  }
+  .analysis-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 5px;
+  }
+  .a-cell {
+    background: #070b10;
+    border: 1px solid #151f2b;
+    border-radius: 6px;
+    padding: 4px 6px;
+    min-width: 0;
+  }
+  .a-lbl {
+    font-family: var(--mono);
+    font-size: 8.5px;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    text-transform: uppercase;
+  }
+  .a-val {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .a-val.up { color: var(--green); }
+  .a-val.dn { color: var(--red); }
+  .a-val.flat { color: #cbd5e1; }
+  .analysis-reason {
+    font-size: 11px;
+    color: #c5d1de;
+    background: rgba(56, 189, 248, 0.06);
+    border: 1px solid rgba(56, 189, 248, 0.16);
+    border-radius: 6px;
+    padding: 5px 7px;
+    line-height: 1.35;
+  }
+
 </style>
 </head>
 <body>
@@ -380,12 +471,12 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Solana Trader</span><span class="pill-paper" style="opacity:.8">v2.4</span>
-      <span class="pill-paper">SIMULAÇÃO · PAPER</span>
+      <span class="brand-name">Solana Trader</span><span class="pill-paper" style="opacity:.85">v3.0</span>
+      <span class="pill-paper">PAPER</span>
     </div>
     <div class="top-right">
       <span id="connPill" class="conn-pill">● Jupiter + Gecko</span>
-      <button id="btnUpdate" class="btn-update" title="Verificar atualizações (v2.4.0)">↻ Atualizar</button>
+      <button id="btnUpdate" class="btn-update" title="Verificar atualizações (v3.0.0)">↻ Atualizar</button>
       <button id="btnReset" class="btn-reset" title="Zerar a sessão e voltar ao saldo inicial escolhido">Resetar</button>
     </div>
   </header>
@@ -404,21 +495,13 @@
       <button id="btnTestBuy" class="btn-test-buy" title="Simular compra com a mão do perfil ativo (15%/20%/30% do saldo)">⚡ Comprar $WIF</button>
     </div>
     <div class="ctrl-row">
-      <div class="seg-group" id="modeGroup">
-        <button class="seg-btn active" data-mode="dual">Dual (1h+15m)</button>
-        <button class="seg-btn" data-mode="meme_sniper">Meme Sniper (1h)</button>
-        <button class="seg-btn" data-mode="bounce">Bounce (15m)</button>
-        <button class="seg-btn" data-mode="fast">Rápido (1m)</button>
-      </div>
-    </div>
-    <div class="ctrl-row">
       <div class="seg-group" id="profileGroup">
         <button class="seg-btn" data-profile="conservative">Conservador</button>
         <button class="seg-btn prof-medium" data-profile="medium">Mediano</button>
         <button class="seg-btn" data-profile="aggressive">Arriscado</button>
       </div>
     </div>
-    <div id="profileSummary" class="profile-summary prof-medium">Mediano · mão 20% · máx 2 pos · spread ≤0.30%/0.25%</div>
+    <div id="profileSummary" class="profile-summary prof-medium">Mediano · mão 20% · máx 2 pos · nota ≥65 · spread ≤0.30%</div>
   </section>
 
   <section class="hero">
@@ -450,16 +533,31 @@
       <span id="pairRightMeta">--</span>
     </div>
     <div class="svg-wrap" id="chartWrap"></div>
-    <div>
-      <div class="prog-row">
-        <span id="progLabel">prontidão do sinal</span>
-        <span id="progPct">0%</span>
+    <div class="analysis-card" id="analysisCard">
+      <div class="analysis-head">
+        <span class="analysis-title">ANÁLISE GRÁFICA · 1h · 15m · 5m</span>
+        <div class="analysis-right">
+          <span id="analysisVerdict" class="verdict-pill v-wait">AGUARDAR</span>
+          <span id="analysisScore" class="score-num">0/100</span>
+        </div>
       </div>
       <div class="prog-track">
-        <div id="progFill" class="prog-fill" style="width: 20%"></div>
+        <div id="progFill" class="prog-fill" style="width: 0%"></div>
       </div>
+      <div class="analysis-grid">
+        <div class="a-cell"><div class="a-lbl">Tendência 1h</div><div id="aTrend1h" class="a-val">--</div></div>
+        <div class="a-cell"><div class="a-lbl">Estrutura 15m</div><div id="aStruct15m" class="a-val">--</div></div>
+        <div class="a-cell"><div class="a-lbl">Padrão</div><div id="aPattern" class="a-val">--</div></div>
+        <div class="a-cell"><div class="a-lbl">Suporte</div><div id="aSupport" class="a-val">--</div></div>
+        <div class="a-cell"><div class="a-lbl">Resistência</div><div id="aResistance" class="a-val">--</div></div>
+        <div class="a-cell"><div class="a-lbl">R:R</div><div id="aRR" class="a-val">--</div></div>
+        <div class="a-cell"><div class="a-lbl">RSI (15m)</div><div id="aRSI" class="a-val">--</div></div>
+        <div class="a-cell"><div class="a-lbl">Volume</div><div id="aVol" class="a-val">--</div></div>
+        <div class="a-cell"><div class="a-lbl">Spread</div><div id="aSpread" class="a-val">--</div></div>
+      </div>
+      <div id="analysisReason" class="analysis-reason">Carregando leitura do gráfico...</div>
     </div>
-    <div id="statusBanner" class="banner">Dual (1h+15m) v2 · pronto · clique em Iniciar bot</div>
+    <div id="statusBanner" class="banner">Análise Gráfica v3.0 · pronto · clique em Iniciar bot</div>
   </section>
 
   <section id="posStrip" class="pos-strip"></section>
@@ -598,6 +696,11 @@
     var vals = candles.map(function (c) { return c.close; });
     var minV = Math.min.apply(null, vals);
     var maxV = Math.max.apply(null, vals);
+    var an = pair && pair.analysis ? pair.analysis : null;
+    var showSupp = an && an.support > 0 && an.support >= minV * 0.88 && an.support <= maxV * 1.05;
+    var showRes = an && an.resistance > 0 && an.resistance <= maxV * 1.12 && an.resistance >= minV * 0.95;
+    if (showSupp) minV = Math.min(minV, an.support);
+    if (showRes) maxV = Math.max(maxV, an.resistance);
     if (pos) {
       minV = Math.min(minV, pos.stop_loss, pos.entry_price);
       maxV = Math.max(maxV, pos.entry_price);
@@ -624,6 +727,16 @@
     }
 
     var posLines = "";
+    if (showSupp) {
+      var ySup = yOf(an.support);
+      posLines += '<line x1="' + padL + '" y1="' + ySup.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + ySup.toFixed(1) + '" stroke="#22c55e" stroke-dasharray="3 3" stroke-width="1" opacity="0.65"/>';
+      posLines += '<text x="' + (padL + 3) + '" y="' + (ySup - 2).toFixed(1) + '" fill="#22c55e" font-family="monospace" font-size="8">SUP ' + fmtPrice(an.support) + '</text>';
+    }
+    if (showRes) {
+      var yRes = yOf(an.resistance);
+      posLines += '<line x1="' + padL + '" y1="' + yRes.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + yRes.toFixed(1) + '" stroke="#f59e0b" stroke-dasharray="3 3" stroke-width="1" opacity="0.65"/>';
+      posLines += '<text x="' + (padL + 3) + '" y="' + (yRes + 9).toFixed(1) + '" fill="#f59e0b" font-family="monospace" font-size="8">RES ' + fmtPrice(an.resistance) + '</text>';
+    }
     if (pos) {
       if (pos.take_profit > 0) {
         var yTP = yOf(pos.take_profit);
@@ -665,9 +778,9 @@
   }
 
   var PROFILES = {
-    conservative: { label: "Conservador", summary: "Conservador · mão 15% · máx 1 pos · spread ≤0.25%/0.20%" },
-    medium: { label: "Mediano", summary: "Mediano · mão 20% · máx 2 pos · spread ≤0.30%/0.25%" },
-    aggressive: { label: "Arriscado", summary: "Arriscado · mão 30% · máx 3 pos · spread ≤0.35%/0.30%" }
+    conservative: { label: "Conservador", summary: "Conservador · mão 15% · máx 1 pos · nota ≥74 · spread ≤0.25%" },
+    medium: { label: "Mediano", summary: "Mediano · mão 20% · máx 2 pos · nota ≥65 · spread ≤0.30%" },
+    aggressive: { label: "Arriscado", summary: "Arriscado · mão 30% · máx 3 pos · nota ≥56 · spread ≤0.35%" }
   };
 
   function render() {
@@ -702,13 +815,6 @@
     for (var u = 0; u < uBtns.length; u++) {
       var uv = uBtns[u].getAttribute("data-univ");
       uBtns[u].className = "seg-btn" + (uv === state.universe ? " active" : "");
-    }
-
-    // Mode buttons
-    var mBtns = $("modeGroup").querySelectorAll("button[data-mode]");
-    for (var m = 0; m < mBtns.length; m++) {
-      var mv = mBtns[m].getAttribute("data-mode");
-      mBtns[m].className = "seg-btn" + (mv === state.mode ? " active" : "");
     }
 
     // Profile buttons (v2.3)
@@ -798,34 +904,42 @@
 
     renderChart(activePair, openPosForPair);
 
-    // Progress bar
+    // v3.0: Análise Gráfica card
     var progFill = $("progFill");
-    if (openPosForPair) {
-      var sl = openPosForPair.stop_loss;
-      var cur = openPosForPair.current_price || openPosForPair.entry_price;
-      var pct = 50;
-      if (openPosForPair.take_profit > sl) {
-        pct = Math.max(0, Math.min(100, ((cur - sl) / (openPosForPair.take_profit - sl)) * 100));
-        $("progLabel").textContent = "progresso alvo (SL → TP) · $" + openPosForPair.symbol;
-      } else {
-        // Trailing stop position: show progress toward +4% trail activation (or 100% once trailing active)
-        var gainPct = openPosForPair.entry_price > 0 ? ((cur / openPosForPair.entry_price - 1) * 100) : 0;
-        var act = openPosForPair.trail_act_pct || 4.0;
-        pct = openPosForPair.trailing_active ? 100 : Math.max(0, Math.min(100, ((gainPct + 4.5) / (act + 4.5)) * 100));
-        $("progLabel").textContent = openPosForPair.trailing_active
-          ? "SL MÓVEL ATIVO · protegendo lucro ($" + openPosForPair.symbol + ")"
-          : "progresso p/ ativar SL móvel (+" + act.toFixed(0) + "%) · $" + openPosForPair.symbol;
-      }
-      $("progPct").textContent = pct.toFixed(0) + "%";
-      progFill.style.width = pct.toFixed(1) + "%";
-      progFill.className = "prog-fill" + (openPosForPair.unrealized_usd < 0 ? " neg" : "");
+    var an = activePair && activePair.analysis ? activePair.analysis : null;
+    if (an) {
+      var vEl = $("analysisVerdict");
+      var vCls = "v-wait";
+      if (an.verdict === "COMPRAR") vCls = "v-buy";
+      else if (an.verdict === "MANTER") vCls = "v-hold";
+      else if (an.verdict === "VENDER") vCls = "v-sell";
+      else if (an.verdict === "EVITAR") vCls = "v-avoid";
+      vEl.textContent = an.verdict || "AGUARDAR";
+      vEl.className = "verdict-pill " + vCls;
+      $("analysisScore").textContent = (an.score || 0) + "/100";
+      progFill.style.width = Math.max(0, Math.min(100, Number(an.score || 0))) + "%";
+      progFill.className = "prog-fill" + ((an.verdict === "VENDER" || an.verdict === "EVITAR") ? " neg" : "");
+
+      function trendCls(t) { return t === "Alta" ? "up" : (t === "Baixa" ? "dn" : "flat"); }
+      $("aTrend1h").textContent = an.trend_1h || "--";
+      $("aTrend1h").className = "a-val " + trendCls(an.trend_1h);
+      $("aStruct15m").textContent = an.structure_15m || "--";
+      $("aStruct15m").className = "a-val " + trendCls(an.structure_15m);
+      $("aPattern").textContent = an.pattern || "Sem padrão";
+      $("aSupport").textContent = an.support > 0 ? fmtPrice(an.support) : "--";
+      $("aResistance").textContent = an.resistance > 0 ? fmtPrice(an.resistance) : "--";
+      $("aRR").textContent = an.rr_ratio > 0 ? an.rr_ratio.toFixed(1) + "x" : "--";
+      $("aRSI").textContent = an.rsi_15m ? an.rsi_15m.toFixed(1) : "--";
+      $("aVol").textContent = an.vol_ratio ? an.vol_ratio.toFixed(1) + "x" : "--";
+      $("aSpread").textContent = activePair.spread_pct > 0 ? activePair.spread_pct.toFixed(2) + "%" : "--";
+      $("aSpread").className = "a-val " + (activePair.spread_blocked ? "dn" : "flat");
+      $("analysisReason").textContent = an.reason || "Aguardando velas fechadas...";
     } else {
-      var ready = activePair ? Number(activePair.readiness || 20) : 20;
-      var tfLbl = state.mode === "fast" ? "1m fechada" : (state.mode === "bounce" ? "15m fechada" : (state.mode === "dual" ? "Dual 1h+15m fechadas" : "1h BO20 fechada"));
-      $("progLabel").textContent = "prontidão do sinal · " + tfLbl;
-      $("progPct").textContent = ready.toFixed(0) + "%";
-      progFill.style.width = ready.toFixed(1) + "%";
-      progFill.className = "prog-fill";
+      $("analysisVerdict").textContent = "AGUARDAR";
+      $("analysisVerdict").className = "verdict-pill v-wait";
+      $("analysisScore").textContent = "0/100";
+      progFill.style.width = "0%";
+      $("analysisReason").textContent = (activePair && activePair.signal_note) || "Carregando leitura do gráfico...";
     }
 
     // Banner
@@ -956,22 +1070,6 @@
     }
   });
 
-  $("modeGroup").addEventListener("click", async function (ev) {
-    var btn = ev.target.closest("button[data-mode]");
-    if (!btn || busy) return;
-    var m = btn.getAttribute("data-mode");
-    busy = true;
-    try {
-      state = await api("/api/mode", "POST", { mode: m });
-      render();
-      showToast("Estratégia: " + btn.textContent);
-    } catch (e) {
-      showToast("Erro: " + e.message);
-    } finally {
-      busy = false;
-    }
-  });
-
   $("profileGroup").addEventListener("click", async function (ev) {
     var btn = ev.target.closest("button[data-profile]");
     if (!btn || busy) return;
@@ -1009,7 +1107,7 @@
   if ($("btnUpdate")) $("btnUpdate").addEventListener("click", onUpdateClick);
 
   // ---------------- Botão ↻ Atualizar (auto-update do .exe via /api/update/*) ----------------
-  var APP_VERSION = "2.4.0";
+  var APP_VERSION = "3.0.0";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 

@@ -67,7 +67,7 @@ func (m *MarketClient) getJSON(rawURL string, gecko bool, out any) error {
 		if err != nil {
 			return err
 		}
-		req.Header.Set("User-Agent", "SolanaTraderDesktop/2.0")
+		req.Header.Set("User-Agent", "SolanaTraderDesktop/3.0")
 		req.Header.Set("Accept", "application/json")
 
 		resp, err := m.httpClient.Do(req)
@@ -294,9 +294,16 @@ func (m *MarketClient) fetchJupiterQuote(inputMint, outputMint string, amount in
 
 // GetCandles fetches OHLCV candles from GeckoTerminal (1m, 5m, 15m, 1h) with cache & resample fallback.
 func (m *MarketClient) GetCandles(pool, tf string, limit int) ([]Candle, error) {
-	cacheTTL := 25 * time.Second
-	if tf == "15m" || tf == "1h" {
-		cacheTTL = 60 * time.Second
+	cacheTTL := 45 * time.Second
+	switch tf {
+	case "1h":
+		cacheTTL = 4 * time.Minute
+	case "15m":
+		cacheTTL = 90 * time.Second
+	case "5m":
+		cacheTTL = 45 * time.Second
+	case "1m":
+		cacheTTL = 25 * time.Second
 	}
 	key := fmt.Sprintf("%s:%s:%d", pool, tf, limit)
 	m.cacheMu.RLock()

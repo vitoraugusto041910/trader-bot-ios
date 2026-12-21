@@ -56,11 +56,13 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 6px;
-    padding: 2px 2px 4px;
+    flex-wrap: wrap;
+    gap: 5px 8px;
+    padding: 2px 2px 5px;
     border-bottom: 1px solid #121a23;
   }
-  .brand { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .brand { display: flex; align-items: center; gap: 5px; min-width: 0; flex-wrap: nowrap; }
+  .top-right { display: flex; align-items: center; gap: 5px; flex-wrap: nowrap; margin-left: auto; }
   .pulse-dot {
     width: 9px; height: 9px; border-radius: 50%;
     background: var(--green); box-shadow: 0 0 8px var(--green); flex-shrink: 0;
@@ -72,7 +74,6 @@
     color: #93c5fd; background: rgba(59, 130, 246, 0.14); border: 1px solid rgba(59, 130, 246, 0.3);
     padding: 2px 6px; border-radius: 999px; white-space: nowrap;
   }
-  .top-right { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
   .conn-pill {
     font-family: var(--mono); font-size: 9.5px; color: var(--green);
     background: rgba(0, 230, 118, 0.08); border: 1px solid rgba(0, 230, 118, 0.25);
@@ -148,9 +149,6 @@
   .profile-summary.prof-conservative { color: #7dd3fc; }
   .profile-summary.prof-medium { color: var(--green); }
   .profile-summary.prof-aggressive { color: #fbbf24; }
-  /* 4 modos de estratégia em grade 2x2 (legível no iPhone e no desktop) */
-  #modeGroup { display: grid; grid-template-columns: 1fr 1fr; }
-  #modeGroup .seg-btn { padding: 6px 4px; }
   .seg-btn.meme-active {
     background: rgba(0, 230, 118, 0.14); color: var(--green); box-shadow: inset 0 0 0 1px rgba(0, 230, 118, 0.35);
   }
@@ -413,6 +411,99 @@
     background: linear-gradient(180deg, #00e676 0%, #16a34a 100%); border: none; padding: 7px 14px; border-radius: 7px; cursor: pointer;
   }
   .btn-modal-apply:disabled { opacity: 0.6; cursor: wait; }
+
+  /* v3.0: Análise Gráfica card */
+  .analysis-card {
+    background: var(--card-2);
+    border: 1px solid #1b2836;
+    border-radius: 9px;
+    padding: 8px 9px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .analysis-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .analysis-title {
+    font-family: var(--mono);
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+  }
+  .analysis-right {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .verdict-pill {
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--muted);
+  }
+  .verdict-pill.v-buy { color: #04130a; background: #00e676; border-color: #00e676; }
+  .verdict-pill.v-hold { color: #7dd3fc; background: rgba(56, 189, 248, 0.16); border-color: rgba(56, 189, 248, 0.45); }
+  .verdict-pill.v-wait { color: #fcd34d; background: rgba(245, 158, 11, 0.14); border-color: rgba(245, 158, 11, 0.4); }
+  .verdict-pill.v-sell { color: #fff; background: #ef4444; border-color: #ef4444; }
+  .verdict-pill.v-avoid { color: #fca5a5; background: var(--red-bg); border-color: var(--red-bd); }
+  .score-num {
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 800;
+    color: var(--text);
+  }
+  .analysis-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 5px;
+  }
+  .a-cell {
+    background: #070b10;
+    border: 1px solid #151f2b;
+    border-radius: 6px;
+    padding: 4px 6px;
+    min-width: 0;
+  }
+  .a-lbl {
+    font-family: var(--mono);
+    font-size: 8.5px;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    text-transform: uppercase;
+  }
+  .a-val {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .a-val.up { color: var(--green); }
+  .a-val.dn { color: var(--red); }
+  .a-val.flat { color: #cbd5e1; }
+  .analysis-reason {
+    font-size: 11px;
+    color: #c5d1de;
+    background: rgba(56, 189, 248, 0.06);
+    border: 1px solid rgba(56, 189, 248, 0.16);
+    border-radius: 6px;
+    padding: 5px 7px;
+    line-height: 1.35;
+  }
+
 </style>
 </head>
 <body>
@@ -420,12 +511,12 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.8" id="appVerPill">v2.4</span>
-      <span class="pill-paper">SIMULAÇÃO · PAPER</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v3.0</span>
+      <span class="pill-paper">PAPER</span>
     </div>
     <div class="top-right">
       <span id="connPill" class="conn-pill">● Conectando...</span>
-      <button id="btnUpdate" class="btn-update" title="Verificar atualizações (v2.4.0)">↻ Atualizar</button>
+      <button id="btnUpdate" class="btn-update" title="Verificar atualizações (v3.0.0)">↻ Atualizar</button>
       <button id="btnReset" class="btn-reset" title="Zerar a sessão e voltar ao saldo inicial escolhido">Resetar</button>
     </div>
   </header>
@@ -444,21 +535,13 @@
       <button id="btnTestBuy" class="btn-test-buy" title="Simular compra com a mão do perfil ativo (15%/20%/30% do saldo)">⚡ Comprar $WIF</button>
     </div>
     <div class="ctrl-row">
-      <div class="seg-group" id="modeGroup">
-        <button class="seg-btn active" data-mode="dual">Dual (1h+15m)</button>
-        <button class="seg-btn" data-mode="meme_sniper">Meme Sniper (1h)</button>
-        <button class="seg-btn" data-mode="bounce">Bounce (15m)</button>
-        <button class="seg-btn" data-mode="fast">Rápido (1m)</button>
-      </div>
-    </div>
-    <div class="ctrl-row">
       <div class="seg-group" id="profileGroup">
         <button class="seg-btn" data-profile="conservative">Conservador</button>
         <button class="seg-btn prof-medium" data-profile="medium">Mediano</button>
         <button class="seg-btn" data-profile="aggressive">Arriscado</button>
       </div>
     </div>
-    <div id="profileSummary" class="profile-summary prof-medium">Mediano · mão 20% · máx 2 pos · spread ≤0.30%/0.25%</div>
+    <div id="profileSummary" class="profile-summary prof-medium">Mediano · mão 20% · máx 2 pos · nota ≥65 · spread ≤0.30%</div>
   </section>
 
   <section class="hero">
@@ -490,16 +573,31 @@
       <span id="pairRightMeta">--</span>
     </div>
     <div class="svg-wrap" id="chartWrap"></div>
-    <div>
-      <div class="prog-row">
-        <span id="progLabel">prontidão do sinal</span>
-        <span id="progPct">0%</span>
+    <div class="analysis-card" id="analysisCard">
+      <div class="analysis-head">
+        <span class="analysis-title">ANÁLISE GRÁFICA · 1h · 15m · 5m</span>
+        <div class="analysis-right">
+          <span id="analysisVerdict" class="verdict-pill v-wait">AGUARDAR</span>
+          <span id="analysisScore" class="score-num">0/100</span>
+        </div>
       </div>
       <div class="prog-track">
-        <div id="progFill" class="prog-fill" style="width: 20%"></div>
+        <div id="progFill" class="prog-fill" style="width: 0%"></div>
       </div>
+      <div class="analysis-grid">
+        <div class="a-cell"><div class="a-lbl">Tendência 1h</div><div id="aTrend1h" class="a-val">--</div></div>
+        <div class="a-cell"><div class="a-lbl">Estrutura 15m</div><div id="aStruct15m" class="a-val">--</div></div>
+        <div class="a-cell"><div class="a-lbl">Padrão</div><div id="aPattern" class="a-val">--</div></div>
+        <div class="a-cell"><div class="a-lbl">Suporte</div><div id="aSupport" class="a-val">--</div></div>
+        <div class="a-cell"><div class="a-lbl">Resistência</div><div id="aResistance" class="a-val">--</div></div>
+        <div class="a-cell"><div class="a-lbl">R:R</div><div id="aRR" class="a-val">--</div></div>
+        <div class="a-cell"><div class="a-lbl">RSI (15m)</div><div id="aRSI" class="a-val">--</div></div>
+        <div class="a-cell"><div class="a-lbl">Volume</div><div id="aVol" class="a-val">--</div></div>
+        <div class="a-cell"><div class="a-lbl">Spread</div><div id="aSpread" class="a-val">--</div></div>
+      </div>
+      <div id="analysisReason" class="analysis-reason">Carregando leitura do gráfico...</div>
     </div>
-    <div id="statusBanner" class="banner">Meme Sniper · pronto · toque em Iniciar bot</div>
+    <div id="statusBanner" class="banner">Análise Gráfica v3.0 · pronto · toque em Iniciar bot</div>
   </section>
 
   <section id="posStrip" class="pos-strip"></section>
@@ -593,21 +691,37 @@
   var DEX_BASE = "https://api.dexscreener.com";
   var STATE_KEY = "trader_bot_state_v1";
 
-  // ---------------- v2.3: perfis de risco (espelha profiles.go) ----------------
-  // "medium" (Mediano) preserva exatamente as regras v2.2 validadas IS/OOS.
+  // ---------------- v3.0: perfis de risco (espelha profiles.go) ----------------
+  var CHART_MODE = "chart";
+  var STATE_VERSION = 3;
   var RISK_PROFILES = {
-    conservative: { id: "conservative", label: "Conservador", abbr: "Cons.", size_pct: 15, max_open: 1, spread_1h: 0.25, spread_short: 0.20,
-      sniper_lookback: 20, sniper_vol_mult: 1.8, sol_strict: true, sol_ret4h: -1.0, sniper_sl: 3.5, sniper_trail_act: 3.0, sniper_trail_dist: 2.0,
-      bounce_rsi: 22, bounce_sl: 1.2, bounce_max_hold: 12 * 60,
-      fast_lookback: 10, fast_vol_mult: 1.8, fast_rsi: 22, fast_sl: 1.0, fast_tp: 1.5, fast_trail_act: 0.9, fast_trail_dist: 0.45, fast_max_hold: 20 },
-    medium: { id: "medium", label: "Mediano", abbr: "Med.", size_pct: 20, max_open: 2, spread_1h: 0.30, spread_short: 0.25,
-      sniper_lookback: 20, sniper_vol_mult: 1.6, sol_strict: false, sol_ret4h: -2.0, sniper_sl: 4.5, sniper_trail_act: 4.0, sniper_trail_dist: 3.0,
-      bounce_rsi: 25, bounce_sl: 1.5, bounce_max_hold: 12 * 60,
-      fast_lookback: 10, fast_vol_mult: 1.5, fast_rsi: 25, fast_sl: 1.2, fast_tp: 1.8, fast_trail_act: 1.1, fast_trail_dist: 0.55, fast_max_hold: 30 },
-    aggressive: { id: "aggressive", label: "Arriscado", abbr: "Arrisc.", size_pct: 30, max_open: 3, spread_1h: 0.35, spread_short: 0.30,
-      sniper_lookback: 12, sniper_vol_mult: 1.3, sol_strict: false, sol_ret4h: -3.5, sniper_sl: 6.0, sniper_trail_act: 5.0, sniper_trail_dist: 3.5,
-      bounce_rsi: 30, bounce_sl: 2.2, bounce_max_hold: 16 * 60,
-      fast_lookback: 6, fast_vol_mult: 1.25, fast_rsi: 30, fast_sl: 1.6, fast_tp: 2.6, fast_trail_act: 1.5, fast_trail_dist: 0.75, fast_max_hold: 45 }
+    conservative: {
+      id: "conservative", label: "Conservador", abbr: "Cons.",
+      size_pct: 15, max_open: 1, max_spread_pct: 0.25,
+      min_buy_score: 74, min_rr: 1.50, max_rsi: 68,
+      sl_min_pct: 1.8, sl_max_pct: 3.8, atr_mult: 1.8,
+      trail_act_pct: 2.4, trail_dist_pct: 1.2,
+      cooldown_min: 45, max_hold_min: 24 * 60,
+      allow_counter_trend: false
+    },
+    medium: {
+      id: "medium", label: "Mediano", abbr: "Med.",
+      size_pct: 20, max_open: 2, max_spread_pct: 0.30,
+      min_buy_score: 65, min_rr: 1.25, max_rsi: 72,
+      sl_min_pct: 2.2, sl_max_pct: 5.0, atr_mult: 2.0,
+      trail_act_pct: 3.0, trail_dist_pct: 1.6,
+      cooldown_min: 30, max_hold_min: 36 * 60,
+      allow_counter_trend: true
+    },
+    aggressive: {
+      id: "aggressive", label: "Arriscado", abbr: "Arrisc.",
+      size_pct: 30, max_open: 3, max_spread_pct: 0.35,
+      min_buy_score: 56, min_rr: 1.05, max_rsi: 75,
+      sl_min_pct: 2.8, sl_max_pct: 6.5, atr_mult: 2.2,
+      trail_act_pct: 3.8, trail_dist_pct: 2.0,
+      cooldown_min: 15, max_hold_min: 48 * 60,
+      allow_counter_trend: true
+    }
   };
   var DEFAULT_PROFILE = "medium";
   var MIN_ORDER_USD = 5.0;
@@ -615,7 +729,6 @@
   function normalizeProfile(p) { return validProfile(p) ? p : DEFAULT_PROFILE; }
   function profileFor(p) { return RISK_PROFILES[normalizeProfile(p)]; }
   function profileTag(tag, p) { return tag + " · " + profileFor(p).abbr; }
-  // % do patrimônio do perfil (mín. $5, limitado ao caixa livre menos a taxa).
   function positionSizeUSD(equity, cash, p) {
     var size = equity * p.size_pct / 100;
     if (size < MIN_ORDER_USD) size = MIN_ORDER_USD;
@@ -625,7 +738,7 @@
     return size;
   }
   function profileSummary(p) {
-    return p.label + " · mão " + p.size_pct.toFixed(0) + "% · máx " + p.max_open + " pos · spread ≤" + p.spread_1h.toFixed(2) + "%/" + p.spread_short.toFixed(2) + "%";
+    return p.label + " · mão " + p.size_pct.toFixed(0) + "% · máx " + p.max_open + " pos · nota ≥" + p.min_buy_score + " · spread ≤" + p.max_spread_pct.toFixed(2) + "%";
   }
 
   var ALL_TOKENS = [
@@ -917,7 +1030,7 @@
   }
 
   async function getCandles(pool, tf, limit) {
-    var ttl = (tf === "15m" || tf === "1h") ? 60000 : 25000;
+    var ttl = tf === "1h" ? 240000 : (tf === "15m" ? 90000 : (tf === "5m" ? 45000 : 25000));
     var key = pool + ":" + tf + ":" + limit;
     var ce = candleCache[key];
     if (ce && Date.now() - ce.at < ttl && ce.candles.length) return ce.candles.slice();
@@ -945,7 +1058,15 @@
     return candles.slice();
   }
 
-  // ---------------- Estratégias (strategy.go) ----------------
+  // ---------------- Indicadores e Motor de Análise Gráfica v3.0 (espelha strategy.go + chart_analysis.go) ----------------
+  var TREND_UP = "Alta", TREND_FLAT = "Lateral", TREND_DOWN = "Baixa";
+  var VERDICT_BUY = "COMPRAR", VERDICT_WAIT = "AGUARDAR", VERDICT_AVOID = "EVITAR", VERDICT_HOLD = "MANTER", VERDICT_SELL = "VENDER";
+  var PAT_NONE = "Sem padrão", PAT_BREAKOUT = "Rompimento c/ volume", PAT_ENGULF_BULL = "Engolfo de alta",
+      PAT_REJECT_SUPP = "Rejeição no suporte", PAT_PULLBACK = "Pullback na EMA21",
+      PAT_EXHAUSTION = "Exaustão no topo", PAT_BREAKDOWN = "Perda de estrutura";
+  var SELL_REASON_EXHAUSTION = "VENDA (exaustão no gráfico)";
+  var SELL_REASON_BREAKDOWN = "VENDA (perda de estrutura)";
+
   function calcEMA(vals, period) {
     var n = vals.length, out = new Array(n);
     if (!n) return out;
@@ -957,453 +1078,609 @@
 
   function calcRSI(closes, period) {
     var n = closes.length;
-    if (n <= period) return 50;
-    var gains = 0, losses = 0, i, diff;
-    for (i = 1; i <= period; i++) {
-      diff = closes[i] - closes[i - 1];
-      if (diff > 0) gains += diff; else losses -= diff;
+    if (n <= period) return 50.0;
+    var gains = 0, losses = 0;
+    for (var i = 1; i <= period; i++) {
+      var d = closes[i] - closes[i - 1];
+      if (d > 0) gains += d; else losses -= d;
     }
-    var avgGain = gains / period, avgLoss = losses / period;
-    for (i = period + 1; i < n; i++) {
-      diff = closes[i] - closes[i - 1];
-      var g = diff > 0 ? diff : 0, l = diff < 0 ? -diff : 0;
-      avgGain = (avgGain * (period - 1) + g) / period;
-      avgLoss = (avgLoss * (period - 1) + l) / period;
+    var avgG = gains / period, avgL = losses / period;
+    for (var j = period + 1; j < n; j++) {
+      var dj = closes[j] - closes[j - 1];
+      var g = dj > 0 ? dj : 0, l = dj < 0 ? -dj : 0;
+      avgG = (avgG * (period - 1) + g) / period;
+      avgL = (avgL * (period - 1) + l) / period;
     }
-    if (avgLoss === 0) return avgGain === 0 ? 50 : 100;
-    return 100 - 100 / (1 + avgGain / avgLoss);
+    if (avgL === 0) return avgG === 0 ? 50.0 : 100.0;
+    var rs = avgG / avgL;
+    return 100.0 - 100.0 / (1.0 + rs);
   }
 
-  function calcBB(closes, period, k) {
-    var n = closes.length;
-    if (n < period) {
-      if (!n) return { mid: 0, upper: 0, lower: 0, width: 0 };
-      var c = closes[n - 1];
-      return { mid: c, upper: c, lower: c, width: 0 };
+  function trueRange(c, prevClose) {
+    var tr1 = c.high - c.low;
+    var tr2 = Math.abs(c.high - prevClose);
+    var tr3 = Math.abs(c.low - prevClose);
+    var tr = tr1;
+    if (tr2 > tr) tr = tr2;
+    if (tr3 > tr) tr = tr3;
+    return tr;
+  }
+
+  function calcATR(candles, period) {
+    var n = candles.length;
+    if (n <= period) return 0;
+    var sumTR = 0;
+    for (var i = 1; i <= period; i++) sumTR += trueRange(candles[i], candles[i - 1].close);
+    var atr = sumTR / period;
+    for (var j = period + 1; j < n; j++) {
+      atr = (atr * (period - 1) + trueRange(candles[j], candles[j - 1].close)) / period;
     }
-    var slice = closes.slice(n - period), sum = 0, i;
-    for (i = 0; i < slice.length; i++) sum += slice[i];
-    var mid = sum / period, vs = 0;
-    for (i = 0; i < slice.length; i++) vs += (slice[i] - mid) * (slice[i] - mid);
-    var std = Math.sqrt(vs / period);
-    var upper = mid + k * std, lower = mid - k * std;
-    return { mid: mid, upper: upper, lower: lower, width: mid > 0 ? (upper - lower) / mid : 0 };
+    return atr;
   }
 
   function calcADX(candles, period) {
     var n = candles.length;
-    if (n < period * 2 + 2) return 22;
-    var tr = new Array(n).fill(0), plusDM = new Array(n).fill(0), minusDM = new Array(n).fill(0);
+    if (n < period * 2 + 1) return 0;
+    var trList = new Array(n).fill(0), pDM = new Array(n).fill(0), mDM = new Array(n).fill(0);
     for (var i = 1; i < n; i++) {
-      var h = candles[i].high, l = candles[i].low, pc = candles[i - 1].close;
-      tr[i] = Math.max(h - l, Math.abs(h - pc), Math.abs(l - pc));
       var up = candles[i].high - candles[i - 1].high;
       var dn = candles[i - 1].low - candles[i].low;
-      if (up > dn && up > 0) plusDM[i] = up;
-      if (dn > up && dn > 0) minusDM[i] = dn;
+      if (up > dn && up > 0) pDM[i] = up;
+      if (dn > up && dn > 0) mDM[i] = dn;
+      trList[i] = trueRange(candles[i], candles[i - 1].close);
     }
     var smTR = 0, smP = 0, smM = 0;
-    for (i = 1; i <= period; i++) { smTR += tr[i]; smP += plusDM[i]; smM += minusDM[i]; }
-    var dxList = [];
-    for (i = period + 1; i < n; i++) {
-      smTR = smTR - smTR / period + tr[i];
-      smP = smP - smP / period + plusDM[i];
-      smM = smM - smM / period + minusDM[i];
+    for (var k = 1; k <= period; k++) { smTR += trList[k]; smP += pDM[k]; smM += mDM[k]; }
+    var dxVals = [];
+    for (var m = period; m < n; m++) {
+      if (m > period) {
+        smTR = smTR - smTR / period + trList[m];
+        smP = smP - smP / period + pDM[m];
+        smM = smM - smM / period + mDM[m];
+      }
       if (smTR <= 0) continue;
-      var pdi = 100 * smP / smTR, mdi = 100 * smM / smTR, denom = pdi + mdi;
-      if (denom > 0) dxList.push(100 * Math.abs(pdi - mdi) / denom);
+      var pDI = 100 * smP / smTR, mDI = 100 * smM / smTR, s = pDI + mDI;
+      if (s > 0) dxVals.push(100 * Math.abs(pDI - mDI) / s);
     }
-    if (dxList.length < period) return 22;
+    if (dxVals.length < period) return 0;
     var adx = 0;
-    for (i = 0; i < period; i++) adx += dxList[i];
+    for (var q = 0; q < period; q++) adx += dxVals[q];
     adx /= period;
-    for (i = period; i < dxList.length; i++) adx = (adx * (period - 1) + dxList[i]) / period;
+    for (var r = period; r < dxVals.length; r++) adx = (adx * (period - 1) + dxVals[r]) / period;
     return adx;
   }
 
   function closesOf(c) { return c.map(function (x) { return x.close; }); }
-  function f2(v) { return (v >= 0 ? "+" : "") + v.toFixed(2); }
+  function clampF(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
+  function clampInt(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
+  function round2(v) {
+    // Match Go math.Round(v*100)/100 (half away from zero)
+    var s = v * 100.0;
+    return (s >= 0 ? Math.floor(s + 0.5) : Math.ceil(s - 0.5)) / 100.0;
+  }
 
-  // Descarta a vela ainda em formação: se a última vela abriu dentro do bucket atual, ela não é avaliada.
   function closedCandles(c, stepSec, now) {
-    if (!c || !c.length) return c || [];
-    var bucket = Math.floor(now / stepSec) * stepSec;
-    if (c[c.length - 1].ts >= bucket) return c.slice(0, c.length - 1);
-    return c;
+    var end = c.length;
+    while (end > 0 && c[end - 1].ts + stepSec > now) end--;
+    return c.slice(0, end);
   }
 
-  // Gate SOL na última vela 1h FECHADA: close > EMA(20) OU retorno 4h > -2.0%
-  function evaluateSolTrendGate(sol1h, profile) {
-    var p = profileFor(profile);
-    var n = sol1h.length;
-    if (n < 21) return { ok: true, note: "SOL 1h: OK (aquecendo)" };
-    var closes = closesOf(sol1h);
-    var ema20 = calcEMA(closes, 20);
-    var cNow = closes[n - 1];
-    var ret4h = (n >= 5 && closes[n - 5] > 0) ? (cNow / closes[n - 5] - 1) * 100 : 0;
-    var aboveEMA = cNow > ema20[n - 1];
-    var ok = aboveEMA || ret4h > p.sol_ret4h;
-    if (p.sol_strict) ok = aboveEMA && ret4h > p.sol_ret4h;
-    if (ok) return { ok: true, note: "SOL 1h fechada OK (4h " + f2(ret4h) + "%)" };
-    return { ok: false, note: "SOL 1h fechada em queda (4h " + f2(ret4h) + "% · bloqueado)" };
+  function detectSwingPivots(candles, lookback) {
+    var n = candles.length;
+    if (n < lookback * 2 + 1) return { highs: [], lows: [] };
+    var highs = [], lows = [];
+    for (var i = lookback; i < n - lookback; i++) {
+      var hi = candles[i].high, lo = candles[i].low;
+      var isHigh = true, isLow = true, strictHigh = false, strictLow = false;
+      for (var j = i - lookback; j <= i + lookback; j++) {
+        if (j === i) continue;
+        if (candles[j].high > hi) isHigh = false;
+        else if (candles[j].high < hi) strictHigh = true;
+        if (candles[j].low < lo) isLow = false;
+        else if (candles[j].low > lo) strictLow = true;
+      }
+      if (isHigh && strictHigh) highs.push(hi);
+      if (isLow && strictLow) lows.push(lo);
+    }
+    return { highs: highs, lows: lows };
   }
 
-  // Engine A — Meme Sniper 1h (v2, somente velas FECHADAS): close da última vela fechada > máxima das 20 anteriores,
-  // volume fechado >= 1.6x SMA20 das 20 anteriores, gate SOL fechado. SL 4.5%, trailing +4%/3%, máx 48h.
-  function evaluateMemeSniper1h(candles1h, solGateOK, profile) {
-    var p = profileFor(profile);
-    var ev = { should_buy: false, strategy: "Meme Sniper", regime: "Meme 1h BO20", adx: 0, rsi: 0, reason: "", readiness: 0,
-      sl_pct: p.sniper_sl, tp_pct: 0, trail_act_pct: p.sniper_trail_act, trail_dist_pct: p.sniper_trail_dist, max_hold_min: 48 * 60 };
-    var n = candles1h.length;
-    if (n < 22) { ev.reason = "aguardando velas 1h fechadas"; ev.readiness = 15; return ev; }
-    var closes = closesOf(candles1h);
-    ev.rsi = calcRSI(closes, 14);
-    ev.adx = calcADX(candles1h, 14);
-    var cur = candles1h[n - 1], high20 = 0, volSum = 0;
-    var lb = p.sniper_lookback;
-    for (var i = n - 1 - lb; i < n - 1; i++) {
-      if (candles1h[i].high > high20) high20 = candles1h[i].high;
-    }
-    for (var j = n - 21; j < n - 1; j++) volSum += candles1h[j].volume;
-    var avgVol = volSum / 20;
-    var volRatio = avgVol > 0 ? cur.volume / avgVol : 1;
-    if (!solGateOK) {
-      ev.regime = "SOL Gate Bloq."; ev.readiness = 15;
-      ev.reason = "SOL 1h fechada em queda forte (proteção) · vol fech. " + volRatio.toFixed(1) + "x";
-      return ev;
-    }
-    if (high20 > 0 && cur.close > high20 && (avgVol === 0 || volRatio >= p.sniper_vol_mult)) {
-      ev.should_buy = true;
-      ev.reason = "Rompimento " + lb + "h (vela fechada) · vol fech. " + volRatio.toFixed(1) + "x · trail +" + p.sniper_trail_act.toFixed(1) + "%/" + p.sniper_trail_dist.toFixed(1) + "%";
-      ev.readiness = 96;
-      return ev;
-    }
-    var distPct = (high20 > 0 && cur.close < high20) ? (high20 - cur.close) / high20 * 100 : 0;
-    var readiness = Math.max(18, 78 - distPct * 10);
-    if (volRatio >= 1.3) readiness += 8;
-    ev.readiness = Math.min(82, readiness);
-    ev.reason = "esp. romp. " + lb + "h (-" + distPct.toFixed(2) + "%) · vol fech. " + volRatio.toFixed(1) + "x";
-    return ev;
+  function swingBias(highs, lows) {
+    if (highs.length < 2 || lows.length < 2) return TREND_FLAT;
+    var hh = highs[highs.length - 1] > highs[highs.length - 2];
+    var lh = highs[highs.length - 1] < highs[highs.length - 2];
+    var hl = lows[lows.length - 1] > lows[lows.length - 2];
+    var ll = lows[lows.length - 1] < lows[lows.length - 2];
+    if (hh && hl) return TREND_UP;
+    if (lh && ll) return TREND_DOWN;
+    return TREND_FLAT;
   }
 
-  // Engine B — Bounce 15m (v2, somente velas FECHADAS): low <= BB inferior (20,2); RSI14 <= 25 na vela ou na anterior;
-  // close > open E close > close anterior. SL -1.5%, sem TP, máx 12h.
-  function evaluateBounce15m(candles15m, profile) {
-    var p = profileFor(profile);
-    var ev = { should_buy: false, strategy: "Bounce 15m", regime: "Bounce 15m", adx: 0, rsi: 0, reason: "", readiness: 0,
-      sl_pct: p.bounce_sl, tp_pct: 0, trail_act_pct: 0, trail_dist_pct: 0, max_hold_min: p.bounce_max_hold };
-    var n = candles15m.length;
-    if (n < 25) { ev.reason = "aguardando velas 15m fechadas"; ev.readiness = 15; return ev; }
-    var closes = closesOf(candles15m);
-    var rsiNow = calcRSI(closes, 14);
-    var rsiPrev = calcRSI(closes.slice(0, n - 1), 14);
-    ev.rsi = rsiNow;
-    var lowerNow = calcBB(closes, 20, 2).lower;
-    var cur = candles15m[n - 1], prev = candles15m[n - 2];
-    var touch = cur.low <= lowerNow;
-    var oversold = rsiNow <= p.bounce_rsi || rsiPrev <= p.bounce_rsi;
-    var green = cur.close > cur.open && cur.close > prev.close;
-    if (touch && oversold && green) {
-      ev.should_buy = true;
-      ev.reason = "Bounce BB inf. · RSI14 " + rsiNow.toFixed(1) + " · vela 15m fechada verde";
-      ev.readiness = 95;
-      return ev;
-    }
-    var readiness = 25;
-    if (rsiNow < 45) readiness += (45 - rsiNow) * 1.8;
-    if (touch) readiness += 10;
-    ev.readiness = Math.min(80, Math.max(15, readiness));
-    var why = "esp. toque BB inf.";
-    if (touch && !oversold) why = "tocou BB mas RSI > " + p.bounce_rsi.toFixed(0);
-    else if (touch && oversold && !green) why = "sobrevendido, esp. vela verde";
-    ev.reason = "Bounce 15m · RSI14 " + rsiNow.toFixed(1) + " · " + why;
-    return ev;
+  function analyzeTimeframeTrend(candles) {
+    var n = candles.length;
+    if (n < 10) return { trend: TREND_FLAT, ema9: 0, ema21: 0, ema50: 0, alignedBull: false };
+    var closes = closesOf(candles);
+    var e9 = calcEMA(closes, 9), e21 = calcEMA(closes, 21), e50 = calcEMA(closes, 50);
+    var ema9Last = e9[n - 1], ema21Last = e21[n - 1], ema50Last = e50[n - 1], lastClose = closes[n - 1];
+    var slopeIdx = n - 5; if (slopeIdx < 0) slopeIdx = 0;
+    var slope21Pct = e21[slopeIdx] > 0 ? ((ema21Last - e21[slopeIdx]) / e21[slopeIdx] * 100.0) : 0;
+    var pv = detectSwingPivots(candles, 2);
+    var sw = swingBias(pv.highs, pv.lows);
+    var bullPts = 0, bearPts = 0;
+    if (lastClose > ema21Last) bullPts++; else if (lastClose < ema21Last) bearPts++;
+    if (ema9Last > ema21Last) bullPts++; else if (ema9Last < ema21Last) bearPts++;
+    if (ema21Last > ema50Last) bullPts++; else if (ema21Last < ema50Last) bearPts++;
+    if (slope21Pct > 0.15) bullPts++; else if (slope21Pct < -0.15) bearPts++;
+    if (sw === TREND_UP) bullPts++; else if (sw === TREND_DOWN) bearPts++;
+    var alignedBull = lastClose > ema9Last && ema9Last > ema21Last && ema21Last > ema50Last;
+    if (bullPts >= 3 && bearPts <= 1) return { trend: TREND_UP, ema9: ema9Last, ema21: ema21Last, ema50: ema50Last, alignedBull: alignedBull };
+    if (bearPts >= 3 && bullPts <= 1) return { trend: TREND_DOWN, ema9: ema9Last, ema21: ema21Last, ema50: ema50Last, alignedBull: false };
+    return { trend: TREND_FLAT, ema9: ema9Last, ema21: ema21Last, ema50: ema50Last, alignedBull: false };
   }
 
-
-  // Rápido (1m) v2.2 — velas 1m FECHADAS apenas (espelha evaluateFast1m do desktop).
-  // Setup A: close > máxima das 10 velas 1m fechadas anteriores; close > open; volume >= 1.5 * SMA(10) anterior; EMA5 > EMA13.
-  // Setup B: RSI14 <= 25 na vela atual ou anterior; low <= BB(20,2) inferior; close > open; close > fechamento anterior.
-  // Saídas: SL -1.2%, TP +1.8%, SL móvel ativa em +1.1% e segue 0.55% abaixo do pico, tempo máx. 30 min.
-  function evaluateFast1m(candles1m, profile) {
-    var p = profileFor(profile);
-    var ev = { should_buy: false, strategy: "Rápido 1m", regime: "Rápido 1m", adx: 0, rsi: 0, reason: "", readiness: 0,
-      sl_pct: p.fast_sl, tp_pct: p.fast_tp, trail_act_pct: p.fast_trail_act, trail_dist_pct: p.fast_trail_dist, max_hold_min: p.fast_max_hold };
-    var c = candles1m || [];
-    var n = c.length;
-    if (n < 25) { ev.reason = "aguardando velas 1m fechadas"; ev.readiness = 15; return ev; }
-    var closes = c.map(function (x) { return x.close; });
-    var cur = c[n - 1], prev = c[n - 2];
-    var green = cur.close > cur.open;
-    var lb = p.fast_lookback;
-    var hh = c[n - 1 - lb].high, volSum = 0;
-    for (var i = n - 1 - lb; i < n - 1; i++) { if (c[i].high > hh) hh = c[i].high; }
-    for (var k = n - 11; k < n - 1; k++) volSum += c[k].volume;
-    var volSMA = volSum / 10.0;
-    var volRatio = volSMA > 0 ? cur.volume / volSMA : 0;
-    var ema5 = calcEMA(closes, 5), ema13 = calcEMA(closes, 13);
-    var breakout = cur.close > hh;
-    var volOK = volSMA > 0 && cur.volume >= p.fast_vol_mult * volSMA;
-    var trendUp = ema5[n - 1] > ema13[n - 1];
-    var setupA = breakout && green && volOK && trendUp;
-    var rsiNow = calcRSI(closes, 14), rsiPrev = calcRSI(closes.slice(0, n - 1), 14);
-    ev.rsi = rsiNow;
-    var bb = calcBB(closes, 20, 2.0);
-    var lowerNow = bb.lower;
-    var oversold = rsiNow <= p.fast_rsi || rsiPrev <= p.fast_rsi;
-    var touch = cur.low <= lowerNow;
-    var snapGreen = green && cur.close > prev.close;
-    var setupB = oversold && touch && snapGreen;
-    if (setupA) {
-      ev.should_buy = true;
-      ev.reason = "Rompimento 1m (" + lb + " velas) · vol fech. " + volRatio.toFixed(1) + "x · EMA5>EMA13";
-      ev.readiness = 95;
-      return ev;
+  function clusterLevels(raw, tolPct) {
+    var clusters = [];
+    for (var k = 0; k < raw.length; k++) {
+      var lv = raw[k];
+      if (lv.price <= 0) continue;
+      var merged = false;
+      for (var i = 0; i < clusters.length; i++) {
+        if (Math.abs(clusters[i].price - lv.price) / clusters[i].price <= tolPct) {
+          var totalW = clusters[i].weight + lv.weight;
+          clusters[i].price = (clusters[i].price * clusters[i].weight + lv.price * lv.weight) / totalW;
+          clusters[i].weight = totalW;
+          merged = true;
+          break;
+        }
+      }
+      if (!merged) clusters.push({ price: lv.price, weight: lv.weight });
     }
-    if (setupB) {
-      ev.should_buy = true;
-      ev.reason = "Snapback 1m BB inf. · RSI14 " + rsiNow.toFixed(1) + " · vela 1m fechada verde";
-      ev.readiness = 95;
-      return ev;
-    }
-    var readiness = 20;
-    if (hh > 0 && cur.close > 0) {
-      var dist = (hh / cur.close - 1.0) * 100.0;
-      if (dist < 0) dist = 0;
-      readiness = Math.max(20, 70 - dist * 30);
-    }
-    if (volRatio >= p.fast_vol_mult) readiness += 6;
-    if (trendUp) readiness += 6;
-    if (rsiNow < 40) readiness = Math.max(readiness, 25 + (40 - rsiNow) * 2.5);
-    ev.readiness = Math.min(82, readiness);
-    var why = "esp. rompimento " + lb + " velas 1m";
-    if (breakout && !volOK) why = "rompeu, vol fraco";
-    else if (breakout && volOK && !trendUp) why = "rompeu, EMA5<=EMA13";
-    else if (breakout && !green) why = "rompeu, vela vermelha";
-    else if (touch && oversold && !snapGreen) why = "sobrevendido, esp. vela verde";
-    else if (rsiNow <= 30) why = "esp. toque BB inf.";
-    ev.reason = "Rápido 1m · RSI14 " + rsiNow.toFixed(1) + " · vol fech. " + volRatio.toFixed(1) + "x · " + why;
-    return ev;
+    return clusters;
   }
 
-  function validMode(m) { return m === "dual" || m === "meme_sniper" || m === "bounce" || m === "fast"; }
-  function migrateMode(m) { return validMode(m) ? m : "dual"; }
-  function modeUsesSniper(mode) { return mode === "dual" || mode === "meme_sniper"; }
-  function modeUsesBounce(mode) { return mode === "dual" || mode === "bounce"; }
-  function modeUsesFast(mode) { return mode === "fast"; }
-  function engineTag(mode, eng) {
-    if (mode === "dual") return eng === "A" ? "Dual/1h" : "Dual/15m";
-    if (mode === "fast" || eng === "F") return "Rápido 1m";
-    return eng === "A" ? "Meme Sniper" : "Bounce 15m";
+  function detectSupportResistance(c1h, c15m, lastClose) {
+    var suppRaw = [], resRaw = [];
+    var slice1h = c1h.length > 48 ? c1h.slice(c1h.length - 48) : c1h;
+    var p1 = detectSwingPivots(slice1h, 2);
+    for (var i = 0; i < p1.lows.length; i++) suppRaw.push({ price: p1.lows[i], weight: 2.0 });
+    for (var j = 0; j < p1.highs.length; j++) resRaw.push({ price: p1.highs[j], weight: 2.0 });
+
+    var slice15 = c15m.length > 60 ? c15m.slice(c15m.length - 60) : c15m;
+    var p15 = detectSwingPivots(slice15, 2);
+    for (var a = 0; a < p15.lows.length; a++) suppRaw.push({ price: p15.lows[a], weight: 1.0 });
+    for (var b = 0; b < p15.highs.length; b++) resRaw.push({ price: p15.highs[b], weight: 1.0 });
+
+    var suppClusters = clusterLevels(suppRaw, 0.006);
+    var resClusters = clusterLevels(resRaw, 0.006);
+
+    var bestSupp = 0;
+    for (var s = 0; s < suppClusters.length; s++) {
+      if (suppClusters[s].price <= lastClose * 1.003 && suppClusters[s].price > bestSupp) bestSupp = suppClusters[s].price;
+    }
+    var bestRes = 0;
+    for (var r = 0; r < resClusters.length; r++) {
+      if (resClusters[r].weight >= 2.0 && resClusters[r].price >= lastClose * 1.006 && (bestRes === 0 || resClusters[r].price < bestRes)) bestRes = resClusters[r].price;
+    }
+    if (bestRes <= 0) {
+      for (var r2 = 0; r2 < resClusters.length; r2++) {
+        if (resClusters[r2].price >= lastClose * 1.012 && (bestRes === 0 || resClusters[r2].price < bestRes)) bestRes = resClusters[r2].price;
+      }
+    }
+
+    var look = c15m.length < 20 ? c15m.length : 20;
+    if (look > 0) {
+      var lo20 = c15m[c15m.length - look].low, hi20 = c15m[c15m.length - look].high;
+      for (var m = c15m.length - look; m < c15m.length; m++) {
+        if (c15m[m].low < lo20) lo20 = c15m[m].low;
+        if (c15m[m].high > hi20) hi20 = c15m[m].high;
+      }
+      if (bestSupp <= 0) bestSupp = lo20;
+      if (bestRes <= 0) bestRes = hi20 > lastClose * 1.015 ? hi20 : lastClose * 1.08;
+    }
+    return { support: bestSupp, resistance: bestRes };
   }
-  function modeLabel(mode) {
-    if (mode === "dual") return "Dual (1h+15m)";
-    if (mode === "meme_sniper") return "Meme Sniper (1h)";
-    if (mode === "bounce") return "Bounce (15m)";
-    if (mode === "fast") return "Rápido (1m)";
-    return mode;
+
+  function calcVolRatio(candles, lookback) {
+    var n = candles.length;
+    if (n < 2) return 1.0;
+    var start = n - 1 - lookback; if (start < 0) start = 0;
+    var sum = 0, cnt = 0;
+    for (var i = start; i < n - 1; i++) { sum += candles[i].volume; cnt++; }
+    if (cnt === 0 || sum <= 0) return 1.0;
+    var avg = sum / cnt;
+    if (avg <= 0) return 1.0;
+    return candles[n - 1].volume / avg;
   }
 
-  // Busca velas + spread ao vivo e avalia o(s) motor(es) do modo atual (espelha evaluateTokenV2 do desktop).
-  async function evaluateTokenV2(tok, mode, solOK, profile) {
-    var prof = profileFor(profile);
-    var te = { ev: null, buy_engine: "", tag: "", chart: [], have_data: false, spread_pct: 0, spread_ok: false, blocked: false, block_note: "" };
-    try { te.spread_pct = await getRoundTripSpreadPct(tok); te.spread_ok = true; } catch (e) { /* ignore */ }
-    var useA = modeUsesSniper(mode), useB = modeUsesBounce(mode);
-    var useF = modeUsesFast(mode);
-    var fAllowed = useF && (!te.spread_ok || te.spread_pct <= prof.spread_short);
-    var aAllowed = useA && (!te.spread_ok || te.spread_pct <= prof.spread_1h);
-    var bAllowed = useB && (!te.spread_ok || te.spread_pct <= prof.spread_short);
-    var now = nowUnix();
-    var evA = null, evB = null, c1h = null, c15 = null, okA = false, okB = false;
-    if (useA) {
-      try { c1h = await getCandles(tok.pool, "1h", 72); } catch (e) { c1h = null; }
-      if (c1h && c1h.length) { evA = evaluateMemeSniper1h(closedCandles(c1h, 3600, now), solOK, profile); okA = true; }
-    }
-    if (useB) {
-      try { c15 = await getCandles(tok.pool, "15m", 160); } catch (e) { c15 = null; }
-      if (c15 && c15.length) { evB = evaluateBounce15m(closedCandles(c15, 900, now), profile); okB = true; }
-    }
-    if (useF) {
-      var c1m = null;
-      try { c1m = await getCandles(tok.pool, "1m", 120); } catch (e) { c1m = null; }
-      var evF = evaluateFast1m([]), okF = false;
-      if (c1m && c1m.length) { evF = evaluateFast1m(closedCandles(c1m, 60, now), profile); okF = true; }
-      te.have_data = okF;
-      te.chart = c1m || [];
-      if (!fAllowed) { te.blocked = true; te.block_note = "Spread " + te.spread_pct.toFixed(2) + "% > " + prof.spread_short.toFixed(2) + "% (bloqueado p/ Rápido 1m)"; }
-      te.ev = evF;
-      if (fAllowed && okF && evF.should_buy) te.buy_engine = "F";
-      if (te.buy_engine) te.tag = engineTag(mode, te.buy_engine);
-      if (te.blocked) { te.ev.regime = "Spread Alto"; te.ev.reason = te.block_note; te.ev.readiness = 10; te.ev.should_buy = false; }
-      return te;
-    }
-    te.have_data = okA || okB;
-    if (mode === "bounce") te.chart = c15 || [];
-    else if (c1h && c1h.length) te.chart = c1h;
-    else te.chart = c15 || [];
+  function detectCandlePattern(c15m, c5m, support, distSuppPct, distResPct, ema9_15, ema21_15, rsi15, volRatio15) {
+    var n15 = c15m.length;
+    if (n15 < 14) return PAT_NONE;
+    var c = c15m[n15 - 1], p = c15m[n15 - 2];
+    var rng = c.high - c.low;
+    var body = Math.abs(c.close - c.open);
+    var pBody = Math.abs(p.close - p.open);
+    var top = Math.max(c.open, c.close), bot = Math.min(c.open, c.close);
+    var upperWick = c.high - top, lowerWick = bot - c.low;
 
-    if (useA && useB) {
-      if (!aAllowed && !bAllowed) { te.blocked = true; te.block_note = "Spread " + te.spread_pct.toFixed(2) + "% > " + prof.spread_short.toFixed(2) + "% (bloqueado p/ Dual 1h e 15m)"; }
-    } else if (useA) {
-      if (!aAllowed) { te.blocked = true; te.block_note = "Spread " + te.spread_pct.toFixed(2) + "% > " + prof.spread_1h.toFixed(2) + "% (bloqueado)"; }
-    } else if (useB) {
-      if (!bAllowed) { te.blocked = true; te.block_note = "Spread " + te.spread_pct.toFixed(2) + "% > " + prof.spread_short.toFixed(2) + "% (bloqueado p/ Bounce 15m)"; }
-    }
+    var lo10 = c15m[n15 - 11].low;
+    for (var i = n15 - 11; i < n15 - 1; i++) if (c15m[i].low < lo10) lo10 = c15m[i].low;
+    var hi12 = c15m[n15 - 13].high;
+    for (var j = n15 - 13; j < n15 - 1; j++) if (c15m[j].high > hi12) hi12 = c15m[j].high;
 
-    if (aAllowed && okA && evA.should_buy) { te.ev = evA; te.buy_engine = "A"; }
-    else if (bAllowed && okB && evB.should_buy) { te.ev = evB; te.buy_engine = "B"; }
-    else if (useA && useB) {
-      var base = Object.assign({}, okA ? evA : evB);
-      var parts = [];
-      if (okA) parts.push("1h: " + (aAllowed ? evA.reason : ("spread " + te.spread_pct.toFixed(2) + "% > " + prof.spread_1h.toFixed(2) + "% bloq.")));
-      if (okB) parts.push("15m: " + (bAllowed ? evB.reason : ("spread " + te.spread_pct.toFixed(2) + "% > " + prof.spread_short.toFixed(2) + "% bloq.")));
-      base.reason = parts.join(" | ");
-      base.regime = "Dual 1h+15m";
-      if (okB && evB.readiness > base.readiness) base.readiness = evB.readiness;
-      if (okB && !okA) base.rsi = evB.rsi;
-      te.ev = base;
-    } else if (useA) te.ev = evA || evaluateMemeSniper1h([], solOK);
-    else te.ev = evB || evaluateBounce15m([], profile);
-
-    if (te.buy_engine) te.tag = engineTag(mode, te.buy_engine);
-    if (te.blocked) {
-      te.ev.regime = "Spread Alto"; te.ev.reason = te.block_note; te.ev.readiness = 10; te.ev.should_buy = false;
+    if (c.close < c.open && rng > 0) {
+      var belowSupp = support > 0 && c.close < support * 0.996 && volRatio15 >= 1.15;
+      var belowLo10 = c.close < lo10 * 0.998 && (body / rng) >= 0.50 && volRatio15 >= 1.10;
+      if (belowSupp || belowLo10) return PAT_BREAKDOWN;
     }
-    return te;
+    if (p.close > p.open && c.close < c.open && c.open >= p.close * 0.999 && c.close <= p.open * 1.001 && body > pBody && rng > 0) {
+      return PAT_EXHAUSTION;
+    }
+    if (rng > 0 && upperWick >= body * 1.8 && (upperWick / rng) >= 0.50 && (rsi15 >= 65.0 || distResPct <= 1.5)) {
+      return PAT_EXHAUSTION;
+    }
+    if (c.close > hi12 && c.close > c.open && rng > 0 && (body / rng) >= 0.45 && volRatio15 >= 1.35) {
+      return PAT_BREAKOUT;
+    }
+    if (p.close < p.open && c.close > c.open && c.open <= p.close * 1.001 && c.close >= p.open * 0.999 && body >= pBody * 1.05 && rng > 0) {
+      return PAT_ENGULF_BULL;
+    }
+    if (rng > 0 && lowerWick >= body * 1.6 && (lowerWick / rng) >= 0.45 && c.close >= c.open * 0.998 && distSuppPct <= 2.2) {
+      return PAT_REJECT_SUPP;
+    }
+    if (ema21_15 > 0 && c.low <= ema21_15 * 1.004 && c.close > ema21_15 && c.close > c.open && ema9_15 >= ema21_15 * 0.997) {
+      return PAT_PULLBACK;
+    }
+    var n5 = c5m.length;
+    if (n5 >= 4) {
+      var c5 = c5m[n5 - 1], p5 = c5m[n5 - 2];
+      var r5 = c5.high - c5.low, b5 = Math.abs(c5.close - c5.open), pb5 = Math.abs(p5.close - p5.open);
+      var uw5 = c5.high - Math.max(c5.open, c5.close), lw5 = Math.min(c5.open, c5.close) - c5.low;
+      if (p5.close < p5.open && c5.close > c5.open && c5.open <= p5.close * 1.001 && c5.close >= p5.open * 0.999 && b5 >= pb5 * 1.10 && r5 > 0) {
+        return PAT_ENGULF_BULL;
+      }
+      if (r5 > 0 && lw5 >= b5 * 1.8 && (lw5 / r5) >= 0.50 && c5.close >= c5.open * 0.998 && distSuppPct <= 1.8) {
+        return PAT_REJECT_SUPP;
+      }
+      if (r5 > 0 && uw5 >= b5 * 2.0 && (uw5 / r5) >= 0.55 && (rsi15 >= 70.0 || distResPct <= 1.0)) {
+        return PAT_EXHAUSTION;
+      }
+    }
+    return PAT_NONE;
   }
+
+  function isBullishReversalPattern(pat) { return pat === PAT_ENGULF_BULL || pat === PAT_REJECT_SUPP; }
+  function patternOrDefault(p, fb) { return (!p || p === PAT_NONE) ? fb : p; }
+
+  function analyzeChart(raw1h, raw15m, raw5m, now, spreadPct, spreadKnown, prof, hasPos, unrealizedPct) {
+    var p = (prof && typeof prof === "object") ? prof : profileFor(prof);
+    var c1h = closedCandles(raw1h || [], 3600, now);
+    var c15m = closedCandles(raw15m || [], 900, now);
+    var c5m = closedCandles(raw5m || [], 300, now);
+
+    var out = {
+      score: 0, verdict: VERDICT_WAIT, trend_1h: TREND_FLAT, structure_15m: TREND_FLAT,
+      support: 0, resistance: 0, dist_supp_pct: 0, dist_res_pct: 0, rr_ratio: 0,
+      pattern: PAT_NONE, rsi_15m: 50, rsi_5m: 50, vol_ratio: 1, atr_15m_pct: 0,
+      spread_pct: round2(spreadPct), spread_ok: !spreadKnown || spreadPct <= p.max_spread_pct,
+      reason: "", should_buy: false, should_sell: false, sell_reason: "",
+      sl_pct: 0, tp_pct: 0, trail_act_pct: p.trail_act_pct, trail_dist_pct: p.trail_dist_pct, max_hold_min: p.max_hold_min
+    };
+
+    if (c1h.length < 22 || c15m.length < 25) {
+      out.reason = "Aguardando histórico fechado (1h:" + c1h.length + " · 15m:" + c15m.length + ")";
+      return out;
+    }
+
+    var use5m = c5m.length >= 20 ? c5m : c15m;
+    var last15 = c15m[c15m.length - 1], last5 = use5m[use5m.length - 1];
+    var lastClose = last5.close > 0 ? last5.close : last15.close;
+
+    var t1 = analyzeTimeframeTrend(c1h);
+    var t15 = analyzeTimeframeTrend(c15m);
+    out.trend_1h = t1.trend;
+    out.structure_15m = t15.trend;
+
+    var closes5 = closesOf(use5m);
+    var e9_5 = calcEMA(closes5, 9), e21_5 = calcEMA(closes5, 21);
+    var ema9_5 = e9_5[e9_5.length - 1], ema21_5 = e21_5[e21_5.length - 1];
+
+    var sr = detectSupportResistance(c1h, c15m, lastClose);
+    out.support = sr.support;
+    out.resistance = sr.resistance;
+    if (lastClose > 0) {
+      if (sr.support > 0) out.dist_supp_pct = round2(Math.max(0, (lastClose - sr.support) / lastClose * 100.0));
+      if (sr.resistance > 0) out.dist_res_pct = round2(Math.max(0, (sr.resistance - lastClose) / lastClose * 100.0));
+    }
+
+    var closes15 = closesOf(c15m);
+    var rsi15 = calcRSI(closes15, 14), rsi5 = calcRSI(closes5, 14);
+    var atr15 = calcATR(c15m, 14);
+    var atr15Pct = last15.close > 0 ? (atr15 / last15.close) * 100.0 : 0;
+    var volRatio15 = calcVolRatio(c15m, 20);
+    out.rsi_15m = round2(rsi15);
+    out.rsi_5m = round2(rsi5);
+    out.atr_15m_pct = round2(atr15Pct);
+    out.vol_ratio = round2(volRatio15);
+
+    var atrSL = atr15Pct * p.atr_mult;
+    var slPct = atrSL;
+    if (out.dist_supp_pct > 0.5 && out.dist_supp_pct < p.sl_max_pct) {
+      var suppSL = out.dist_supp_pct + 0.45;
+      if (suppSL > slPct) slPct = suppSL;
+    }
+    slPct = round2(clampF(slPct, p.sl_min_pct, p.sl_max_pct));
+    out.sl_pct = slPct;
+    if (slPct > 0) out.rr_ratio = round2(out.dist_res_pct / slPct);
+
+    var pattern = detectCandlePattern(c15m, use5m, sr.support, out.dist_supp_pct, out.dist_res_pct, t15.ema9, t15.ema21, rsi15, volRatio15);
+    out.pattern = pattern;
+
+    var score = 45;
+    if (t1.trend === TREND_UP) { score += 18; if (t1.alignedBull) score += 2; }
+    else if (t1.trend === TREND_DOWN) { score -= 20; }
+
+    if (t15.trend === TREND_UP) score += 14;
+    else if (t15.trend === TREND_DOWN) score -= 14;
+
+    if (last5.close > ema9_5 && ema9_5 > ema21_5 && last5.close > last5.open) score += 8;
+    else if (last5.close > ema21_5) score += 3;
+    else if (last5.close < ema9_5 && ema9_5 < ema21_5 && last5.close < last5.open) score -= 6;
+
+    if (pattern === PAT_BREAKOUT) score += 16;
+    else if (pattern === PAT_ENGULF_BULL) score += 14;
+    else if (pattern === PAT_REJECT_SUPP) score += 13;
+    else if (pattern === PAT_PULLBACK) score += 12;
+    else if (pattern === PAT_EXHAUSTION) score -= 14;
+    else if (pattern === PAT_BREAKDOWN) score -= 18;
+
+    var bullPat = pattern === PAT_BREAKOUT || pattern === PAT_ENGULF_BULL || pattern === PAT_REJECT_SUPP || pattern === PAT_PULLBACK;
+    if (rsi15 > 75.0) score -= 16;
+    else if (rsi15 > p.max_rsi) score -= 10;
+    else if (rsi15 >= 42.0 && rsi15 <= 64.0) score += 8;
+    else if (rsi15 >= 26.0 && rsi15 < 42.0 && bullPat && out.dist_supp_pct <= 2.5) score += 10;
+    else if (rsi15 < 26.0 && t1.trend === TREND_DOWN && !isBullishReversalPattern(pattern)) score -= 8;
+
+    var bullBar = last15.close > last15.open, bearBar = last15.close < last15.open;
+    if (volRatio15 >= 1.6 && bullBar) score += 10;
+    else if (volRatio15 >= 1.2 && bullBar) score += 5;
+    else if (volRatio15 < 0.55) score -= 5;
+    else if (volRatio15 >= 1.4 && bearBar) score -= 6;
+
+    if (out.dist_res_pct < 0.7) score -= 14;
+    else if (out.rr_ratio < p.min_rr) score -= 10;
+    else if (out.rr_ratio >= 2.0) score += 10;
+    else if (out.rr_ratio >= p.min_rr) score += 5;
+    if (out.dist_supp_pct <= 1.8 && t1.trend !== TREND_DOWN) score += 4;
+
+    out.score = clampInt(score, 0, 100);
+
+    if (hasPos) {
+      if (unrealizedPct >= 0.8) {
+        if (pattern === PAT_EXHAUSTION || (rsi15 >= 78.0 && bearBar) || (out.dist_res_pct <= 0.45 && (rsi15 >= 72.0 || pattern === PAT_EXHAUSTION))) {
+          out.should_sell = true;
+          out.sell_reason = SELL_REASON_EXHAUSTION;
+        }
+      }
+      if (!out.should_sell) {
+        if (pattern === PAT_BREAKDOWN || (t15.trend === TREND_DOWN && t1.trend === TREND_DOWN && rsi15 < 44.0 && last5.close < last5.open && unrealizedPct <= -0.6)) {
+          out.should_sell = true;
+          out.sell_reason = SELL_REASON_BREAKDOWN;
+        }
+      }
+    }
+
+    var bearPat = pattern === PAT_EXHAUSTION || pattern === PAT_BREAKDOWN;
+    var counterTrendOK = p.allow_counter_trend && isBullishReversalPattern(pattern) && out.dist_supp_pct <= 2.2 && rsi15 <= 38.0 && out.score >= p.min_buy_score + 12;
+    var trendAllowsBuy = t1.trend !== TREND_DOWN || counterTrendOK;
+
+    if (!hasPos && out.spread_ok && out.score >= p.min_buy_score && rsi15 <= p.max_rsi && out.rr_ratio >= p.min_rr && !bearPat && trendAllowsBuy) {
+      out.should_buy = true;
+    }
+
+    if (hasPos) {
+      if (out.should_sell) {
+        out.verdict = VERDICT_SELL;
+        out.reason = out.sell_reason === SELL_REASON_EXHAUSTION
+          ? patternOrDefault(pattern, "Exaustão") + " perto da resistência · RSI " + rsi15.toFixed(0) + " · travando lucro"
+          : "Perda de estrutura (1h " + t1.trend + " · 15m " + t15.trend + ") · vol " + volRatio15.toFixed(1) + "x · protegendo saldo";
+      } else {
+        out.verdict = VERDICT_HOLD;
+        out.reason = "Mantendo posição · 1h " + t1.trend + " · 15m " + t15.trend + " · RSI " + rsi15.toFixed(0) + " · nota " + out.score + "/100";
+      }
+      return out;
+    }
+
+    if (out.should_buy) {
+      out.verdict = VERDICT_BUY;
+      var patLbl = pattern === PAT_NONE ? "Força compradora" : pattern;
+      out.reason = t1.trend + " no 1h + " + patLbl + " · RSI " + rsi15.toFixed(0) + " · vol " + volRatio15.toFixed(1) + "x · R:R " + out.rr_ratio.toFixed(2) + "x";
+      return out;
+    }
+
+    if (!out.spread_ok) {
+      out.verdict = VERDICT_AVOID;
+      out.reason = "Spread " + spreadPct.toFixed(2) + "% acima do limite (" + p.max_spread_pct.toFixed(2) + "%)";
+      return out;
+    }
+    if (pattern === PAT_BREAKDOWN) {
+      out.verdict = VERDICT_AVOID;
+      out.reason = "Perda de estrutura abaixo do suporte · vol " + volRatio15.toFixed(1) + "x — evitando compra";
+      return out;
+    }
+    if (t1.trend === TREND_DOWN) {
+      out.verdict = VERDICT_AVOID;
+      out.reason = "Tendência de baixa no 1h (nota " + out.score + "/100) — aguardando reversão no suporte";
+      return out;
+    }
+    if (rsi15 > p.max_rsi) {
+      out.verdict = VERDICT_WAIT;
+      out.reason = "RSI " + rsi15.toFixed(0) + " esticado (máx " + p.max_rsi.toFixed(0) + ") — aguardando recuo";
+      return out;
+    }
+    if (out.rr_ratio < p.min_rr) {
+      out.verdict = VERDICT_WAIT;
+      out.reason = "Perto da resistência (R:R " + out.rr_ratio.toFixed(2) + "x < " + p.min_rr.toFixed(2) + "x) — aguardando rompimento ou recuo";
+      return out;
+    }
+    if (pattern === PAT_EXHAUSTION) {
+      out.verdict = VERDICT_AVOID;
+      out.reason = "Exaustão no topo (RSI " + rsi15.toFixed(0) + ") — evitando compra no topo";
+      return out;
+    }
+    if (out.score <= 35) {
+      out.verdict = VERDICT_AVOID;
+      out.reason = "Gráfico fraco (" + out.score + "/100 · 1h " + t1.trend + " · 15m " + t15.trend + ") — evitando entrada";
+      return out;
+    }
+    out.verdict = VERDICT_WAIT;
+    out.reason = t1.trend + " no 1h · 15m " + t15.trend + " · nota " + out.score + "/100 (mín. " + p.min_buy_score + ") — aguardando gatilho";
+    return out;
+  }
+
+  function validMode(m) { return m === CHART_MODE || m === "dual" || m === "meme_sniper" || m === "bounce" || m === "fast"; }
+  function migrateMode() { return CHART_MODE; }
+  function modeLabel() { return "Análise Gráfica (1h·15m·5m)"; }
+  function isManualPosition(pos) { return !!(pos && typeof pos.strategy === "string" && pos.strategy.indexOf("Manual") === 0); }
 
   // ---------------- Motor (engine.go) ----------------
   var idSeq = 0;
   function nextID(prefix) { idSeq++; return prefix + "-" + Date.now() + "-" + idSeq; }
 
   var E = {
-    running: false,
-    universe: "all",
-    mode: "dual",
-    profile: DEFAULT_PROFILE,
-    solGateOK: true,
-    solGateNote: "SOL 1h: aguardando leitura",
-    cashUSD: STARTING_BALANCE,
-    startingUSD: STARTING_BALANCE,
-    positions: [],
-    trades: [],
-    feed: [],
+    running: false, universe: "all", mode: CHART_MODE, profile: DEFAULT_PROFILE,
+    solGateOK: true, solGateNote: "Análise Gráfica multi-tempo (1h · 15m · 5m)",
+    cashUSD: STARTING_BALANCE, startingUSD: STARTING_BALANCE, positions: [], trades: [], feed: [],
     counters: { analyzed: 0, skipped: 0, blocked: 0, trades: 0 },
-    banner: { kind: "scan", text: "Dual (1h+15m) v2 · pronto · toque em Iniciar bot para simular", ts: nowUnix() },
-    sessionStartTS: nowUnix(),
-    lastCycleTS: 0,
-    cycleCount: 0,
-    activeStage: "Idle",
-    connected: false,
-    lastError: "",
-    pairs: {},
-    busyCycle: false,
-    loaded: false
+    cooldownUntil: {},
+    banner: { kind: "scan", text: "Análise Gráfica v3.0 · pronto · clique em Iniciar bot para operar", ts: nowUnix() },
+    sessionStartTS: nowUnix(), lastCycleTS: 0, cycleCount: 0, activeStage: "Idle",
+    connected: false, lastError: "", pairs: {}
   };
   ALL_TOKENS.forEach(function (t) {
-    E.pairs[t.symbol] = { symbol: t.symbol, mint: t.mint, group: t.group, price: 0, change_pct: 0, spread_pct: 0, spread_blocked: false,
-      regime: "Carregando", adx: 0, rsi: 0, signal_note: "buscando cotações...", readiness: 20, has_position: false, candles: [], updated_at: 0 };
+    E.pairs[t.symbol] = {
+      symbol: t.symbol, mint: t.mint, group: t.group, price: 0, change_pct: 0,
+      spread_pct: 0, spread_blocked: false, regime: "Carregando", adx: 0, rsi: 0,
+      signal_note: "buscando velas 1h/15m/5m...", readiness: 0, has_position: false, candles: [], analysis: null, updated_at: 0
+    };
   });
 
+  var cycleChain = Promise.resolve();
   var onChange = function () {};
   function changed() { try { onChange(); } catch (e) { /* ignore */ } }
 
   function pushFeed(badge, symbol, detail, value, tone) {
     E.feed.unshift({ id: nextID("ev"), ts: nowUnix(), badge: badge, symbol: symbol, detail: detail, value: value, tone: tone });
-    if (E.feed.length > 100) E.feed.length = 100;
+    if (E.feed.length > 80) E.feed.length = 80;
   }
   function setStage(stage) { E.activeStage = stage; changed(); }
   function hasPosition(sym) { return E.positions.some(function (p) { return p.symbol === sym; }); }
 
   function saveState() {
-    var ps = {
-      cash_usd: E.cashUSD, starting_usd: E.startingUSD, universe: E.universe, mode: E.mode, profile: normalizeProfile(E.profile),
+    storeSave(STATE_KEY, JSON.stringify({
+      cash_usd: E.cashUSD, starting_usd: E.startingUSD, universe: E.universe, mode: CHART_MODE, profile: normalizeProfile(E.profile),
       positions: E.positions, trades: E.trades, feed: E.feed, counters: E.counters, banner: E.banner,
-      session_start_ts: E.sessionStartTS, cycle_count: E.cycleCount, version: 2
-    };
-    storeSave(STATE_KEY, JSON.stringify(ps));
+      cooldown_until: E.cooldownUntil, session_start_ts: E.sessionStartTS, version: STATE_VERSION
+    }));
   }
 
   async function loadState() {
     var raw = await storeLoad(STATE_KEY);
-    E.loaded = true;
     if (!raw) return;
     try {
       var ps = JSON.parse(raw);
       if (validSavedStartingUSD(ps.starting_usd)) E.startingUSD = ps.starting_usd;
       if (typeof ps.cash_usd === "number" && ps.cash_usd >= 0) E.cashUSD = ps.cash_usd;
-      if (["memecoins", "majors", "all"].indexOf(ps.universe) >= 0) E.universe = ps.universe;
-      if (ps.mode) E.mode = migrateMode(ps.mode);
-      E.profile = normalizeProfile(ps.profile); // estados v2.2 (sem perfil) -> Mediano
-      if (!(ps.version >= 2)) { E.mode = "dual"; E.universe = "all"; } // upgrade único para os padrões v2
+      if (ps.universe === "memecoins" || ps.universe === "majors" || ps.universe === "all") E.universe = ps.universe;
+      E.mode = CHART_MODE;
+      E.profile = normalizeProfile(ps.profile);
+      if (!ps.version || ps.version < 2) E.universe = "all";
       if (Array.isArray(ps.positions)) E.positions = ps.positions;
       if (Array.isArray(ps.trades)) E.trades = ps.trades;
       if (Array.isArray(ps.feed)) E.feed = ps.feed;
-      if (ps.counters) E.counters = { analyzed: ps.counters.analyzed || 0, skipped: ps.counters.skipped || 0, blocked: ps.counters.blocked || 0, trades: ps.counters.trades || 0 };
-      if (ps.banner && ps.banner.text) E.banner = ps.banner;
+      if (ps.counters) E.counters = ps.counters;
+      if (ps.cooldown_until && typeof ps.cooldown_until === "object") E.cooldownUntil = ps.cooldown_until;
+      if (ps.banner && ps.banner.text && ps.version >= STATE_VERSION) E.banner = ps.banner;
       if (ps.session_start_ts > 0) E.sessionStartTS = ps.session_start_ts;
-      if (ps.cycle_count > 0) E.cycleCount = ps.cycle_count;
-      // Sempre reabre PAUSADO (o usuário toca em Iniciar bot).
-      E.running = false;
-      E.banner = { kind: "scan", text: "Sessão restaurada · toque em Iniciar bot para continuar", ts: nowUnix() };
-    } catch (e) { /* estado corrompido: ignora */ }
+    } catch (e) { /* ignore */ }
   }
 
   function updatePositionsMark(prices) {
-    E.positions.forEach(function (p) {
-      if (prices[p.symbol] > 0) p.current_price = prices[p.symbol];
-      if (p.current_price > 0 && p.entry_price > 0) {
-        if (p.current_price > p.peak_price) p.peak_price = p.current_price;
-        if (p.trail_act_pct > 0 && p.trail_dist_pct > 0) {
-          var peakGain = (p.peak_price / p.entry_price - 1) * 100;
-          if (peakGain >= p.trail_act_pct) {
-            var newSL = p.peak_price * (1 - p.trail_dist_pct / 100);
-            if (newSL > p.stop_loss) { p.stop_loss = newSL; p.trailing_active = true; }
-          }
-        }
-        p.unrealized_usd = p.qty * p.current_price - p.cost_usd;
-        p.unrealized_pct = (p.current_price / p.entry_price - 1) * 100;
+    E.positions.forEach(function (pos) {
+      var px = prices[pos.symbol];
+      if (!px || px <= 0) return;
+      pos.current_price = px;
+      if (px > pos.peak_price) pos.peak_price = px;
+      if (pos.trail_act_pct > 0 && pos.trail_dist_pct > 0 && pos.peak_price >= pos.entry_price * (1 + pos.trail_act_pct / 100)) {
+        pos.trailing_active = true;
+        var trailSL = pos.peak_price * (1 - pos.trail_dist_pct / 100);
+        if (trailSL > pos.stop_loss) pos.stop_loss = trailSL;
       }
+      var val = pos.qty * px;
+      pos.unrealized_usd = val - pos.cost_usd - SOLANA_FEE_USD * 2;
+      pos.unrealized_pct = pos.cost_usd > 0 ? (pos.unrealized_usd / pos.cost_usd) * 100 : 0;
     });
   }
 
-  function applyCandles(ps, candles, prices, tok) {
-    ps.candles = candles.length > 48 ? candles.slice(candles.length - 48) : candles.slice();
-    if (prices[tok.symbol] > 0) ps.price = prices[tok.symbol];
-    else if (!ps.price) ps.price = ps.candles[ps.candles.length - 1].close;
-    if (ps.candles[0].close > 0 && ps.price > 0) ps.change_pct = (ps.price - ps.candles[0].close) / ps.candles[0].close * 100;
+  function positionInfo(sym) {
+    var hasPos = false, autoPos = null, unrealizedPct = 0;
+    for (var i = 0; i < E.positions.length; i++) {
+      if (E.positions[i].symbol === sym) {
+        hasPos = true;
+        unrealizedPct = E.positions[i].unrealized_pct || 0;
+        if (!isManualPosition(E.positions[i]) && !autoPos) autoPos = E.positions[i];
+      }
+    }
+    return { hasPos: hasPos, autoPos: autoPos, unrealizedPct: unrealizedPct };
   }
 
-  async function refreshSolGate() {
-    var solTok = findToken("SOL");
+  async function fetchTokenChartData(tok) {
+    var res = { c1h: [], c15m: [], c5m: [], spreadPct: 0, spreadOK: false, haveData: false };
+    var c1h = [], c15m = [], c5m = [];
+    try { c1h = await getCandles(tok.pool, "1h", 72); } catch (e) { /* ignore */ }
+    try { c15m = await getCandles(tok.pool, "15m", 72); } catch (e) { /* ignore */ }
+    try { c5m = await getCandles(tok.pool, "5m", 72); } catch (e) { /* ignore */ }
+    if (!c15m.length && c5m.length >= 12) c15m = resampleCandles(c5m, 900);
+    if (!c1h.length && c15m.length >= 16) c1h = resampleCandles(c15m, 3600);
+    if (!c15m.length || !c1h.length) return res;
+    res.c1h = c1h; res.c15m = c15m; res.c5m = c5m; res.haveData = true;
     try {
-      var sol = closedCandles(await getCandles(solTok.pool, "1h", 60), 3600, nowUnix());
-      if (sol.length < 21) { E.solGateOK = true; E.solGateNote = "SOL 1h: OK (fallback)"; return true; }
-      var g = evaluateSolTrendGate(sol, E.profile);
-      E.solGateOK = g.ok; E.solGateNote = g.note;
-      return g.ok;
-    } catch (e) {
-      E.solGateOK = true; E.solGateNote = "SOL 1h: OK (fallback)";
-      return true;
+      res.spreadPct = await getRoundTripSpreadPct(tok);
+      res.spreadOK = true;
+    } catch (e) { /* ignore */ }
+    return res;
+  }
+
+  function applyAnalysisToPair(sym, prices, chart, data, an) {
+    var ps = E.pairs[sym];
+    if (!ps) return;
+    if (prices[sym] > 0) ps.price = prices[sym];
+    else if (chart.length) ps.price = chart[chart.length - 1].close;
+    if (data.spreadOK) { ps.spread_pct = data.spreadPct; ps.spread_blocked = !an.spread_ok; }
+    ps.candles = chart.length > 48 ? chart.slice(chart.length - 48) : chart;
+    if (ps.candles.length && ps.candles[0].close > 0 && ps.price > 0) {
+      ps.change_pct = (ps.price - ps.candles[0].close) / ps.candles[0].close * 100;
     }
+    ps.regime = (an.pattern && an.pattern !== PAT_NONE) ? (an.trend_1h + " · " + an.pattern) : an.trend_1h;
+    ps.rsi = an.rsi_15m;
+    ps.signal_note = an.reason;
+    ps.readiness = an.score;
+    ps.analysis = an;
+    ps.updated_at = nowUnix();
   }
 
   async function refreshPricesOnly() {
     try {
       var prices = await getPrices(ALL_TOKENS);
-      var now = nowUnix();
-      Object.keys(prices).forEach(function (s) { if (E.pairs[s]) { E.pairs[s].price = prices[s]; E.pairs[s].updated_at = now; } });
       E.connected = true; E.lastError = "";
+      Object.keys(prices).forEach(function (sym) { if (E.pairs[sym]) E.pairs[sym].price = prices[sym]; });
       updatePositionsMark(prices);
+      changed();
+      if (E.running) await checkExits(prices);
     } catch (e) {
-      E.lastError = e.message;
+      E.connected = false; E.lastError = String(e.message || e); changed();
     }
-    changed();
   }
 
-  // Fila: ciclos/refresh nunca são descartados; esperam o anterior terminar.
-  var cycleChain = Promise.resolve();
   function enqueue(fn) {
     var p = cycleChain.then(fn, fn);
     cycleChain = p.catch(function () {});
@@ -1411,68 +1688,53 @@
   }
 
   function refreshMarketOnly() { return enqueue(refreshMarketOnlyInner); }
-
   async function refreshMarketOnlyInner() {
-    E.busyCycle = true;
-    try {
-      setStage("Scout");
-      var prices;
-      try { prices = await getPrices(ALL_TOKENS); } catch (e) { E.lastError = e.message; setStage("Idle"); return; }
-      var now = nowUnix();
-      Object.keys(prices).forEach(function (s) { if (E.pairs[s]) { E.pairs[s].price = prices[s]; E.pairs[s].updated_at = now; } });
-      E.connected = true; E.lastError = "";
-      updatePositionsMark(prices);
-      var mode = E.mode;
-      var solOK = true;
-      var solOK = true;
-      if (modeUsesSniper(mode)) solOK = await refreshSolGate();
-      var tokens = tokensForUniverse(E.universe);
-      for (var i = 0; i < tokens.length; i++) {
-        var tok = tokens[i];
-        var te = await evaluateTokenV2(tok, mode, solOK, E.profile);
-        var ps = E.pairs[tok.symbol];
-        if (prices[tok.symbol] > 0) ps.price = prices[tok.symbol];
-        if (te.spread_ok) { ps.spread_pct = te.spread_pct; ps.spread_blocked = te.blocked; }
-        if (te.have_data) {
-          applyCandles(ps, te.chart, prices, tok);
-          var ev = te.ev;
-          ps.regime = ev.regime; ps.adx = ev.adx; ps.rsi = ev.rsi; ps.signal_note = ev.reason; ps.readiness = ev.readiness;
-        }
-        ps.updated_at = nowUnix();
-        changed();
-      }
-    } finally {
-      E.busyCycle = false;
-      setStage("Idle");
+    var prices;
+    try { prices = await getPrices(ALL_TOKENS); }
+    catch (e) { E.connected = false; E.lastError = String(e.message || e); changed(); return; }
+    E.connected = true; E.lastError = "";
+    Object.keys(prices).forEach(function (sym) { if (E.pairs[sym]) E.pairs[sym].price = prices[sym]; });
+    updatePositionsMark(prices);
+    changed();
+    var tokens = tokensForUniverse(E.universe);
+    var prof = profileFor(E.profile);
+    var now = nowUnix();
+    for (var i = 0; i < tokens.length; i++) {
+      var tok = tokens[i];
+      var data = await fetchTokenChartData(tok);
+      if (!data.haveData) continue;
+      var pi = positionInfo(tok.symbol);
+      var an = analyzeChart(data.c1h, data.c15m, data.c5m, now, data.spreadPct, data.spreadOK, prof, pi.hasPos, pi.unrealizedPct);
+      applyAnalysisToPair(tok.symbol, prices, data.c15m, data, an);
+      changed();
     }
   }
 
   async function executeBuy(tok, amountUSD, strategy, reason, slPct, tpPct, trailAct, trailDist, maxHoldMin, fallbackSpot) {
     var q = await getBuyQuote(tok, amountUSD, fallbackSpot);
-    if (!(q.price > 0)) throw new Error("cotação inválida para " + tok.symbol);
+    if (!q.price || q.price <= 0) throw new Error("cotação inválida para " + tok.symbol);
+    if (E.cashUSD < amountUSD + SOLANA_FEE_USD) throw new Error("saldo insuficiente");
     var qty = amountUSD / q.price;
+    var tp = tpPct > 0 ? q.price * (1 + tpPct / 100) : 0;
     var pos = {
       id: nextID("pos"), symbol: tok.symbol, mint: tok.mint, decimals: tok.decimals, qty: qty,
       entry_price: q.price, current_price: q.price, peak_price: q.price, cost_usd: amountUSD,
-      stop_loss: q.price * (1 - slPct / 100), take_profit: tpPct > 0 ? q.price * (1 + tpPct / 100) : 0,
+      stop_loss: q.price * (1 - slPct / 100), take_profit: tp,
       trail_act_pct: trailAct, trail_dist_pct: trailDist, trailing_active: false, max_hold_min: maxHoldMin,
       opened_at: nowUnix(), strategy: strategy, route: q.route, reason: reason, unrealized_usd: 0, unrealized_pct: 0
     };
-    if (E.cashUSD < amountUSD + SOLANA_FEE_USD) throw new Error("saldo insuficiente");
     E.cashUSD -= (amountUSD + SOLANA_FEE_USD);
     E.positions.push(pos);
     E.counters.trades++;
     if (E.pairs[tok.symbol]) { E.pairs[tok.symbol].has_position = true; E.pairs[tok.symbol].price = q.price; }
-    E.banner = { kind: "buy", text: "✔ COMPRA $" + tok.symbol + " · $" + amountUSD.toFixed(2) + " · " + q.route + " · " + strategy, ts: nowUnix() };
+    E.banner = { kind: "buy", text: "✔ COMPRA $" + tok.symbol + " · $" + amountUSD.toFixed(2) + " · " + strategy + " · " + reason, ts: nowUnix() };
     pushFeed("BUY", "$" + tok.symbol, reason + " · " + q.route, "$" + amountUSD.toFixed(2), "green");
-    saveState();
-    changed();
+    saveState(); changed();
     return pos;
   }
 
   async function executeClose(posID, exitReason, fallbackSpot) {
-    var pos = null;
-    for (var i = 0; i < E.positions.length; i++) if (E.positions[i].id === posID) { pos = E.positions[i]; break; }
+    var pos = E.positions.find(function (p) { return p.id === posID; });
     if (!pos) throw new Error("posição já encerrada");
     var tok = findToken(pos.symbol);
     var q = await getSellQuote(tok, pos.qty, fallbackSpot);
@@ -1481,38 +1743,41 @@
     var pnlUSD = netProceeds - pos.cost_usd - SOLANA_FEE_USD;
     var pnlPct = pos.cost_usd > 0 ? (pnlUSD / pos.cost_usd) * 100 : 0;
     var tr = {
-      id: nextID("tr"), symbol: pos.symbol, side: "SELL", strategy: pos.strategy, entry_price: pos.entry_price, exit_price: exitPx,
-      cost_usd: pos.cost_usd, proceeds_usd: netProceeds, pnl_usd: pnlUSD, pnl_pct: pnlPct, fee_usd: SOLANA_FEE_USD * 2,
-      exit_reason: exitReason, route: q.route, opened_at: pos.opened_at, closed_at: nowUnix()
+      id: nextID("tr"), symbol: pos.symbol, side: "SELL", strategy: pos.strategy,
+      entry_price: pos.entry_price, exit_price: exitPx, cost_usd: pos.cost_usd, proceeds_usd: netProceeds,
+      pnl_usd: pnlUSD, pnl_pct: pnlPct, fee_usd: SOLANA_FEE_USD * 2, exit_reason: exitReason,
+      route: q.route, opened_at: pos.opened_at, closed_at: nowUnix()
     };
-    var idx = E.positions.indexOf(pos);
+    var idx = E.positions.findIndex(function (p) { return p.id === posID; });
     if (idx < 0) throw new Error("posição já encerrada");
     E.positions.splice(idx, 1);
     E.cashUSD += netProceeds;
     E.trades.unshift(tr);
     if (E.trades.length > 100) E.trades.length = 100;
-    if (E.pairs[pos.symbol]) { E.pairs[pos.symbol].has_position = hasPosition(pos.symbol); E.pairs[pos.symbol].price = exitPx; }
-    var sign = pnlUSD < 0 ? "" : "+";
-    var valStr = sign + "$" + pnlUSD.toFixed(2);
-    if (pnlUSD >= 0 && exitReason !== "STOP") {
-      E.banner = { kind: "sell", text: "✔ VENDIDO $" + pos.symbol + " " + sign + "$" + pnlUSD.toFixed(2) + " (" + sign + pnlPct.toFixed(2) + "%) · " + exitReason + " · " + pos.strategy, ts: nowUnix() };
-      pushFeed("SELL", "$" + pos.symbol, exitReason + " · " + pos.strategy + " · " + q.route, valStr, "green");
-    } else {
-      E.banner = { kind: "stop", text: "▲ " + exitReason + " $" + pos.symbol + " " + sign + "$" + pnlUSD.toFixed(2) + " (" + sign + pnlPct.toFixed(2) + "%) · " + pos.strategy, ts: nowUnix() };
-      pushFeed("STOP", "$" + pos.symbol, exitReason + " · " + pos.strategy + " · " + q.route, valStr, "red");
+    if (E.pairs[pos.symbol]) E.pairs[pos.symbol].has_position = hasPosition(pos.symbol);
+
+    if (!isManualPosition(pos) && (exitReason === "STOP" || exitReason === SELL_REASON_BREAKDOWN)) {
+      var prof = profileFor(E.profile);
+      E.cooldownUntil[pos.symbol] = nowUnix() + prof.cooldown_min * 60;
     }
-    saveState();
-    changed();
+
+    var pnlStr = (pnlUSD >= 0 ? "+$" : "-$") + Math.abs(pnlUSD).toFixed(2);
+    var tone = pnlUSD < 0 ? "red" : "green";
+    var badge = (pnlUSD < 0 && (exitReason === "STOP" || exitReason === SELL_REASON_BREAKDOWN)) ? "STOP" : "SELL";
+    var kind = badge === "STOP" ? "stop" : "sell";
+    var pctStr = (pnlPct >= 0 ? "+" : "") + pnlPct.toFixed(2) + "%";
+    E.banner = { kind: kind, text: exitReason + " $" + pos.symbol + " · " + pnlStr + " (" + pctStr + ") · " + q.route, ts: nowUnix() };
+    pushFeed(badge, "$" + pos.symbol, exitReason + " · " + q.route + " (" + pctStr + ")", pnlStr, tone);
+    saveState(); changed();
     return tr;
   }
 
   async function checkExits(prices) {
-    var copy = E.positions.slice();
+    var list = E.positions.slice();
     var now = nowUnix();
-    for (var i = 0; i < copy.length; i++) {
-      var pos = copy[i];
-      var px = prices[pos.symbol];
-      if (!(px > 0)) continue;
+    for (var i = 0; i < list.length; i++) {
+      var pos = list[i], px = prices[pos.symbol];
+      if (!px || px <= 0) continue;
       var reason = "";
       if (px <= pos.stop_loss) reason = pos.trailing_active ? "TRAILING" : "STOP";
       else if (pos.take_profit > 0 && px >= pos.take_profit) reason = "ALVO";
@@ -1522,168 +1787,159 @@
   }
 
   function runCycle() { return enqueue(runCycleInner); }
-
   async function runCycleInner() {
-    E.busyCycle = true;
-    try {
-      setStage("Scout");
-      var prices;
-      try { prices = await getPrices(ALL_TOKENS); } catch (e) {
-        E.lastError = e.message; E.connected = false;
-        pushFeed("FILTER", "REDE", "Falha ao buscar preços: " + e.message, "ERRO", "red");
-        return;
-      }
-      E.connected = true; E.lastError = "";
-      var mode = E.mode;
-      Object.keys(prices).forEach(function (s) { if (E.pairs[s]) E.pairs[s].price = prices[s]; });
-      updatePositionsMark(prices);
-
-      setStage("Exit");
-      await checkExits(prices);
-
-      var solOK = true;
-      if (modeUsesSniper(mode)) solOK = await refreshSolGate();
-      var tokens = tokensForUniverse(E.universe);
-
-      for (var i = 0; i < tokens.length; i++) {
-        var tok = tokens[i];
-        setStage("Filter");
-        var te = await evaluateTokenV2(tok, mode, solOK, E.profile);
-        var ps = E.pairs[tok.symbol];
-        if (!te.have_data) {
-          E.counters.blocked++;
-          pushFeed("FILTER", "$" + tok.symbol, "Sem velas GeckoTerminal", "BLOQ", "red");
-          changed();
-          continue;
-        }
-        var candles = te.chart;
-        var ev = te.ev;
-        if (te.blocked) {
-          E.counters.analyzed++; E.counters.blocked++;
-          ps.spread_pct = te.spread_pct; ps.spread_blocked = true;
-          applyCandles(ps, candles, prices, tok);
-          ps.regime = "Spread Alto";
-          ps.signal_note = te.block_note;
-          ps.readiness = 10;
-          ps.updated_at = nowUnix();
-          pushFeed("FILTER", "$" + tok.symbol, te.block_note, "BLOQ", "red");
-          changed();
-          continue;
-        }
-        setStage("Analyst");
-        E.counters.analyzed++;
-        applyCandles(ps, candles, prices, tok);
-        if (te.spread_ok) { ps.spread_pct = te.spread_pct; ps.spread_blocked = false; }
-        ps.regime = ev.regime; ps.adx = ev.adx; ps.rsi = ev.rsi; ps.signal_note = ev.reason; ps.readiness = ev.readiness;
-        ps.updated_at = nowUnix();
-
-        if (!ev.should_buy) {
-          E.counters.skipped++;
-          pushFeed("SKIP", "$" + tok.symbol, ev.reason, "SKIP", "gray");
-          changed();
-          continue;
-        }
-        if (!E.running) continue;
-        if (hasPosition(tok.symbol)) {
-          E.counters.skipped++;
-          pushFeed("SKIP", "$" + tok.symbol, "Já posicionado em $" + tok.symbol, "HOLD", "gray");
-          changed();
-          continue;
-        }
-        var prof = profileFor(E.profile);
-        if (E.positions.length >= prof.max_open) {
-          E.counters.blocked++;
-          pushFeed("FILTER", "$" + tok.symbol, te.tag + " · sinal, mas limite de " + prof.max_open + " posição(ões) aberta(s) (" + prof.label + ")", "BLOQ", "red");
-          changed();
-          continue;
-        }
-        if (E.cashUSD < 5 + SOLANA_FEE_USD) {
-          E.counters.blocked++;
-          pushFeed("FILTER", "$" + tok.symbol, "Saldo livre insuficiente", "BLOQ", "red");
-          changed();
-          continue;
-        }
-        setStage("Sniper");
-        var orderUSD = positionSizeUSD(equityNow(), E.cashUSD, prof);
-        var tag = profileTag(te.tag, E.profile);
-        try {
-          await executeBuy(tok, orderUSD, tag, "[" + tag + "] " + ev.reason, ev.sl_pct, ev.tp_pct, ev.trail_act_pct, ev.trail_dist_pct, ev.max_hold_min, ps.price);
-        } catch (e) {
-          pushFeed("FILTER", "$" + tok.symbol, "Falha na compra simulada: " + e.message, "ERRO", "red");
-        }
-      }
-
-      E.cycleCount++;
-      E.lastCycleTS = nowUnix();
-      if (E.running && E.banner.kind === "scan") {
-        E.banner = E.positions.length > 0
-          ? { kind: "scan", text: "Exit · monitorando " + E.positions.length + " posição(ões) com SL/trailing ao vivo", ts: nowUnix() }
-          : { kind: "scan", text: "Scout · ciclo #" + E.cycleCount + " · escaneando " + tokens.length + " pares (" + modeLabel(mode) + ")", ts: nowUnix() };
-      }
-      saveState();
-    } finally {
-      E.busyCycle = false;
-      setStage("Idle");
+    setStage("Scout");
+    var prices;
+    try { prices = await getPrices(ALL_TOKENS); }
+    catch (e) {
+      E.lastError = String(e.message || e); E.connected = false; E.activeStage = "Idle";
+      pushFeed("FILTER", "REDE", "Falha ao buscar preços: " + E.lastError, "ERRO", "red");
+      changed(); return;
     }
+    E.connected = true; E.lastError = "";
+    Object.keys(prices).forEach(function (sym) { if (E.pairs[sym]) E.pairs[sym].price = prices[sym]; });
+    updatePositionsMark(prices);
+
+    setStage("Exit");
+    await checkExits(prices);
+
+    var profID = normalizeProfile(E.profile);
+    var prof = profileFor(profID);
+    var seen = {}, scanTokens = [];
+    tokensForUniverse(E.universe).forEach(function (t) { seen[t.symbol] = true; scanTokens.push(t); });
+    E.positions.forEach(function (pos) {
+      if (!seen[pos.symbol]) {
+        var tk = findToken(pos.symbol);
+        if (tk) { seen[tk.symbol] = true; scanTokens.push(tk); }
+      }
+    });
+
+    var now = nowUnix();
+    for (var i = 0; i < scanTokens.length; i++) {
+      var tok = scanTokens[i];
+      setStage("Filter");
+      var data = await fetchTokenChartData(tok);
+      if (!data.haveData) {
+        E.counters.blocked++;
+        pushFeed("FILTER", "$" + tok.symbol, "Sem velas GeckoTerminal (1h/15m)", "BLOQ", "red");
+        changed(); continue;
+      }
+
+      setStage("Analyst");
+      E.counters.analyzed++;
+      var pi = positionInfo(tok.symbol);
+      var an = analyzeChart(data.c1h, data.c15m, data.c5m, now, data.spreadPct, data.spreadOK, prof, pi.hasPos, pi.unrealizedPct);
+      applyAnalysisToPair(tok.symbol, prices, data.c15m, data, an);
+      var spotPx = E.pairs[tok.symbol].price;
+
+      if (E.running && pi.autoPos && an.should_sell) {
+        setStage("Exit");
+        try { await executeClose(pi.autoPos.id, an.sell_reason, spotPx); } catch (e) { /* ignore */ }
+        continue;
+      }
+      if (pi.hasPos) {
+        E.counters.skipped++;
+        pushFeed("SKIP", "$" + tok.symbol, an.verdict + " · nota " + an.score + "/100 · " + an.reason, "HOLD", "gray");
+        changed(); continue;
+      }
+      if (!an.spread_ok) {
+        E.counters.blocked++;
+        pushFeed("FILTER", "$" + tok.symbol, an.reason, "BLOQ", "red");
+        changed(); continue;
+      }
+      if (!an.should_buy) {
+        E.counters.skipped++;
+        pushFeed("SKIP", "$" + tok.symbol, "Nota " + an.score + "/100 · " + an.reason, "SKIP", "gray");
+        changed(); continue;
+      }
+      if (!E.running) { changed(); continue; }
+
+      var cdUntil = E.cooldownUntil[tok.symbol] || 0;
+      if (cdUntil > now) {
+        var remMin = Math.ceil((cdUntil - now) / 60);
+        E.counters.blocked++;
+        pushFeed("FILTER", "$" + tok.symbol, "Cooldown pós-stop ativo (" + remMin + " min restantes)", "BLOQ", "red");
+        changed(); continue;
+      }
+      if (E.positions.length >= prof.max_open) {
+        E.counters.blocked++;
+        pushFeed("FILTER", "$" + tok.symbol, "Nota " + an.score + "/100 · limite de " + prof.max_open + " posição(ões) aberta(s) (" + prof.label + ")", "BLOQ", "red");
+        changed(); continue;
+      }
+      if (E.cashUSD < MIN_ORDER_USD + SOLANA_FEE_USD) {
+        E.counters.blocked++;
+        pushFeed("FILTER", "$" + tok.symbol, "Saldo livre insuficiente", "BLOQ", "red");
+        changed(); continue;
+      }
+
+      setStage("Sniper");
+      var orderUSD = positionSizeUSD(equityNow(), E.cashUSD, prof);
+      var tag = profileTag("Gráfico", profID);
+      var reason = "Nota " + an.score + "/100 · " + an.reason;
+      try {
+        await executeBuy(tok, orderUSD, tag, reason, an.sl_pct, an.tp_pct, an.trail_act_pct, an.trail_dist_pct, an.max_hold_min, spotPx);
+      } catch (e) { /* ignore */ }
+    }
+
+    E.cycleCount++;
+    E.lastCycleTS = nowUnix();
+    E.activeStage = "Idle";
+    if (E.running && E.banner.kind === "scan") {
+      E.banner = E.positions.length
+        ? { kind: "scan", text: "Exit · monitorando " + E.positions.length + " posição(ões) no gráfico + SL/trailing ao vivo", ts: nowUnix() }
+        : { kind: "scan", text: "Scout · ciclo #" + E.cycleCount + " · analisando " + scanTokens.length + " gráficos (" + prof.label + ")", ts: nowUnix() };
+    }
+    saveState(); changed();
   }
 
   function start() {
-    var already = E.running;
-    E.running = true;
-    if (!E.sessionStartTS) E.sessionStartTS = nowUnix();
-    E.banner = { kind: "scan", text: "Scout · operando automaticamente (" + modeLabel(E.mode) + ")", ts: nowUnix() };
-    if (!already) pushFeed("SCAN", "SISTEMA", "Bot iniciado · " + modeLabel(E.mode), "ATIVO", "blue");
-    setKeepAwake(true);
-    saveState();
-    changed();
-    setTimeout(function () { runCycle(); }, 50);
+    if (!E.running) {
+      E.running = true;
+      var p = profileFor(E.profile);
+      E.banner = { kind: "scan", text: "Análise Gráfica · " + p.label + " · lendo 1h/15m/5m em velas fechadas", ts: nowUnix() };
+      pushFeed("SCAN", "BOT", "Bot iniciado · Análise Gráfica · " + profileSummary(p), "LIVE", "blue");
+      saveState(); setKeepAwake(true); changed();
+    }
+    runCycle();
   }
 
   function stop() {
-    var was = E.running;
-    E.running = false;
-    E.activeStage = "Idle";
-    E.banner = { kind: "scan", text: "Pausado · toque em Iniciar bot para retomar", ts: nowUnix() };
-    if (was) pushFeed("SCAN", "SISTEMA", "Bot pausado pelo usuário", "PAUSA", "gray");
-    setKeepAwake(false);
-    saveState();
-    changed();
+    if (E.running) {
+      E.running = false; E.activeStage = "Idle";
+      E.banner = { kind: "scan", text: "Bot pausado · cotações e leitura do gráfico seguem ao vivo", ts: nowUnix() };
+      pushFeed("SCAN", "BOT", "Bot pausado pelo usuário", "PAUSA", "gray");
+      saveState(); setKeepAwake(false); changed();
+    }
   }
 
-  function setMode(mode) {
-    if (!validMode(mode)) throw new Error("modo inválido: " + mode);
-    if (E.mode !== mode) { E.mode = mode; pushFeed("SCAN", "MODO", "Alterado para " + modeLabel(mode), mode.toUpperCase(), "blue"); }
+  function setMode() {
+    E.mode = CHART_MODE;
     saveState(); changed();
-    refreshMarketOnly();
   }
 
-  // Troca o perfil de risco. Posições abertas mantêm seus próprios SL/TP/trailing/tempo máx. e tag.
   function setProfile(profile) {
     if (!validProfile(profile)) throw new Error("perfil inválido: " + profile);
-    if (normalizeProfile(E.profile) !== profile) {
-      E.profile = profile;
-      pushFeed("SCAN", "PERFIL", "Alterado para " + profileSummary(profileFor(profile)) + " · posições abertas mantêm suas regras", profileFor(profile).abbr.toUpperCase(), "blue");
-    }
+    E.profile = profile;
+    var p = profileFor(profile);
+    E.banner = { kind: "scan", text: "Perfil: " + profileSummary(p), ts: nowUnix() };
+    pushFeed("SCAN", "PERFIL", profileSummary(p), p.abbr, "blue");
     saveState(); changed();
-    refreshMarketOnly();
+    if (E.running) runCycle(); else refreshMarketOnly();
   }
 
-  // patrimônio = caixa + valor marcado das posições abertas
   function equityNow() {
     var eq = E.cashUSD;
-    E.positions.forEach(function (p) { eq += p.qty * (p.current_price > 0 ? p.current_price : p.entry_price); });
+    E.positions.forEach(function (pos) { eq += pos.qty * (pos.current_price > 0 ? pos.current_price : pos.entry_price); });
     return eq;
   }
 
   function setUniverse(univ) {
-    if (["memecoins", "majors", "all"].indexOf(univ) < 0) throw new Error("universo inválido: " + univ);
-    if (E.universe !== univ) {
-      E.universe = univ;
-      var label = univ === "majors" ? "Majors (4 pares)" : (univ === "all" ? "Todos (9 pares)" : "Memecoins (6 pares)");
-      pushFeed("SCAN", "UNIVERSO", "Alterado para " + label, univ.toUpperCase(), "blue");
-    }
+    if (univ !== "memecoins" && univ !== "majors" && univ !== "all") throw new Error("universo inválido: " + univ);
+    E.universe = univ;
+    var lbl = univ === "majors" ? "Majors (4)" : (univ === "all" ? "Todos (9)" : "Memecoins (6)");
+    pushFeed("SCAN", "PARES", "Universo: " + lbl, "OK", "blue");
     saveState(); changed();
-    refreshMarketOnly();
+    if (E.running) runCycle(); else refreshMarketOnly();
   }
 
   // v2.4 — saldo fictício inicial escolhido pelo usuário ($10 .. $1.000.000). Espelha balance.go.
@@ -1691,117 +1947,109 @@
     return typeof v === "number" && isFinite(v) && v >= MIN_STARTING_USD && v <= MAX_STARTING_USD;
   }
   function validateStartingUSD(v) {
-    v = Number(v);
-    if (!isFinite(v)) throw new Error("valor inválido");
-    v = Math.round(v * 100) / 100;
-    if (v < MIN_STARTING_USD || v > MAX_STARTING_USD) {
+    var n = Number(v);
+    if (!isFinite(n)) throw new Error("valor inválido");
+    n = Math.round(n * 100) / 100;
+    if (n < MIN_STARTING_USD || n > MAX_STARTING_USD) {
       throw new Error("o saldo fictício deve ficar entre $" + MIN_STARTING_USD.toFixed(2) + " e $" + MAX_STARTING_USD.toFixed(2));
     }
-    return v;
+    return n;
   }
   function formatUSDPlain(v) { return "$" + Number(v).toFixed(2); }
 
-  // Limpa a sessão e coloca o caixa no saldo fictício escolhido (E.startingUSD).
   function resetSession(bannerText) {
-    E.cashUSD = E.startingUSD;
-    E.positions = []; E.trades = []; E.feed = [];
+    E.cashUSD = E.startingUSD; E.positions = []; E.trades = []; E.feed = [];
     E.counters = { analyzed: 0, skipped: 0, blocked: 0, trades: 0 };
-    E.cycleCount = 0;
-    E.sessionStartTS = nowUnix();
+    E.cooldownUntil = {};
+    E.sessionStartTS = nowUnix(); E.cycleCount = 0;
+    Object.keys(E.pairs).forEach(function (k) { E.pairs[k].has_position = false; });
     E.banner = { kind: "scan", text: bannerText, ts: nowUnix() };
-    pushFeed("SCAN", "RESET", "Conta de simulação zerada", formatUSDPlain(E.startingUSD), "blue");
-    Object.keys(E.pairs).forEach(function (s) { E.pairs[s].has_position = false; });
+    pushFeed("SCAN", "RESET", bannerText, formatUSDPlain(E.startingUSD), "blue");
   }
 
-  // Resetar volta ao saldo fictício escolhido, sem voltar a $100.
   function reset() {
-    if (!validSavedStartingUSD(E.startingUSD)) E.startingUSD = STARTING_BALANCE;
     resetSession("Saldo resetado para " + formatUSDPlain(E.startingUSD) + " · pronto para simular");
     saveState(); changed();
   }
 
-  // Define novo saldo fictício inicial e reinicia a simulação com ele.
   function setStartingBalance(v) {
-    v = validateStartingUSD(v);
-    E.startingUSD = v;
-    resetSession("Saldo fictício definido: " + formatUSDPlain(v) + " · simulação reiniciada");
+    var val = validateStartingUSD(v);
+    E.startingUSD = val;
+    resetSession("Saldo fictício definido: " + formatUSDPlain(val) + " · simulação reiniciada");
     saveState(); changed();
     return status();
   }
 
-  // amountUSD omitido/<=0 => tamanho de mão do perfil ativo (% do patrimônio).
   async function simBuy(symbol, amountUSD) {
-    symbol = String(symbol || "").toUpperCase().trim();
-    var tok = findToken(symbol);
-    if (!tok) throw new Error("par desconhecido: " + symbol);
-    var profID = normalizeProfile(E.profile), prof = profileFor(profID);
-    if (!(amountUSD > 0)) amountUSD = positionSizeUSD(equityNow(), E.cashUSD, prof);
-    if (!(amountUSD >= MIN_ORDER_USD)) amountUSD = MIN_ORDER_USD;
-    if (E.cashUSD < amountUSD + SOLANA_FEE_USD) throw new Error("saldo insuficiente ($" + E.cashUSD.toFixed(2) + " disponível)");
-    var spot = E.pairs[tok.symbol].price;
-    if (!(spot > 0)) {
-      try { var pr = await getPrices([tok]); if (pr[tok.symbol] > 0) spot = pr[tok.symbol]; } catch (e) { /* ignore */ }
+    var sym = String(symbol || "WIF").toUpperCase().trim();
+    var tok = findToken(sym);
+    if (!tok) throw new Error("par desconhecido: " + sym);
+    var profID = normalizeProfile(E.profile);
+    var prof = profileFor(profID);
+    var amt = (typeof amountUSD === "number" && amountUSD > 0) ? amountUSD : positionSizeUSD(equityNow(), E.cashUSD, prof);
+    if (amt < MIN_ORDER_USD) amt = MIN_ORDER_USD;
+    if (E.cashUSD < amt + SOLANA_FEE_USD) throw new Error("saldo insuficiente ($" + E.cashUSD.toFixed(2) + " disponível)");
+    var ps = E.pairs[tok.symbol];
+    var spot = ps ? ps.price : 0;
+    if (!spot || spot <= 0) {
+      var pr = await getPrices([tok]);
+      spot = pr[tok.symbol] || 0;
     }
-    if (!(spot > 0)) throw new Error("sem preço ao vivo para " + tok.symbol);
-    // Trava global de spread: compra manual bloqueada se o spread round-trip Jupiter > 0,30%.
-    var msp = null;
-    try { msp = await getRoundTripSpreadPct(tok); } catch (e) { msp = null; }
-    if (msp !== null && msp > prof.spread_1h) {
-      var msg = "⛔ Compra manual bloqueada: spread $" + tok.symbol + " " + msp.toFixed(2) + "% > " + prof.spread_1h.toFixed(2) + "% (" + prof.label + ")";
-      E.banner = { kind: "stop", text: msg, ts: nowUnix() };
-      pushFeed("FILTER", "$" + tok.symbol, msg, "BLOQ", "red");
-      saveState(); changed();
-      throw new Error(msg);
-    }
-    // Compra manual usa as saídas do Meme Sniper do perfil ativo (máx 48h) e tag "Manual · <perfil>".
-    var sl = prof.sniper_sl, tp = 0, ta = prof.sniper_trail_act, td = prof.sniper_trail_dist, mh = 48 * 60, strat = profileTag("Manual", profID);
-    setStage("Sniper");
+    if (!spot || spot <= 0) throw new Error("sem preço ao vivo para " + tok.symbol);
     try {
-      return await executeBuy(tok, amountUSD, strat, "Compra manual de teste", sl, tp, ta, td, mh, spot);
-    } finally { setStage("Idle"); }
+      var sp = await getRoundTripSpreadPct(tok);
+      if (sp > prof.max_spread_pct) {
+        var msg = "⛔ Compra manual bloqueada: spread $" + tok.symbol + " " + sp.toFixed(2) + "% > " + prof.max_spread_pct.toFixed(2) + "% (" + prof.label + ")";
+        E.banner = { kind: "stop", text: msg, ts: nowUnix() };
+        pushFeed("FILTER", "$" + tok.symbol, msg, "BLOQ", "red");
+        saveState(); changed();
+        throw new Error(msg);
+      }
+    } catch (e) { if (String(e.message || "").indexOf("Compra manual bloqueada") >= 0) throw e; }
+    var slPct = (ps && ps.analysis && ps.analysis.sl_pct > 0) ? ps.analysis.sl_pct : ((prof.sl_min_pct + prof.sl_max_pct) / 2);
+    var pos = await executeBuy(tok, amt, profileTag("Manual", profID), "Compra manual", slPct, 0, prof.trail_act_pct, prof.trail_dist_pct, 48 * 60, spot);
+    setStage("Idle");
+    return pos;
   }
 
   async function simClose(posID) {
-    var target = null;
-    for (var i = 0; i < E.positions.length; i++) {
-      if (E.positions[i].id === posID || (!posID && i === 0)) { target = E.positions[i]; break; }
-    }
+    var target = posID ? E.positions.find(function (p) { return p.id === posID; }) : E.positions[0];
     if (!target) throw new Error("posição não encontrada");
     var spot = target.current_price;
     var tok = findToken(target.symbol);
-    try { var pr = await getPrices([tok]); if (pr[target.symbol] > 0) spot = pr[target.symbol]; } catch (e) { /* ignore */ }
+    if (tok) { try { var pr = await getPrices([tok]); if (pr[tok.symbol] > 0) spot = pr[tok.symbol]; } catch (e) { /* ignore */ } }
     setStage("Exit");
-    try { return await executeClose(target.id, "MANUAL", spot); } finally { setStage("Idle"); }
+    var tr = await executeClose(target.id, "MANUAL", spot);
+    setStage("Idle");
+    return tr;
   }
 
   function status() {
-    var equity = E.cashUSD;
-    var posOut = E.positions.map(function (p) { equity += p.qty * p.current_price; return Object.assign({}, p); });
-    var pairsOut = tokensForUniverse(E.universe).map(function (t) {
-      var cp = Object.assign({}, E.pairs[t.symbol]);
-      cp.has_position = hasPosition(t.symbol);
-      return cp;
+    var tokens = tokensForUniverse(E.universe);
+    var pairs = tokens.map(function (t) {
+      var ps = E.pairs[t.symbol];
+      return Object.assign({}, ps, { has_position: hasPosition(t.symbol) });
     });
-    var pnl = equity - E.startingUSD;
+    var eq = equityNow(), pnl = eq - E.startingUSD;
     return {
-      running: E.running, universe: E.universe, mode: E.mode, profile: normalizeProfile(E.profile), sol_gate_ok: E.solGateOK, sol_gate_note: E.solGateNote,
-      cash_usd: E.cashUSD, equity_usd: equity, starting_usd: E.startingUSD, total_pnl_usd: pnl,
-      multiple: E.startingUSD > 0 ? equity / E.startingUSD : 1,
-      session_start_ts: E.sessionStartTS, server_time_ts: nowUnix(), last_cycle_ts: E.lastCycleTS, cycle_count: E.cycleCount,
-      active_stage: E.activeStage, connected: E.connected, last_error: E.lastError, banner: E.banner, counters: E.counters,
-      pairs: pairsOut, positions: posOut, trades: E.trades.slice(), feed: E.feed.slice()
+      running: E.running, universe: E.universe, mode: CHART_MODE, profile: normalizeProfile(E.profile),
+      sol_gate_ok: E.solGateOK, sol_gate_note: E.solGateNote,
+      cash_usd: E.cashUSD, equity_usd: eq, starting_usd: E.startingUSD, total_pnl_usd: pnl,
+      multiple: E.startingUSD > 0 ? eq / E.startingUSD : 1,
+      session_start_ts: E.sessionStartTS, server_time_ts: nowUnix(), last_cycle_ts: E.lastCycleTS,
+      cycle_count: E.cycleCount, active_stage: E.activeStage, connected: E.connected, last_error: E.lastError,
+      banner: E.banner, counters: E.counters, pairs: pairs, positions: E.positions.slice(),
+      trades: E.trades.slice(), feed: E.feed.slice()
     };
   }
 
-  // Loop de fundo (igual ao backgroundLoop do desktop)
-  var lastMarketRefresh = Date.now();
+  var lastTickCycle = 0;
   function tick() {
-    if (E.running) {
-      var interval = E.mode === "fast" ? 30 : 60; // Rápido (1m): ciclo rápido de 30s
-      if (nowUnix() - E.lastCycleTS >= interval) { runCycle(); lastMarketRefresh = Date.now(); }
-    } else if (Date.now() - lastMarketRefresh >= 30000) {
-      refreshPricesOnly();
-      lastMarketRefresh = Date.now();
+    var now = Date.now();
+    refreshPricesOnly();
+    if (now - lastTickCycle >= 35000) {
+      lastTickCycle = now;
+      if (E.running) runCycle(); else refreshMarketOnly();
     }
   }
 
@@ -1809,13 +2057,13 @@
     E: E, status: status, start: start, stop: stop, setMode: setMode, setProfile: setProfile, setUniverse: setUniverse, reset: reset,
     simBuy: simBuy, simClose: simClose, setStartingBalance: setStartingBalance, runCycle: runCycle, refreshMarketOnly: refreshMarketOnly, refreshPricesOnly: refreshPricesOnly,
     loadState: loadState, saveState: saveState, tick: tick, setOnChange: function (fn) { onChange = fn; },
-    // expostos para testes
     _test: {
       ALL_TOKENS: ALL_TOKENS, tokensForUniverse: tokensForUniverse, getPrices: getPrices, getRoundTripSpreadPct: getRoundTripSpreadPct,
-      getBuyQuote: getBuyQuote, getSellQuote: getSellQuote, getCandles: getCandles, evaluateMemeSniper1h: evaluateMemeSniper1h,
-      closedCandles: closedCandles, evaluateBounce15m: evaluateBounce15m, evaluateFast1m: evaluateFast1m, evaluateTokenV2: evaluateTokenV2, evaluateSolTrendGate: evaluateSolTrendGate,
-      calcRSI: calcRSI, calcADX: calcADX, calcEMA: calcEMA, normalizeAndFillCandles: normalizeAndFillCandles,
-      updatePositionsMark: updatePositionsMark, checkExits: checkExits, MAX_MEME_SPREAD_PCT: MAX_MEME_SPREAD_PCT,
+      getBuyQuote: getBuyQuote, getSellQuote: getSellQuote, getCandles: getCandles,
+      closedCandles: closedCandles, analyzeChart: analyzeChart, analyzeTimeframeTrend: analyzeTimeframeTrend,
+      detectSupportResistance: detectSupportResistance, detectCandlePattern: detectCandlePattern,
+      calcRSI: calcRSI, calcATR: calcATR, calcADX: calcADX, calcEMA: calcEMA, normalizeAndFillCandles: normalizeAndFillCandles,
+      updatePositionsMark: updatePositionsMark, checkExits: checkExits, executeClose: executeClose,
       RISK_PROFILES: RISK_PROFILES, profileFor: profileFor, normalizeProfile: normalizeProfile, positionSizeUSD: positionSizeUSD, profileTag: profileTag,
       validateStartingUSD: validateStartingUSD, validSavedStartingUSD: validSavedStartingUSD, MIN_STARTING_USD: MIN_STARTING_USD, MAX_STARTING_USD: MAX_STARTING_USD
     }
@@ -1891,6 +2139,11 @@
     var vals = candles.map(function (c) { return c.close; });
     var minV = Math.min.apply(null, vals);
     var maxV = Math.max.apply(null, vals);
+    var an = pair && pair.analysis ? pair.analysis : null;
+    var showSupp = an && an.support > 0 && an.support >= minV * 0.88 && an.support <= maxV * 1.05;
+    var showRes = an && an.resistance > 0 && an.resistance <= maxV * 1.12 && an.resistance >= minV * 0.95;
+    if (showSupp) minV = Math.min(minV, an.support);
+    if (showRes) maxV = Math.max(maxV, an.resistance);
     if (pos) {
       minV = Math.min(minV, pos.stop_loss, pos.entry_price);
       maxV = Math.max(maxV, pos.entry_price);
@@ -1917,6 +2170,16 @@
     }
 
     var posLines = "";
+    if (showSupp) {
+      var ySup = yOf(an.support);
+      posLines += '<line x1="' + padL + '" y1="' + ySup.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + ySup.toFixed(1) + '" stroke="#22c55e" stroke-dasharray="3 3" stroke-width="1" opacity="0.65"/>';
+      posLines += '<text x="' + (padL + 3) + '" y="' + (ySup - 2).toFixed(1) + '" fill="#22c55e" font-family="monospace" font-size="8">SUP ' + fmtPrice(an.support) + '</text>';
+    }
+    if (showRes) {
+      var yRes = yOf(an.resistance);
+      posLines += '<line x1="' + padL + '" y1="' + yRes.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + yRes.toFixed(1) + '" stroke="#f59e0b" stroke-dasharray="3 3" stroke-width="1" opacity="0.65"/>';
+      posLines += '<text x="' + (padL + 3) + '" y="' + (yRes + 9).toFixed(1) + '" fill="#f59e0b" font-family="monospace" font-size="8">RES ' + fmtPrice(an.resistance) + '</text>';
+    }
     if (pos) {
       if (pos.take_profit > 0) {
         var yTP = yOf(pos.take_profit);
@@ -1959,9 +2222,9 @@
   }
 
   var PROFILES = {
-    conservative: { label: "Conservador", summary: "Conservador · mão 15% · máx 1 pos · spread ≤0.25%/0.20%" },
-    medium: { label: "Mediano", summary: "Mediano · mão 20% · máx 2 pos · spread ≤0.30%/0.25%" },
-    aggressive: { label: "Arriscado", summary: "Arriscado · mão 30% · máx 3 pos · spread ≤0.35%/0.30%" }
+    conservative: { label: "Conservador", summary: "Conservador · mão 15% · máx 1 pos · nota ≥74 · spread ≤0.25%" },
+    medium: { label: "Mediano", summary: "Mediano · mão 20% · máx 2 pos · nota ≥65 · spread ≤0.30%" },
+    aggressive: { label: "Arriscado", summary: "Arriscado · mão 30% · máx 3 pos · nota ≥56 · spread ≤0.35%" }
   };
 
   function render() {
@@ -1996,12 +2259,6 @@
     for (var u = 0; u < uBtns.length; u++) {
       var uv = uBtns[u].getAttribute("data-univ");
       uBtns[u].className = "seg-btn" + (uv === state.universe ? " active" : "");
-    }
-
-    var mBtns = $("modeGroup").querySelectorAll("button[data-mode]");
-    for (var m = 0; m < mBtns.length; m++) {
-      var mv = mBtns[m].getAttribute("data-mode");
-      mBtns[m].className = "seg-btn" + (mv === state.mode ? " active" : "");
     }
 
     // Profile buttons (v2.3)
@@ -2086,32 +2343,42 @@
 
     renderChart(activePair, openPosForPair);
 
+    // v3.0: Análise Gráfica card
     var progFill = $("progFill");
-    if (openPosForPair) {
-      var sl = openPosForPair.stop_loss;
-      var cur = openPosForPair.current_price || openPosForPair.entry_price;
-      var pct = 50;
-      if (openPosForPair.take_profit > sl) {
-        pct = Math.max(0, Math.min(100, ((cur - sl) / (openPosForPair.take_profit - sl)) * 100));
-        $("progLabel").textContent = "progresso alvo (SL → TP) · $" + openPosForPair.symbol;
-      } else {
-        var gainPct = openPosForPair.entry_price > 0 ? ((cur / openPosForPair.entry_price - 1) * 100) : 0;
-        var act = openPosForPair.trail_act_pct || 4.0;
-        pct = openPosForPair.trailing_active ? 100 : Math.max(0, Math.min(100, ((gainPct + 4.5) / (act + 4.5)) * 100));
-        $("progLabel").textContent = openPosForPair.trailing_active
-          ? "SL MÓVEL ATIVO · protegendo lucro ($" + openPosForPair.symbol + ")"
-          : "progresso p/ ativar SL móvel (+" + act.toFixed(0) + "%) · $" + openPosForPair.symbol;
-      }
-      $("progPct").textContent = pct.toFixed(0) + "%";
-      progFill.style.width = pct.toFixed(1) + "%";
-      progFill.className = "prog-fill" + (openPosForPair.unrealized_usd < 0 ? " neg" : "");
+    var an = activePair && activePair.analysis ? activePair.analysis : null;
+    if (an) {
+      var vEl = $("analysisVerdict");
+      var vCls = "v-wait";
+      if (an.verdict === "COMPRAR") vCls = "v-buy";
+      else if (an.verdict === "MANTER") vCls = "v-hold";
+      else if (an.verdict === "VENDER") vCls = "v-sell";
+      else if (an.verdict === "EVITAR") vCls = "v-avoid";
+      vEl.textContent = an.verdict || "AGUARDAR";
+      vEl.className = "verdict-pill " + vCls;
+      $("analysisScore").textContent = (an.score || 0) + "/100";
+      progFill.style.width = Math.max(0, Math.min(100, Number(an.score || 0))) + "%";
+      progFill.className = "prog-fill" + ((an.verdict === "VENDER" || an.verdict === "EVITAR") ? " neg" : "");
+
+      function trendCls(t) { return t === "Alta" ? "up" : (t === "Baixa" ? "dn" : "flat"); }
+      $("aTrend1h").textContent = an.trend_1h || "--";
+      $("aTrend1h").className = "a-val " + trendCls(an.trend_1h);
+      $("aStruct15m").textContent = an.structure_15m || "--";
+      $("aStruct15m").className = "a-val " + trendCls(an.structure_15m);
+      $("aPattern").textContent = an.pattern || "Sem padrão";
+      $("aSupport").textContent = an.support > 0 ? fmtPrice(an.support) : "--";
+      $("aResistance").textContent = an.resistance > 0 ? fmtPrice(an.resistance) : "--";
+      $("aRR").textContent = an.rr_ratio > 0 ? an.rr_ratio.toFixed(1) + "x" : "--";
+      $("aRSI").textContent = an.rsi_15m ? an.rsi_15m.toFixed(1) : "--";
+      $("aVol").textContent = an.vol_ratio ? an.vol_ratio.toFixed(1) + "x" : "--";
+      $("aSpread").textContent = activePair.spread_pct > 0 ? activePair.spread_pct.toFixed(2) + "%" : "--";
+      $("aSpread").className = "a-val " + (activePair.spread_blocked ? "dn" : "flat");
+      $("analysisReason").textContent = an.reason || "Aguardando velas fechadas...";
     } else {
-      var ready = activePair ? Number(activePair.readiness || 20) : 20;
-      var tfLbl = state.mode === "fast" ? "1m fechada" : (state.mode === "bounce" ? "15m fechada" : (state.mode === "dual" ? "Dual 1h+15m fechadas" : "1h BO20 fechada"));
-      $("progLabel").textContent = "prontidão do sinal · " + tfLbl;
-      $("progPct").textContent = ready.toFixed(0) + "%";
-      progFill.style.width = ready.toFixed(1) + "%";
-      progFill.className = "prog-fill";
+      $("analysisVerdict").textContent = "AGUARDAR";
+      $("analysisVerdict").className = "verdict-pill v-wait";
+      $("analysisScore").textContent = "0/100";
+      progFill.style.width = "0%";
+      $("analysisReason").textContent = (activePair && activePair.signal_note) || "Carregando leitura do gráfico...";
     }
 
     var bEl = $("statusBanner");
@@ -2213,14 +2480,6 @@
     showToast("Universo: " + b.textContent);
   });
 
-  $("modeGroup").addEventListener("click", function (ev) {
-    var b = ev.target.closest("button[data-mode]");
-    if (!b) return;
-    Engine.setMode(b.getAttribute("data-mode"));
-    render();
-    showToast("Estratégia: " + b.textContent);
-  });
-
   $("profileGroup").addEventListener("click", function (ev) {
     var b = ev.target.closest("button[data-profile]");
     if (!b) return;
@@ -2253,7 +2512,7 @@
   if ($("btnUpdate")) $("btnUpdate").addEventListener("click", onUpdateClick);
 
   // ---------------- Botão ↻ Atualizar (OTA via ponte Swift "checkAndApplyUpdate") ----------------
-  var APP_VERSION = "2.4.0";
+  var APP_VERSION = "3.0.0";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 

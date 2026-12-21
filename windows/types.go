@@ -28,6 +28,34 @@ type QuoteResult struct {
 	Fallback       bool    `json:"fallback"`
 }
 
+type ChartAnalysis struct {
+	Score        int     `json:"score"`         // 0..100
+	Verdict      string  `json:"verdict"`       // COMPRAR, AGUARDAR, EVITAR, MANTER, VENDER
+	Trend1h      string  `json:"trend_1h"`      // Alta, Lateral, Baixa
+	Structure15m string  `json:"structure_15m"` // Alta, Lateral, Baixa
+	Support      float64 `json:"support"`
+	Resistance   float64 `json:"resistance"`
+	DistSuppPct  float64 `json:"dist_supp_pct"`
+	DistResPct   float64 `json:"dist_res_pct"`
+	RRRatio      float64 `json:"rr_ratio"`
+	Pattern      string  `json:"pattern"`
+	RSI15m       float64 `json:"rsi_15m"`
+	RSI5m        float64 `json:"rsi_5m"`
+	VolRatio     float64 `json:"vol_ratio"`
+	ATR15mPct    float64 `json:"atr_15m_pct"`
+	SpreadPct    float64 `json:"spread_pct"`
+	SpreadOK     bool    `json:"spread_ok"`
+	Reason       string  `json:"reason"`
+	ShouldBuy    bool    `json:"should_buy"`
+	ShouldSell   bool    `json:"should_sell"`
+	SellReason   string  `json:"sell_reason"`
+	SLPct        float64 `json:"sl_pct"`
+	TPPct        float64 `json:"tp_pct"`
+	TrailActPct  float64 `json:"trail_act_pct"`
+	TrailDistPct float64 `json:"trail_dist_pct"`
+	MaxHoldMin   int     `json:"max_hold_min"`
+}
+
 type Position struct {
 	ID             string  `json:"id"`
 	Symbol         string  `json:"symbol"`
@@ -87,21 +115,22 @@ type BannerState struct {
 }
 
 type PairSnapshot struct {
-	Symbol        string   `json:"symbol"`
-	Mint          string   `json:"mint"`
-	Group         string   `json:"group"`
-	Price         float64  `json:"price"`
-	ChangePct     float64  `json:"change_pct"`
-	SpreadPct     float64  `json:"spread_pct"`
-	SpreadBlocked bool     `json:"spread_blocked"`
-	Regime        string   `json:"regime"`
-	ADX           float64  `json:"adx"`
-	RSI           float64  `json:"rsi"`
-	SignalNote    string   `json:"signal_note"`
-	Readiness     float64  `json:"readiness"` // 0..100
-	HasPosition   bool     `json:"has_position"`
-	Candles       []Candle `json:"candles"`
-	UpdatedAt     int64    `json:"updated_at"`
+	Symbol        string         `json:"symbol"`
+	Mint          string         `json:"mint"`
+	Group         string         `json:"group"`
+	Price         float64        `json:"price"`
+	ChangePct     float64        `json:"change_pct"`
+	SpreadPct     float64        `json:"spread_pct"`
+	SpreadBlocked bool           `json:"spread_blocked"`
+	Regime        string         `json:"regime"`
+	ADX           float64        `json:"adx"`
+	RSI           float64        `json:"rsi"`
+	SignalNote    string         `json:"signal_note"`
+	Readiness     float64        `json:"readiness"` // 0..100 (mirrors Analysis.Score)
+	HasPosition   bool           `json:"has_position"`
+	Candles       []Candle       `json:"candles"`
+	Analysis      *ChartAnalysis `json:"analysis,omitempty"`
+	UpdatedAt     int64          `json:"updated_at"`
 }
 
 type Counters struct {
@@ -112,18 +141,20 @@ type Counters struct {
 }
 
 type PersistedState struct {
-	CashUSD        float64       `json:"cash_usd"`
-	StartingUSD    float64       `json:"starting_usd"`
-	Universe       string        `json:"universe"`          // "memecoins", "majors", "all"
-	Mode           string        `json:"mode"`              // "dual", "meme_sniper", "bounce", "fast"
-	Profile        string        `json:"profile,omitempty"` // "conservative", "medium", "aggressive" (v2.3)
-	Positions      []Position    `json:"positions"`
-	Trades         []TradeRecord `json:"trades"`
-	Feed           []FeedEvent   `json:"feed"`
-	Counters       Counters      `json:"counters"`
-	Banner         BannerState   `json:"banner"`
-	SessionStartTS int64         `json:"session_start_ts"`
-	Version        int           `json:"version"` // 2 = v2 defaults applied
+	CashUSD        float64          `json:"cash_usd"`
+	StartingUSD    float64          `json:"starting_usd"`
+	Universe       string           `json:"universe"`                 // "memecoins", "majors", "all"
+	Mode           string           `json:"mode,omitempty"`           // "chart" (v3.0); legacy modes migrate gracefully
+	Strategy       string           `json:"strategy,omitempty"`       // legacy field ignored on load
+	Profile        string           `json:"profile,omitempty"`        // "conservative", "medium", "aggressive"
+	Positions      []Position       `json:"positions"`
+	Trades         []TradeRecord    `json:"trades"`
+	Feed           []FeedEvent      `json:"feed"`
+	Counters       Counters         `json:"counters"`
+	Banner         BannerState      `json:"banner"`
+	CooldownUntil  map[string]int64 `json:"cooldown_until,omitempty"`
+	SessionStartTS int64            `json:"session_start_ts"`
+	Version        int              `json:"version"` // 3 = v3.0 Análise Gráfica
 }
 
 type StatusResponse struct {
@@ -154,19 +185,17 @@ type StatusResponse struct {
 }
 
 const (
-	USDCMint           = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
-	USDCDecimals       = 6
-	StartingBalance    = 100.0 // saldo fictício padrão (v2.4: o usuário pode escolher outro)
-	MinStartingUSD     = 10.0
-	MaxStartingUSD     = 1000000.0
-	TradeSizeUSD       = 20.0
-	MaxOpenPos         = 2
-	ExtraSlipBps       = 5.0
-	SolanaFeeUSD       = 0.0033
-	MaxMemeSpreadPct   = 0.30
-	MaxBounceSpreadPct = 0.25
-	MaxFastSpreadPct   = 0.25
-	StateVersion       = 2
+	USDCMint        = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+	USDCDecimals    = 6
+	StartingBalance = 100.0
+	MinStartingUSD  = 10.0
+	MaxStartingUSD  = 1000000.0
+	TradeSizeUSD    = 20.0
+	MaxOpenPos      = 2
+	ExtraSlipBps    = 5.0
+	SolanaFeeUSD    = 0.0033
+	StateVersion    = 3
+	ChartMode       = "chart"
 )
 
 var AllTokens = []TokenConfig{

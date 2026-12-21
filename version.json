@@ -1,7 +1,7 @@
 {
-  "version": "2.4.0",
-  "notes": "Saldo fictício inicial escolhido pelo usuário ($10 a $1.000.000) no Windows e no iPhone",
+  "version": "3.0.0",
+  "notes": "Novo motor de Análise Gráfica (1h · 15m · 5m em velas fechadas) com decisão automática de compra e venda, suporte/resistência no gráfico e correção do topo em janela estreita",
   "ios_html_url": "https://raw.githubusercontent.com/vitoraugusto041910/trader-bot-ios/main/TraderBot/Resources/index.html",
   "windows_exe_url": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/SolanaTrader.exe",
-  "updated_at": "2026-12-20T21:15:56-03:00"
+  "updated_at": "2026-12-21T10:07:22-03:00"
 }
