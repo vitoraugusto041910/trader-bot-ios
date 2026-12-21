@@ -186,6 +186,53 @@ function check(name, cond, info) { results.push({ name, ok: !!cond, info }); con
   const envP = makeEnv(store); await sleep(400);
   check("Perfil persistido em UserDefaults e restaurado ao reabrir", savedProf && savedProf.profile === "aggressive" && envP.Engine.status().profile === "aggressive", savedProf && savedProf.profile);
   Engine.setProfile("medium");
+
+  // 8b. v2.4: saldo fictício inicial escolhido pelo usuário
+  {
+    check("v2.4 saldo padrão = $100 em sessão nova", Engine.status().starting_usd === 100 && Engine.status().cash_usd === 100, Engine.status().starting_usd);
+    const okVals = [[10, 10], [50, 50], [1500.5, 1500.5], [1000000, 1000000], [250.004, 250]];
+    check("v2.4 validação aceita $10..$1.000.000 (arredonda centavos)", okVals.every(([a, b]) => T.validateStartingUSD(a) === b));
+    const bad = [0, -5, 9.99, 1000000.01, NaN, Infinity, "abc"];
+    check("v2.4 validação rejeita fora de $10..$1.000.000", bad.every((x) => { try { T.validateStartingUSD(x); return false; } catch (e) { return true; } }));
+    const html2 = fs.readFileSync(__dirname + "/../TraderBot/Resources/index.html", "utf8");
+    const srcParse = html2.match(/function parseStartingInput[\s\S]*?\n  }\n/)[0];
+    const parse = vm.runInNewContext("(" + srcParse + ")");
+    const pc = { "250": 250, "1000": 1000, "1500,50": 1500.5, "1500.50": 1500.5, "$ 1.500,50": 1500.5, "1,500.50": 1500.5, "1.000": 1000, "1,000": 1000, "1.000.000": 1000000, "10,5": 10.5, ",5": 0.5, "abc": NaN, "": NaN };
+    const pRes = {}; let pOk = true;
+    for (const [k, v] of Object.entries(pc)) { const g = parse(k); pRes[k] = g; if (!(Number.isNaN(v) ? Number.isNaN(g) : g === v)) pOk = false; }
+    check("v2.4 parser aceita '.' ou ',' como decimal", pOk, pRes);
+    Engine.setStartingBalance(1500.5);
+    let sb = Engine.status();
+    check("v2.4 definir $1500,50 reinicia sessão com esse saldo", sb.starting_usd === 1500.5 && sb.cash_usd === 1500.5 && sb.trades.length === 0 && sb.positions.length === 0 && sb.multiple === 1 && /\$1500\.50/.test(sb.banner.text), { start: sb.starting_usd, cash: sb.cash_usd, banner: sb.banner.text });
+    Engine.E.cashUSD = 1400;
+    sb = Engine.status();
+    check("v2.4 PnL e múltiplo usam o saldo escolhido", Math.abs(sb.total_pnl_usd + 100.5) < 1e-9 && Math.abs(sb.multiple - 1400 / 1500.5) < 1e-12, { pnl: sb.total_pnl_usd, mult: sb.multiple });
+    Engine.reset();
+    sb = Engine.status();
+    check("v2.4 Resetar volta ao saldo escolhido (não $100)", sb.cash_usd === 1500.5 && sb.starting_usd === 1500.5 && sb.banner.text === "Saldo resetado para $1500.50 · pronto para simular" && sb.feed[0].value === "$1500.50", { cash: sb.cash_usd, banner: sb.banner.text });
+    let rejected = false; try { Engine.setStartingBalance(5); } catch (e) { rejected = true; }
+    check("v2.4 saldo inválido rejeitado sem alterar estado", rejected && Engine.status().starting_usd === 1500.5);
+    const sizeRows = {};
+    for (const bal of [50, 100, 1000, 10]) sizeRows[bal] = ["conservative", "medium", "aggressive"].map((pid) => +T.positionSizeUSD(bal, bal, T.profileFor(pid)).toFixed(4));
+    check("v2.4 mão 15/20/30% escala: $50→7,5/10/15 · $1000→150/200/300 · $10→mín $5",
+      JSON.stringify(sizeRows[50]) === "[7.5,10,15]" && JSON.stringify(sizeRows[100]) === "[15,20,30]" && JSON.stringify(sizeRows[1000]) === "[150,200,300]" && JSON.stringify(sizeRows[10]) === "[5,5,5]", sizeRows);
+    Engine.setStartingBalance(1000); Engine.setProfile("aggressive");
+    let bigBuy = null;
+    try { const bp = await Engine.simBuy("WIF"); bigBuy = bp.cost_usd; await Engine.simClose(bp.id); } catch (e) { bigBuy = "erro: " + e.message; }
+    check("v2.4 compra manual com saldo $1000 e Arriscado usa mão de $300", bigBuy === 300, bigBuy);
+    Engine.setProfile("medium");
+    Engine.setStartingBalance(500); Engine.E.cashUSD = 480; Engine.saveState();
+    await sleep(150);
+    const savedB = JSON.parse(store.trader_bot_state_v1 || "null");
+    const envB = makeEnv(store); await sleep(400);
+    const stB = envB.Engine.status();
+    check("v2.4 saldo escolhido persistido e restaurado ao reabrir", savedB && savedB.starting_usd === 500 && stB.starting_usd === 500 && Math.abs(stB.cash_usd - 480) < 1e-9, { saved: savedB && savedB.starting_usd, start: stB.starting_usd, cash: stB.cash_usd });
+    envB.Engine.reset();
+    check("v2.4 Resetar após reabrir mantém saldo escolhido", envB.Engine.status().cash_usd === 500, envB.Engine.status().cash_usd);
+    const envOld = makeEnv({ trader_bot_state_v1: JSON.stringify({ cash_usd: 90, universe: "all", mode: "dual", version: 2 }) }); await sleep(400);
+    check("v2.4 estado salvo sem starting_usd volta ao padrão $100", envOld.Engine.status().starting_usd === 100 && envOld.Engine.status().cash_usd === 90, envOld.Engine.status().starting_usd);
+    Engine.setStartingBalance(100);
+  }
   const failed = results.filter((r) => !r.ok).length;
   console.log("\nRESULTADO: " + (results.length - failed) + "/" + results.length + " OK");
   process.exit(failed ? 1 : 0);

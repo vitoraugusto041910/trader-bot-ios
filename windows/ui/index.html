@@ -318,6 +318,61 @@
     box-shadow: 0 8px 24px rgba(0,0,0,0.5); opacity: 0; pointer-events: none; transition: opacity 0.2s; z-index: 50;
   }
   .toast.show { opacity: 1; }
+
+  /* v2.4: saldo fictício escolhido pelo usuário */
+  .hero-label-row { display: flex; align-items: center; gap: 6px; }
+  .btn-edit-balance {
+    font-family: var(--mono); font-size: 9px; font-weight: 700; color: #93c5fd;
+    background: rgba(59, 130, 246, 0.12); border: 1px solid rgba(59, 130, 246, 0.32);
+    padding: 1px 6px; border-radius: 999px; cursor: pointer; line-height: 1.5;
+  }
+  .btn-edit-balance:hover { color: #fff; border-color: rgba(59, 130, 246, 0.7); }
+  .hero-balance { cursor: pointer; }
+  .hero-start { font-family: var(--mono); font-size: 9.5px; color: var(--dim); margin-top: 3px; cursor: pointer; }
+  .hero-start b { color: var(--muted); font-weight: 700; }
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(2, 5, 8, 0.72); z-index: 80;
+    display: flex; align-items: center; justify-content: center; padding: 16px;
+  }
+  .modal-backdrop[hidden] { display: none; }
+  .modal-card {
+    width: 100%; max-width: 340px; background: #0d141c; border: 1px solid #243244;
+    border-radius: 12px; padding: 14px; box-shadow: 0 18px 48px rgba(0,0,0,0.6);
+    max-height: calc(100vh - 32px); overflow-y: auto;
+  }
+  .modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+  .modal-title { font-weight: 700; font-size: 14px; color: #fff; }
+  .modal-x { background: none; border: none; color: var(--muted); font-size: 15px; cursor: pointer; padding: 2px 4px; }
+  .modal-current { font-family: var(--mono); font-size: 10.5px; color: var(--muted); margin-bottom: 9px; }
+  .modal-current b { color: var(--text); }
+  .preset-row { display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 10px; }
+  .preset-btn {
+    flex: 1 1 auto; font-family: var(--mono); font-size: 11px; font-weight: 700; color: var(--text);
+    background: var(--card-2); border: 1px solid var(--border); border-radius: 7px; padding: 7px 6px; cursor: pointer;
+  }
+  .preset-btn.active { color: var(--green); border-color: rgba(0, 230, 118, 0.6); background: rgba(0, 230, 118, 0.10); }
+  .modal-label { display: block; font-family: var(--mono); font-size: 9.5px; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 4px; }
+  .modal-input {
+    width: 100%; box-sizing: border-box; font-family: var(--mono); font-size: 16px; color: #fff;
+    background: #070b10; border: 1px solid #2b3b4e; border-radius: 8px; padding: 8px 10px; outline: none;
+  }
+  .modal-input:focus { border-color: rgba(59, 130, 246, 0.7); }
+  .modal-error { min-height: 14px; font-family: var(--mono); font-size: 10.5px; color: var(--red); margin-top: 4px; }
+  .modal-note { font-size: 11px; color: var(--muted); line-height: 1.4; margin: 4px 0 8px; }
+  .modal-confirm {
+    font-size: 11.5px; color: #fcd34d; background: rgba(245, 158, 11, 0.10); border: 1px solid rgba(245, 158, 11, 0.4);
+    border-radius: 8px; padding: 7px 9px; margin-bottom: 8px; line-height: 1.4;
+  }
+  .modal-actions { display: flex; gap: 6px; justify-content: flex-end; }
+  .btn-modal-cancel {
+    font-family: var(--mono); font-size: 11px; color: var(--muted); background: var(--card); border: 1px solid var(--border);
+    padding: 7px 12px; border-radius: 7px; cursor: pointer;
+  }
+  .btn-modal-apply {
+    font-family: var(--mono); font-size: 11px; font-weight: 700; color: #04150b;
+    background: linear-gradient(180deg, #00e676 0%, #16a34a 100%); border: none; padding: 7px 14px; border-radius: 7px; cursor: pointer;
+  }
+  .btn-modal-apply:disabled { opacity: 0.6; cursor: wait; }
 </style>
 </head>
 <body>
@@ -325,13 +380,13 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Solana Trader</span><span class="pill-paper" style="opacity:.8">v2.3</span>
+      <span class="brand-name">Solana Trader</span><span class="pill-paper" style="opacity:.8">v2.4</span>
       <span class="pill-paper">SIMULAÇÃO · PAPER</span>
     </div>
     <div class="top-right">
       <span id="connPill" class="conn-pill">● Jupiter + Gecko</span>
-      <button id="btnUpdate" class="btn-update" title="Verificar atualizações (v2.3.0)">↻ Atualizar</button>
-      <button id="btnReset" class="btn-reset" title="Zerar saldo para $100">Reset $100</button>
+      <button id="btnUpdate" class="btn-update" title="Verificar atualizações (v2.4.0)">↻ Atualizar</button>
+      <button id="btnReset" class="btn-reset" title="Zerar a sessão e voltar ao saldo inicial escolhido">Resetar</button>
     </div>
   </header>
 
@@ -368,9 +423,13 @@
 
   <section class="hero">
     <div>
-      <div class="hero-label">SALDO DA SESSÃO</div>
-      <div id="heroBalance" class="hero-balance">$100.00</div>
+      <div class="hero-label-row">
+        <div class="hero-label">SALDO DA SESSÃO</div>
+        <button type="button" id="btnEditBalance" class="btn-edit-balance" title="Escolher o saldo fictício inicial">✎ Saldo</button>
+      </div>
+      <div id="heroBalance" class="hero-balance" title="Toque para escolher o saldo fictício inicial">$100.00</div>
       <div id="heroSub" class="hero-sub">+$0.00 · 1.00x · pausado</div>
+      <div id="heroStart" class="hero-start" title="Escolher o saldo fictício inicial">saldo inicial <b id="heroStartVal">$100.00</b> · alterar</div>
     </div>
     <div class="hero-clock">
       <div id="clockTime" class="clock-time">--:--</div>
@@ -442,6 +501,33 @@
 </div>
 
 <div id="toast" class="toast"></div>
+
+<div id="balanceModal" class="modal-backdrop" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="balanceModalTitle">
+    <div class="modal-head">
+      <div class="modal-title" id="balanceModalTitle">Saldo fictício inicial</div>
+      <button type="button" id="btnBalanceClose" class="modal-x" aria-label="Fechar">✕</button>
+    </div>
+    <div class="modal-current">Saldo inicial atual: <b id="balanceCurrent">$100.00</b></div>
+    <div class="preset-row" id="balancePresets">
+      <button type="button" class="preset-btn" data-preset="50">$50</button>
+      <button type="button" class="preset-btn" data-preset="100">$100</button>
+      <button type="button" class="preset-btn" data-preset="500">$500</button>
+      <button type="button" class="preset-btn" data-preset="1000">$1.000</button>
+      <button type="button" class="preset-btn" data-preset="5000">$5.000</button>
+    </div>
+    <label class="modal-label" for="balanceInput">OU DIGITE OUTRO VALOR (US$)</label>
+    <input id="balanceInput" class="modal-input" type="text" inputmode="decimal" placeholder="ex.: 250 ou 1500,50" autocomplete="off" />
+    <div id="balanceError" class="modal-error"></div>
+    <p class="modal-note">Ao aplicar, a simulação reinicia do zero com o novo saldo fictício (entre $10 e $1.000.000). O botão Resetar volta sempre para este saldo inicial.</p>
+    <div id="balanceConfirm" class="modal-confirm" hidden></div>
+    <div class="modal-actions">
+      <button type="button" id="btnBalanceCancel" class="btn-modal-cancel">Cancelar</button>
+      <button type="button" id="btnBalanceApply" class="btn-modal-apply">Aplicar</button>
+    </div>
+  </div>
+</div>
+
 
 <script>
 (function () {
@@ -652,6 +738,8 @@
     }
     var pnlCls = pnl >= 0 ? "pos" : "neg";
     $("heroSub").innerHTML = '<span class="' + pnlCls + '">' + fmtUSD(pnl, true) + '</span> · ' + mult.toFixed(2) + 'x · ' + esc(activity);
+    if ($("heroStartVal")) $("heroStartVal").textContent = fmtUSD(startingUSDNow(), false);
+    if ($("btnReset")) $("btnReset").title = "Zerar a sessão e voltar ao saldo inicial de " + fmtUSD(startingUSDNow(), false);
 
     // Pair selection
     var pairs = state.pairs || [];
@@ -921,7 +1009,7 @@
   if ($("btnUpdate")) $("btnUpdate").addEventListener("click", onUpdateClick);
 
   // ---------------- Botão ↻ Atualizar (auto-update do .exe via /api/update/*) ----------------
-  var APP_VERSION = "2.3.0";
+  var APP_VERSION = "2.4.0";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 
@@ -1024,6 +1112,139 @@
     }
   }
 
+
+  // ---------------- v2.4: escolher o saldo fictício inicial ----------------
+  var MIN_START_USD = 10, MAX_START_USD = 1000000;
+  var balancePendingConfirm = false;
+  var balanceApplying = false;
+
+  // Aceita "250", "1000", "1500,50", "1500.50", "$ 1.500,50", "1,500.50", "1.000".
+  function parseStartingInput(raw) {
+    var s = String(raw == null ? "" : raw).replace(/US\$/gi, "").replace(/[\$\s\u00a0]/g, "");
+    if (!s || !/^[0-9.,]+$/.test(s)) return NaN;
+    var hasDot = s.indexOf(".") >= 0, hasComma = s.indexOf(",") >= 0;
+    if (hasDot && hasComma) {
+      var dec = s.lastIndexOf(".") > s.lastIndexOf(",") ? "." : ",";
+      var thou = dec === "." ? "," : ".";
+      s = s.split(thou).join("").replace(dec, ".");
+    } else if (hasDot || hasComma) {
+      var sep = hasDot ? "." : ",";
+      var parts = s.split(sep);
+      if (parts.length > 2) {
+        // vários separadores: só vale como milhar (1.000.000)
+        if (!parts.slice(1).every(function (p) { return p.length === 3; })) return NaN;
+        s = parts.join("");
+      } else if (parts[1].length === 3 && parts[0].length >= 1 && parts[0].length <= 3 && parts[0] !== "0") {
+        s = parts[0] + parts[1]; // "1.000" / "1,000" = mil
+      } else {
+        s = parts[0] + "." + parts[1];
+      }
+    }
+    if (!/^[0-9]*\.?[0-9]*$/.test(s) || s === "." ) return NaN;
+    var v = parseFloat(s);
+    return isFinite(v) ? Math.round(v * 100) / 100 : NaN;
+  }
+
+  function startingUSDNow() {
+    var v = state ? Number(state.starting_usd) : NaN;
+    return (isFinite(v) && v > 0) ? v : 100;
+  }
+
+  function sessionHasActivity() {
+    if (!state) return false;
+    return (state.positions && state.positions.length > 0) || (state.trades && state.trades.length > 0) ||
+      !!(state.counters && state.counters.trades > 0);
+  }
+
+  function markPreset(v) {
+    var btns = $("balancePresets").querySelectorAll("button[data-preset]");
+    for (var i = 0; i < btns.length; i++) {
+      btns[i].className = "preset-btn" + (Number(btns[i].getAttribute("data-preset")) === v ? " active" : "");
+    }
+  }
+
+  function resetConfirm() {
+    balancePendingConfirm = false;
+    $("balanceConfirm").hidden = true;
+    $("btnBalanceApply").textContent = "Aplicar";
+  }
+
+  function openBalanceModal() {
+    var cur = startingUSDNow();
+    $("balanceCurrent").textContent = fmtUSD(cur, false);
+    $("balanceInput").value = String(cur).replace(".", ",");
+    $("balanceError").textContent = "";
+    markPreset(cur);
+    resetConfirm();
+    $("balanceModal").hidden = false;
+    try { $("balanceInput").focus(); $("balanceInput").select(); } catch (e) { /* ignore */ }
+  }
+
+  function closeBalanceModal() {
+    $("balanceModal").hidden = true;
+    resetConfirm();
+  }
+
+  async function onBalanceApply() {
+    if (balanceApplying) return;
+    var v = parseStartingInput($("balanceInput").value);
+    if (!isFinite(v)) { $("balanceError").textContent = "Digite um valor válido, ex.: 250 ou 1500,50"; return; }
+    if (v < MIN_START_USD || v > MAX_START_USD) { $("balanceError").textContent = "O saldo fictício deve ficar entre $10 e $1.000.000"; return; }
+    $("balanceError").textContent = "";
+    if (!balancePendingConfirm && sessionHasActivity()) {
+      var np = state.positions ? state.positions.length : 0, nt = state.trades ? state.trades.length : 0;
+      $("balanceConfirm").textContent = "Esta sessão tem " + np + " posição(ões) aberta(s) e " + nt + " trade(s). Aplicar " + fmtUSD(v, false) + " vai zerar a sessão. Toque em Confirmar para continuar.";
+      $("balanceConfirm").hidden = false;
+      balancePendingConfirm = true;
+      $("btnBalanceApply").textContent = "Confirmar";
+      return;
+    }
+    balanceApplying = true;
+    $("btnBalanceApply").disabled = true;
+    try {
+      await applyStartingBalance(v);
+      closeBalanceModal();
+      userPinnedSymbol = false;
+      render();
+      showToast("Saldo fictício definido: " + fmtUSD(v, false) + " · simulação reiniciada");
+    } catch (e) {
+      $("balanceError").textContent = "Erro: " + (e && e.message ? e.message : e);
+    } finally {
+      balanceApplying = false;
+      $("btnBalanceApply").disabled = false;
+    }
+  }
+
+  ["btnEditBalance", "heroBalance", "heroStart"].forEach(function (id) {
+    if ($(id)) $(id).addEventListener("click", openBalanceModal);
+  });
+  $("btnBalanceClose").addEventListener("click", closeBalanceModal);
+  $("btnBalanceCancel").addEventListener("click", closeBalanceModal);
+  $("btnBalanceApply").addEventListener("click", onBalanceApply);
+  $("balanceModal").addEventListener("click", function (ev) { if (ev.target === $("balanceModal")) closeBalanceModal(); });
+  $("balancePresets").addEventListener("click", function (ev) {
+    var b = ev.target.closest("button[data-preset]");
+    if (!b) return;
+    var v = Number(b.getAttribute("data-preset"));
+    $("balanceInput").value = String(v);
+    $("balanceError").textContent = "";
+    markPreset(v);
+    resetConfirm();
+  });
+  $("balanceInput").addEventListener("input", function () {
+    $("balanceError").textContent = "";
+    markPreset(parseStartingInput($("balanceInput").value));
+    resetConfirm();
+  });
+  $("balanceInput").addEventListener("keydown", function (ev) {
+    if (ev.key === "Enter") { ev.preventDefault(); onBalanceApply(); }
+    if (ev.key === "Escape") closeBalanceModal();
+  });
+
+  async function applyStartingBalance(v) {
+    state = await api("/api/balance", "POST", { starting_usd: v });
+  }
+
   $("btnReset").addEventListener("click", async function () {
     if (busy) return;
     busy = true;
@@ -1031,7 +1252,7 @@
       state = await api("/api/reset", "POST");
       userPinnedSymbol = false;
       render();
-      showToast("Saldo resetado para $100.00");
+      showToast("Saldo resetado para " + fmtUSD(startingUSDNow(), false));
     } catch (e) {
       showToast("Erro: " + e.message);
     } finally {

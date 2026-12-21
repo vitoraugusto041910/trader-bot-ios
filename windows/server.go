@@ -4,6 +4,7 @@ import (
 	"embed"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 )
@@ -166,7 +167,48 @@ func startHTTPServer(engine *Engine, port int) (string, *http.Server, error) {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		engine.Reset()
+		// v2.4: corpo opcional {"starting_usd": n} também troca o saldo fictício antes de resetar.
+		var body struct {
+			StartingUSD *float64 `json:"starting_usd"`
+		}
+		if r.Body != nil {
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil && err != io.EOF {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "JSON inválido: " + err.Error()})
+				return
+			}
+		}
+		if body.StartingUSD != nil {
+			if err := engine.SetStartingBalance(*body.StartingUSD); err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+				return
+			}
+		} else {
+			engine.Reset()
+		}
+		writeJSON(w, http.StatusOK, engine.Status())
+	})
+
+	// v2.4: escolhe o saldo fictício inicial e reinicia a simulação com ele.
+	mux.HandleFunc("/api/balance", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		var body struct {
+			StartingUSD *float64 `json:"starting_usd"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "JSON inválido: " + err.Error()})
+			return
+		}
+		if body.StartingUSD == nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "informe starting_usd"})
+			return
+		}
+		if err := engine.SetStartingBalance(*body.StartingUSD); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
 		writeJSON(w, http.StatusOK, engine.Status())
 	})
 

@@ -156,7 +156,9 @@ type StatusResponse struct {
 const (
 	USDCMint           = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
 	USDCDecimals       = 6
-	StartingBalance    = 100.0
+	StartingBalance    = 100.0 // saldo fictício padrão (v2.4: o usuário pode escolher outro)
+	MinStartingUSD     = 10.0
+	MaxStartingUSD     = 1000000.0
 	TradeSizeUSD       = 20.0
 	MaxOpenPos         = 2
 	ExtraSlipBps       = 5.0

@@ -114,7 +114,7 @@ func (e *Engine) loadState() {
 	if err := json.Unmarshal(data, &ps); err != nil {
 		return
 	}
-	if ps.StartingUSD > 0 {
+	if validSavedStartingUSD(ps.StartingUSD) {
 		e.startingUSD = ps.StartingUSD
 	}
 	if ps.CashUSD >= 0 {
@@ -340,10 +340,20 @@ func (e *Engine) SetUniverse(univ string) error {
 	return nil
 }
 
+// Reset zera a sessão e volta o caixa ao saldo fictício escolhido (startingUSD), sem voltar a $100.
 func (e *Engine) Reset() {
 	e.mu.Lock()
-	e.cashUSD = StartingBalance
-	e.startingUSD = StartingBalance
+	if !validSavedStartingUSD(e.startingUSD) {
+		e.startingUSD = StartingBalance
+	}
+	e.resetSessionLocked(fmt.Sprintf("Saldo resetado para %s · pronto para simular", formatUSD(e.startingUSD)))
+	e.saveStateLocked()
+	e.mu.Unlock()
+}
+
+// resetSessionLocked limpa posições/trades/feed e coloca o caixa em startingUSD. Caller holds e.mu.
+func (e *Engine) resetSessionLocked(bannerText string) {
+	e.cashUSD = e.startingUSD
 	e.positions = nil
 	e.trades = nil
 	e.feed = nil
@@ -351,15 +361,13 @@ func (e *Engine) Reset() {
 	e.sessionStartTS = nowUnix()
 	e.banner = BannerState{
 		Kind: "scan",
-		Text: "Saldo resetado para $100.00 · pronto para simular",
+		Text: bannerText,
 		TS:   nowUnix(),
 	}
-	e.pushFeedLocked("SCAN", "RESET", "Conta de simulação zerada", "$100.00", "blue")
+	e.pushFeedLocked("SCAN", "RESET", "Conta de simulação zerada", formatUSD(e.startingUSD), "blue")
 	for _, p := range e.pairs {
 		p.HasPosition = false
 	}
-	e.saveStateLocked()
-	e.mu.Unlock()
 }
 
 func (e *Engine) RefreshPricesOnly() {
