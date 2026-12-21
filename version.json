@@ -1,6 +1,6 @@
 {
-  "version": "3.1.0",
-  "notes": "Novo modo Ouro (XAUUSD / Forex) com análise gráfica bidirecional (LONG + SHORT), alavancagem segura (2x/3x/5x) e ponte pronta para MetaTrader 5 (mt5/TraderBotXAUUSD.mq5)",
+  "version": "3.1.1",
+  "notes": "v3.1.1: corrige aviso 'Mercado Forex fechado' na tela e aplica estilo dark nos botões XAUUSD/MT5.",
   "ios_html_url": "https://raw.githubusercontent.com/vitoraugusto041910/trader-bot-ios/main/TraderBot/Resources/index.html",
   "windows_exe_url": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/SolanaTrader.exe",
   "updated_at": "2026-12-21T12:40:00-03:00"
