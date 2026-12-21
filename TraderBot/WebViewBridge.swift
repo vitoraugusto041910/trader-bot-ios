@@ -27,7 +27,10 @@ final class TraderBotViewController: UIViewController, WKNavigationDelegate, WKU
         "api.jup.ag",
         "quote-api.jup.ag",
         "api.geckoterminal.com",
-        "api.dexscreener.com"
+        "api.dexscreener.com",
+        "www.okx.com",
+        "api.kraken.com",
+        "forex-data-feed.swissquote.com"
     ]
 
     private lazy var session: URLSession = {

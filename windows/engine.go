@@ -15,6 +15,7 @@ type Engine struct {
 	mu             sync.RWMutex
 	market         *MarketClient
 	statePath      string
+	serverURL      string
 	running        bool
 	universe       string // "memecoins", "majors", "all"
 	mode           string // "chart" (v3.0 Análise Gráfica)
@@ -58,7 +59,7 @@ func NewEngine() *Engine {
 		cooldownUntil: make(map[string]int64),
 		banner: BannerState{
 			Kind: "scan",
-			Text: "Análise Gráfica v3.0 · pronto · clique em Iniciar bot para operar",
+			Text: "Análise Gráfica v3.1 (Solana + Ouro XAUUSD) · pronto · clique em Iniciar bot",
 			TS:   nowUnix(),
 		},
 		sessionStartTS: nowUnix(),
@@ -71,6 +72,7 @@ func NewEngine() *Engine {
 			Symbol:     t.Symbol,
 			Mint:       t.Mint,
 			Group:      t.Group,
+			AssetClass: t.AssetClass,
 			Regime:     "Carregando",
 			SignalNote: "buscando velas 1h/15m/5m...",
 			Readiness:  0,
@@ -102,6 +104,20 @@ func resolveStatePath() string {
 	return filepath.Join(appDir, "solana_trader_state.json")
 }
 
+func (e *Engine) SetServerURL(u string) {
+	e.mu.Lock()
+	e.serverURL = strings.TrimRight(u, "/")
+	e.mu.Unlock()
+}
+
+func (e *Engine) mt5BridgeURL() string {
+	base := e.serverURL
+	if base == "" {
+		base = fmt.Sprintf("http://127.0.0.1:%d", DefaultMT5Port)
+	}
+	return base + "/api/mt5/signal"
+}
+
 func (e *Engine) nextID(prefix string) string {
 	e.idSeq++
 	return fmt.Sprintf("%s-%d-%d", prefix, time.Now().UnixMilli(), e.idSeq)
@@ -122,7 +138,7 @@ func (e *Engine) loadState() {
 	if ps.CashUSD >= 0 {
 		e.cashUSD = ps.CashUSD
 	}
-	if ps.Universe == "memecoins" || ps.Universe == "majors" || ps.Universe == "all" {
+	if ps.Universe == "memecoins" || ps.Universe == "majors" || ps.Universe == "all" || ps.Universe == "forex" {
 		e.universe = ps.Universe
 	}
 	// v3.0: migrate any legacy mode/strategy cleanly to unified Chart Analysis mode
@@ -130,6 +146,24 @@ func (e *Engine) loadState() {
 	e.profile = normalizeProfile(ps.Profile)
 	if ps.Version < 2 {
 		e.universe = "all"
+	}
+	for i := range ps.Positions {
+		if ps.Positions[i].Side == "" {
+			ps.Positions[i].Side = SideLong
+		}
+		if ps.Positions[i].AssetClass == "" {
+			if ps.Positions[i].Symbol == "XAUUSD" {
+				ps.Positions[i].AssetClass = AssetClassForex
+			} else {
+				ps.Positions[i].AssetClass = AssetClassSolana
+			}
+		}
+		if ps.Positions[i].Leverage <= 0 {
+			ps.Positions[i].Leverage = 1.0
+		}
+		if ps.Positions[i].NotionalUSD <= 0 {
+			ps.Positions[i].NotionalUSD = ps.Positions[i].CostUSD * ps.Positions[i].Leverage
+		}
 	}
 	e.positions = ps.Positions
 	e.trades = ps.Trades
@@ -294,7 +328,7 @@ func (e *Engine) SetMode(mode string) error {
 }
 
 func (e *Engine) SetUniverse(univ string) error {
-	if univ != "memecoins" && univ != "majors" && univ != "all" {
+	if univ != "memecoins" && univ != "majors" && univ != "all" && univ != "forex" {
 		return fmt.Errorf("universo inválido: %s", univ)
 	}
 	e.mu.Lock()
@@ -304,6 +338,8 @@ func (e *Engine) SetUniverse(univ string) error {
 		label = "Majors (4)"
 	} else if univ == "all" {
 		label = "Todos (9)"
+	} else if univ == "forex" {
+		label = "Ouro (XAUUSD)"
 	}
 	e.pushFeedLocked("SCAN", "PARES", "Universo: "+label, "OK", "blue")
 	e.saveStateLocked()
@@ -407,18 +443,33 @@ func (e *Engine) fetchTokenChartData(tok TokenConfig) chartFetchResult {
 	return res
 }
 
-func (e *Engine) positionInfoLocked(sym string) (hasPos bool, autoPos *Position, unrealizedPct float64) {
+func (e *Engine) positionInfoLocked(sym string) (hasPos bool, autoPos *Position, unrealizedPct float64, posSide string) {
 	for i := range e.positions {
 		if e.positions[i].Symbol == sym {
 			hasPos = true
 			unrealizedPct = e.positions[i].UnrealizedPct
+			posSide = e.positions[i].NormalizedSide()
 			if !isManualPosition(e.positions[i]) && autoPos == nil {
 				p := e.positions[i]
 				autoPos = &p
 			}
 		}
 	}
-	return hasPos, autoPos, unrealizedPct
+	return hasPos, autoPos, unrealizedPct, posSide
+}
+
+func analyzeTokenChart(tok TokenConfig, data chartFetchResult, now int64, prof RiskProfile, hasPos bool, posSide string, unPct float64) ChartAnalysis {
+	if tok.IsForex() {
+		side := ""
+		if hasPos {
+			side = posSide
+			if side == "" {
+				side = SideLong
+			}
+		}
+		return AnalyzeForexChart(data.c1h, data.c15m, data.c5m, now, data.spreadPct, data.spreadOK, prof, side, unPct, isForexMarketClosed(now))
+	}
+	return AnalyzeChart(data.c1h, data.c15m, data.c5m, now, data.spreadPct, data.spreadOK, prof, hasPos, unPct)
 }
 
 func (e *Engine) applyAnalysisToPairLocked(sym string, prices map[string]float64, chart []Candle, data chartFetchResult, an ChartAnalysis) {
@@ -447,6 +498,7 @@ func (e *Engine) applyAnalysisToPairLocked(sym string, prices map[string]float64
 	ps.RSI = an.RSI15m
 	ps.SignalNote = an.Reason
 	ps.Readiness = float64(an.Score)
+	ps.ForexClosed = an.ForexClosed
 	anCopy := an
 	ps.Analysis = &anCopy
 	ps.UpdatedAt = nowUnix()
@@ -485,8 +537,8 @@ func (e *Engine) RefreshMarketOnly() {
 			continue
 		}
 		e.mu.Lock()
-		hasPos, _, unPct := e.positionInfoLocked(tok.Symbol)
-		an := AnalyzeChart(data.c1h, data.c15m, data.c5m, now, data.spreadPct, data.spreadOK, prof, hasPos, unPct)
+		hasPos, _, unPct, posSide := e.positionInfoLocked(tok.Symbol)
+		an := analyzeTokenChart(tok, data, now, prof, hasPos, posSide, unPct)
 		e.applyAnalysisToPairLocked(tok.Symbol, prices, data.c15m, data, an)
 		e.mu.Unlock()
 	}
@@ -548,7 +600,11 @@ func (e *Engine) RunCycle() {
 		if !data.haveData {
 			e.mu.Lock()
 			e.counters.Blocked++
-			e.pushFeedLocked("FILTER", "$"+tok.Symbol, "Sem velas GeckoTerminal (1h/15m)", "BLOQ", "red")
+			srcName := "GeckoTerminal"
+			if tok.IsForex() {
+				srcName = "OKX/Kraken XAUUSD"
+			}
+			e.pushFeedLocked("FILTER", displaySymbol(tok.Symbol), "Sem velas "+srcName+" (1h/15m)", "BLOQ", "red")
 			e.mu.Unlock()
 			continue
 		}
@@ -556,8 +612,8 @@ func (e *Engine) RunCycle() {
 		e.setStage("Analyst")
 		e.mu.Lock()
 		e.counters.Analyzed++
-		hasPos, autoPos, unPct := e.positionInfoLocked(tok.Symbol)
-		an := AnalyzeChart(data.c1h, data.c15m, data.c5m, now, data.spreadPct, data.spreadOK, prof, hasPos, unPct)
+		hasPos, autoPos, unPct, posSide := e.positionInfoLocked(tok.Symbol)
+		an := analyzeTokenChart(tok, data, now, prof, hasPos, posSide, unPct)
 		e.applyAnalysisToPairLocked(tok.Symbol, prices, data.c15m, data, an)
 
 		openCount := len(e.positions)
@@ -591,10 +647,10 @@ func (e *Engine) RunCycle() {
 			continue
 		}
 
-		if !an.ShouldBuy {
+		if !an.ShouldBuy && !an.ShouldShort {
 			e.mu.Lock()
 			e.counters.Skipped++
-			e.pushFeedLocked("SKIP", "$"+tok.Symbol, fmt.Sprintf("Nota %d/100 · %s", an.Score, an.Reason), "SKIP", "gray")
+			e.pushFeedLocked("SKIP", displaySymbol(tok.Symbol), fmt.Sprintf("Nota %d/100 · %s", an.Score, an.Reason), "SKIP", "gray")
 			e.mu.Unlock()
 			continue
 		}
@@ -629,12 +685,16 @@ func (e *Engine) RunCycle() {
 			continue
 		}
 
-		// Stage 3: Sniper execution based on Chart Analysis
+		// Stage 3: Sniper execution based on Chart Analysis (LONG or SHORT for Forex)
 		e.setStage("Sniper")
 		orderUSD := positionSizeUSD(equity, cash, prof)
 		tag := profileTag("Gráfico", profID)
 		reason := fmt.Sprintf("Nota %d/100 · %s", an.Score, an.Reason)
-		_, _ = e.executeBuy(tok, orderUSD, tag, reason, an.SLPct, an.TPPct, an.TrailActPct, an.TrailDistPct, an.MaxHoldMin, spotPx)
+		entrySide := SideLong
+		if an.ShouldShort && tok.IsForex() {
+			entrySide = SideShort
+		}
+		_, _ = e.executeOpen(tok, entrySide, orderUSD, tag, reason, an.SLPct, an.TPPct, an.TrailActPct, an.TrailDistPct, an.MaxHoldMin, spotPx)
 	}
 
 	e.mu.Lock()
@@ -673,16 +733,30 @@ func (e *Engine) checkExits(prices map[string]float64) {
 			continue
 		}
 		reason := ""
-		if px <= pos.StopLoss {
-			if pos.TrailingActive {
-				reason = "TRAILING"
-			} else {
-				reason = "STOP"
+		if pos.NormalizedSide() == SideShort {
+			if px >= pos.StopLoss {
+				if pos.TrailingActive {
+					reason = "TRAILING"
+				} else {
+					reason = "STOP"
+				}
+			} else if pos.TakeProfit > 0 && px <= pos.TakeProfit {
+				reason = "ALVO"
+			} else if pos.MaxHoldMin > 0 && now-pos.OpenedAt >= int64(pos.MaxHoldMin*60) {
+				reason = "TEMPO"
 			}
-		} else if pos.TakeProfit > 0 && px >= pos.TakeProfit {
-			reason = "ALVO"
-		} else if pos.MaxHoldMin > 0 && now-pos.OpenedAt >= int64(pos.MaxHoldMin*60) {
-			reason = "TEMPO"
+		} else {
+			if px <= pos.StopLoss {
+				if pos.TrailingActive {
+					reason = "TRAILING"
+				} else {
+					reason = "STOP"
+				}
+			} else if pos.TakeProfit > 0 && px >= pos.TakeProfit {
+				reason = "ALVO"
+			} else if pos.MaxHoldMin > 0 && now-pos.OpenedAt >= int64(pos.MaxHoldMin*60) {
+				reason = "TEMPO"
+			}
 		}
 		if reason != "" {
 			_, _ = e.executeClose(pos.ID, reason, px)
@@ -707,6 +781,15 @@ func (e *Engine) SimBuy(symbol string, amountUSD float64) (*Position, error) {
 	ps := e.pairs[tok.Symbol]
 	spot := ps.Price
 	slPct := (prof.SLMinPct + prof.SLMaxPct) / 2.0
+	trailAct := prof.TrailActPct
+	trailDist := prof.TrailDistPct
+	maxSp := prof.MaxSpreadPct
+	if tok.IsForex() {
+		slPct = (prof.ForexSLMinPct + prof.ForexSLMaxPct) / 2.0
+		trailAct = prof.ForexTrailActPct
+		trailDist = prof.ForexTrailDistPct
+		maxSp = prof.ForexMaxSpreadPct
+	}
 	if ps.Analysis != nil && ps.Analysis.SLPct > 0 {
 		slPct = ps.Analysis.SLPct
 	}
@@ -728,8 +811,8 @@ func (e *Engine) SimBuy(symbol string, amountUSD float64) (*Position, error) {
 		return nil, fmt.Errorf("sem preço ao vivo para %s", tok.Symbol)
 	}
 
-	if sp, sErr := e.market.GetRoundTripSpreadPct(tok); sErr == nil && sp > prof.MaxSpreadPct {
-		msg := fmt.Sprintf("⛔ Compra manual bloqueada: spread $%s %.2f%% > %.2f%% (%s)", tok.Symbol, sp, prof.MaxSpreadPct, prof.Label)
+	if sp, sErr := e.market.GetRoundTripSpreadPct(tok); sErr == nil && sp > maxSp {
+		msg := fmt.Sprintf("⛔ Compra manual bloqueada: spread %s %.2f%% > %.2f%% (%s)", displaySymbol(tok.Symbol), sp, maxSp, prof.Label)
 		e.mu.Lock()
 		e.banner = BannerState{Kind: "stop", Text: msg, TS: nowUnix()}
 		e.pushFeedLocked("FILTER", "$"+tok.Symbol, msg, "BLOQ", "red")
@@ -739,32 +822,132 @@ func (e *Engine) SimBuy(symbol string, amountUSD float64) (*Position, error) {
 	}
 
 	strat := profileTag("Manual", profID)
-	pos, err := e.executeBuy(tok, amountUSD, strat, "Compra manual", slPct, 0, prof.TrailActPct, prof.TrailDistPct, 48*60, spot)
+	pos, err := e.executeOpen(tok, SideLong, amountUSD, strat, "Compra manual", slPct, 0, trailAct, trailDist, 48*60, spot)
+	e.setStage("Idle")
+	return pos, err
+}
+
+// SimShort opens a manual SHORT position (Forex/CFD only, e.g. XAUUSD).
+func (e *Engine) SimShort(symbol string, amountUSD float64) (*Position, error) {
+	symbol = strings.ToUpper(strings.TrimSpace(symbol))
+	tok, ok := findToken(symbol)
+	if !ok {
+		return nil, fmt.Errorf("par desconhecido: %s", symbol)
+	}
+	if !tok.IsForex() {
+		return nil, fmt.Errorf("SHORT disponível apenas para ativos Forex/CFD (XAUUSD)")
+	}
+	e.mu.RLock()
+	cash := e.cashUSD
+	profID := normalizeProfile(e.profile)
+	prof := profileFor(profID)
+	if amountUSD <= 0 {
+		amountUSD = positionSizeUSD(e.equityLocked(), cash, prof)
+	}
+	ps := e.pairs[tok.Symbol]
+	spot := ps.Price
+	slPct := (prof.ForexSLMinPct + prof.ForexSLMaxPct) / 2.0
+	if ps.Analysis != nil && ps.Analysis.SLPct > 0 {
+		slPct = ps.Analysis.SLPct
+	}
+	e.mu.RUnlock()
+	if amountUSD < MinOrderUSD {
+		amountUSD = MinOrderUSD
+	}
+	if cash < amountUSD {
+		return nil, fmt.Errorf("saldo insuficiente ($%.2f disponível)", cash)
+	}
+	if spot <= 0 {
+		prices, err := e.market.GetPrices([]TokenConfig{tok})
+		if err == nil && prices[tok.Symbol] > 0 {
+			spot = prices[tok.Symbol]
+		}
+	}
+	if spot <= 0 {
+		return nil, fmt.Errorf("sem preço ao vivo para %s", tok.Symbol)
+	}
+	if sp, sErr := e.market.GetRoundTripSpreadPct(tok); sErr == nil && sp > prof.ForexMaxSpreadPct {
+		msg := fmt.Sprintf("⛔ Short manual bloqueado: spread %s %.2f%% > %.2f%% (%s)", tok.Symbol, sp, prof.ForexMaxSpreadPct, prof.Label)
+		e.mu.Lock()
+		e.banner = BannerState{Kind: "stop", Text: msg, TS: nowUnix()}
+		e.pushFeedLocked("FILTER", tok.Symbol, msg, "BLOQ", "red")
+		e.saveStateLocked()
+		e.mu.Unlock()
+		return nil, fmt.Errorf("%s", msg)
+	}
+	strat := profileTag("Manual", profID)
+	pos, err := e.executeOpen(tok, SideShort, amountUSD, strat, "Venda (Short) manual", slPct, 0, prof.ForexTrailActPct, prof.ForexTrailDistPct, 48*60, spot)
 	e.setStage("Idle")
 	return pos, err
 }
 
 func (e *Engine) executeBuy(tok TokenConfig, amountUSD float64, strategy, reason string, slPct, tpPct, trailAct, trailDist float64, maxHoldMin int, fallbackSpot float64) (*Position, error) {
-	q := e.market.GetBuyQuote(tok, amountUSD, fallbackSpot)
+	return e.executeOpen(tok, SideLong, amountUSD, strategy, reason, slPct, tpPct, trailAct, trailDist, maxHoldMin, fallbackSpot)
+}
+
+func (e *Engine) executeOpen(tok TokenConfig, side string, amountUSD float64, strategy, reason string, slPct, tpPct, trailAct, trailDist float64, maxHoldMin int, fallbackSpot float64) (*Position, error) {
+	if side != SideShort {
+		side = SideLong
+	}
+	if !tok.IsForex() {
+		side = SideLong
+	}
+	var q QuoteResult
+	if side == SideShort {
+		q = e.market.GetSellQuote(tok, 1.0, fallbackSpot)
+	} else {
+		q = e.market.GetBuyQuote(tok, amountUSD, fallbackSpot)
+	}
 	if q.Price <= 0 {
 		return nil, fmt.Errorf("cotação inválida para %s", tok.Symbol)
 	}
-	qty := amountUSD / q.Price
-	tp := 0.0
-	if tpPct > 0 {
-		tp = q.Price * (1.0 + tpPct/100.0)
+
+	e.mu.RLock()
+	prof := profileFor(e.profile)
+	e.mu.RUnlock()
+
+	leverage := 1.0
+	entryFee := SolanaFeeUSD
+	assetClass := AssetClassSolana
+	if tok.IsForex() {
+		leverage = prof.ForexLeverage
+		if leverage <= 0 {
+			leverage = 3.0
+		}
+		entryFee = 0.0
+		assetClass = AssetClassForex
 	}
+	notionalUSD := amountUSD * leverage
+	qty := notionalUSD / q.Price
+
+	var sl, tp float64
+	if side == SideShort {
+		sl = q.Price * (1.0 + slPct/100.0)
+		if tpPct > 0 {
+			tp = q.Price * (1.0 - tpPct/100.0)
+		}
+	} else {
+		sl = q.Price * (1.0 - slPct/100.0)
+		if tpPct > 0 {
+			tp = q.Price * (1.0 + tpPct/100.0)
+		}
+	}
+
 	pos := Position{
 		ID:             e.nextID("pos"),
 		Symbol:         tok.Symbol,
 		Mint:           tok.Mint,
 		Decimals:       tok.Decimals,
+		Side:           side,
+		AssetClass:     assetClass,
+		Leverage:       leverage,
+		NotionalUSD:    notionalUSD,
 		Qty:            qty,
 		EntryPrice:     q.Price,
 		CurrentPrice:   q.Price,
 		PeakPrice:      q.Price,
 		CostUSD:        amountUSD,
-		StopLoss:       q.Price * (1.0 - slPct/100.0),
+		StopLoss:       sl,
 		TakeProfit:     tp,
 		TrailActPct:    trailAct,
 		TrailDistPct:   trailDist,
@@ -779,23 +962,36 @@ func (e *Engine) executeBuy(tok TokenConfig, amountUSD float64, strategy, reason
 	}
 
 	e.mu.Lock()
-	if e.cashUSD < amountUSD+SolanaFeeUSD {
+	if e.cashUSD < amountUSD+entryFee {
 		e.mu.Unlock()
 		return nil, fmt.Errorf("saldo insuficiente")
 	}
-	e.cashUSD -= (amountUSD + SolanaFeeUSD)
+	e.cashUSD -= (amountUSD + entryFee)
 	e.positions = append(e.positions, pos)
 	e.counters.Trades++
 	if ps, ok := e.pairs[tok.Symbol]; ok {
 		ps.HasPosition = true
+		ps.PositionSide = side
 		ps.Price = q.Price
+	}
+	badge := "BUY"
+	tone := "green"
+	verb := "COMPRA"
+	if side == SideShort {
+		badge = "SHORT"
+		tone = "red"
+		verb = "SHORT"
+	}
+	levTag := ""
+	if leverage > 1.0 {
+		levTag = fmt.Sprintf(" (%.0fx)", leverage)
 	}
 	e.banner = BannerState{
 		Kind: "buy",
-		Text: fmt.Sprintf("✔ COMPRA $%s · $%.2f · %s · %s", tok.Symbol, amountUSD, strategy, reason),
+		Text: fmt.Sprintf("✔ %s %s%s · $%.2f · %s · %s", verb, displaySymbol(tok.Symbol), levTag, amountUSD, strategy, reason),
 		TS:   nowUnix(),
 	}
-	e.pushFeedLocked("BUY", "$"+tok.Symbol, fmt.Sprintf("%s · %s", reason, q.Route), fmt.Sprintf("$%.2f", amountUSD), "green")
+	e.pushFeedLocked(badge, displaySymbol(tok.Symbol), fmt.Sprintf("%s%s · %s", reason, levTag, q.Route), fmt.Sprintf("$%.2f", amountUSD), tone)
 	e.saveStateLocked()
 	e.mu.Unlock()
 	return &pos, nil
@@ -846,14 +1042,34 @@ func (e *Engine) executeClose(posID, exitReason string, fallbackSpot float64) (*
 	}
 
 	tok, _ := findToken(pos.Symbol)
-	q := e.market.GetSellQuote(tok, pos.Qty, fallbackSpot)
+	var q QuoteResult
+	if pos.NormalizedSide() == SideShort {
+		q = e.market.GetBuyQuote(tok, pos.CostUSD, fallbackSpot)
+	} else {
+		q = e.market.GetSellQuote(tok, pos.Qty, fallbackSpot)
+	}
 	exitPx := q.Price
 	if exitPx <= 0 {
 		exitPx = fallbackSpot
 	}
-	grossProceeds := pos.Qty * exitPx
-	netProceeds := math.Max(0, grossProceeds-SolanaFeeUSD)
-	pnlUSD := netProceeds - pos.CostUSD - SolanaFeeUSD
+	var netProceeds, pnlUSD, feeUSD float64
+	tradeSide := "SELL"
+	if pos.IsForex() {
+		feeUSD = 0
+		if pos.NormalizedSide() == SideShort {
+			tradeSide = SideShort
+			pnlUSD = (pos.EntryPrice - exitPx) * pos.Qty
+		} else {
+			tradeSide = SideLong
+			pnlUSD = (exitPx - pos.EntryPrice) * pos.Qty
+		}
+		netProceeds = math.Max(0, pos.CostUSD+pnlUSD)
+	} else {
+		grossProceeds := pos.Qty * exitPx
+		netProceeds = math.Max(0, grossProceeds-SolanaFeeUSD)
+		pnlUSD = netProceeds - pos.CostUSD - SolanaFeeUSD
+		feeUSD = SolanaFeeUSD * 2
+	}
 	pnlPct := 0.0
 	if pos.CostUSD > 0 {
 		pnlPct = (pnlUSD / pos.CostUSD) * 100.0
@@ -862,7 +1078,9 @@ func (e *Engine) executeClose(posID, exitReason string, fallbackSpot float64) (*
 	tr := TradeRecord{
 		ID:          e.nextID("tr"),
 		Symbol:      pos.Symbol,
-		Side:        "SELL",
+		Side:        tradeSide,
+		AssetClass:  pos.AssetClass,
+		Leverage:    pos.Leverage,
 		Strategy:    pos.Strategy,
 		EntryPrice:  pos.EntryPrice,
 		ExitPrice:   exitPx,
@@ -870,7 +1088,7 @@ func (e *Engine) executeClose(posID, exitReason string, fallbackSpot float64) (*
 		ProceedsUSD: netProceeds,
 		PnLUSD:      pnlUSD,
 		PnLPct:      pnlPct,
-		FeeUSD:      SolanaFeeUSD * 2,
+		FeeUSD:      feeUSD,
 		ExitReason:  exitReason,
 		Route:       q.Route,
 		OpenedAt:    pos.OpenedAt,
@@ -897,6 +1115,7 @@ func (e *Engine) executeClose(posID, exitReason string, fallbackSpot float64) (*
 	}
 	if ps, ok := e.pairs[pos.Symbol]; ok {
 		ps.HasPosition = e.hasPositionLocked(pos.Symbol)
+		ps.PositionSide = ""
 	}
 
 	// Apply cooldown on same token after stop-out or structure-break loss
@@ -964,7 +1183,17 @@ func (e *Engine) equityLocked() float64 {
 		if px <= 0 {
 			px = pos.EntryPrice
 		}
-		eq += pos.Qty * px
+		if pos.IsForex() {
+			var gross float64
+			if pos.NormalizedSide() == SideShort {
+				gross = (pos.EntryPrice - px) * pos.Qty
+			} else {
+				gross = (px - pos.EntryPrice) * pos.Qty
+			}
+			eq += math.Max(0, pos.CostUSD+gross)
+		} else {
+			eq += pos.Qty * px
+		}
 	}
 	return eq
 }
@@ -986,20 +1215,40 @@ func (e *Engine) updatePositionsMarkLocked(prices map[string]float64) {
 			continue
 		}
 		pos.CurrentPrice = px
-		if px > pos.PeakPrice {
-			pos.PeakPrice = px
-		}
-		if pos.TrailActPct > 0 && pos.TrailDistPct > 0 {
-			if pos.PeakPrice >= pos.EntryPrice*(1.0+pos.TrailActPct/100.0) {
-				pos.TrailingActive = true
-				trailSL := pos.PeakPrice * (1.0 - pos.TrailDistPct/100.0)
-				if trailSL > pos.StopLoss {
-					pos.StopLoss = trailSL
+		if pos.NormalizedSide() == SideShort {
+			if pos.PeakPrice <= 0 || px < pos.PeakPrice {
+				pos.PeakPrice = px
+			}
+			if pos.TrailActPct > 0 && pos.TrailDistPct > 0 {
+				if pos.PeakPrice <= pos.EntryPrice*(1.0-pos.TrailActPct/100.0) {
+					pos.TrailingActive = true
+					trailSL := pos.PeakPrice * (1.0 + pos.TrailDistPct/100.0)
+					if pos.StopLoss <= 0 || trailSL < pos.StopLoss {
+						pos.StopLoss = trailSL
+					}
 				}
 			}
+			pos.UnrealizedUSD = (pos.EntryPrice - px) * pos.Qty
+		} else {
+			if px > pos.PeakPrice {
+				pos.PeakPrice = px
+			}
+			if pos.TrailActPct > 0 && pos.TrailDistPct > 0 {
+				if pos.PeakPrice >= pos.EntryPrice*(1.0+pos.TrailActPct/100.0) {
+					pos.TrailingActive = true
+					trailSL := pos.PeakPrice * (1.0 - pos.TrailDistPct/100.0)
+					if trailSL > pos.StopLoss {
+						pos.StopLoss = trailSL
+					}
+				}
+			}
+			if pos.IsForex() {
+				pos.UnrealizedUSD = (px - pos.EntryPrice) * pos.Qty
+			} else {
+				val := pos.Qty * px
+				pos.UnrealizedUSD = val - pos.CostUSD - SolanaFeeUSD*2
+			}
 		}
-		val := pos.Qty * px
-		pos.UnrealizedUSD = val - pos.CostUSD - SolanaFeeUSD*2
 		if pos.CostUSD > 0 {
 			pos.UnrealizedPct = (pos.UnrealizedUSD / pos.CostUSD) * 100.0
 		}
@@ -1040,6 +1289,8 @@ func (e *Engine) Status() StatusResponse {
 		Profile:        normalizeProfile(e.profile),
 		SolGateOK:      e.solGateOK,
 		SolGateNote:    e.solGateNote,
+		ForexClosed:    isForexMarketClosed(nowUnix()),
+		MT5BridgeURL:   e.mt5BridgeURL(),
 		CashUSD:        e.cashUSD,
 		EquityUSD:      eq,
 		StartingUSD:    e.startingUSD,

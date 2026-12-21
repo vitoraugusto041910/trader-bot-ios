@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Solana Trader v3.0 · Análise Gráfica (PAPER)</title>
+<title>Trader Bot v3.1 · Análise Gráfica (PAPER)</title>
 <style>
   :root {
     --bg: #06090c;
@@ -471,12 +471,12 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Solana Trader</span><span class="pill-paper" style="opacity:.85">v3.0</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85">v3.1</span>
       <span class="pill-paper">PAPER</span>
     </div>
     <div class="top-right">
       <span id="connPill" class="conn-pill">● Jupiter + Gecko</span>
-      <button id="btnUpdate" class="btn-update" title="Verificar atualizações (v3.0.0)">↻ Atualizar</button>
+      <button id="btnUpdate" class="btn-update" title="Verificar atualizações (v3.1.0)">↻ Atualizar</button>
       <button id="btnReset" class="btn-reset" title="Zerar a sessão e voltar ao saldo inicial escolhido">Resetar</button>
     </div>
   </header>
@@ -491,8 +491,12 @@
         <button class="seg-btn" data-univ="memecoins">Memecoins</button>
         <button class="seg-btn" data-univ="majors">Majors</button>
         <button class="seg-btn active" data-univ="all">Todos</button>
+        <button class="seg-btn gold-tab" data-univ="forex">Ouro (XAU)</button>
       </div>
-      <button id="btnTestBuy" class="btn-test-buy" title="Simular compra com a mão do perfil ativo (15%/20%/30% do saldo)">⚡ Comprar $WIF</button>
+    </div>
+    <div class="ctrl-row">
+      <button id="btnTestBuy" class="btn-test-buy" title="Simular compra (LONG) com a mão do perfil ativo">⚡ Comprar $WIF</button>
+      <button id="btnTestShort" class="btn-test-short" title="Simular venda (SHORT) em XAUUSD com a mão do perfil ativo">⚡ Vender XAU (Short)</button>
     </div>
     <div class="ctrl-row">
       <div class="seg-group" id="profileGroup">
@@ -501,7 +505,7 @@
         <button class="seg-btn" data-profile="aggressive">Arriscado</button>
       </div>
     </div>
-    <div id="profileSummary" class="profile-summary prof-medium">Mediano · mão 20% · máx 2 pos · nota ≥65 · spread ≤0.30%</div>
+    <div id="profileSummary" class="profile-summary prof-medium">Mediano · mão 20% · máx 2 pos · nota ≥65 · XAU 3x</div>
   </section>
 
   <section class="hero">
@@ -557,7 +561,16 @@
       </div>
       <div id="analysisReason" class="analysis-reason">Carregando leitura do gráfico...</div>
     </div>
-    <div id="statusBanner" class="banner">Análise Gráfica v3.0 · pronto · clique em Iniciar bot</div>
+    <div id="fxClosedPill" class="fx-closed-pill">⏸ Mercado Forex fechado (fim de semana) · exibindo último gráfico</div>
+    <div id="mt5Strip" class="mt5-strip">
+      <div class="mt5-row">
+        <span class="mt5-title">🔌 Simulação PAPER ativa · Ponte MT5 pronta</span>
+        <button type="button" id="btnCopyMT5" class="mt5-copy">Copiar URL</button>
+      </div>
+      <div id="mt5UrlText" class="mt5-url">http://127.0.0.1:8787/api/mt5/signal</div>
+      <div style="margin-top:3px;color:#94a3b8;font-size:9.5px;">EA pronto em <b>mt5/TraderBotXAUUSD.mq5</b> (DryRun=true por padrão · teste em Conta Demo).</div>
+    </div>
+    <div id="statusBanner" class="banner">Análise Gráfica v3.1 (Solana + Ouro XAUUSD) · pronto</div>
   </section>
 
   <section id="posStrip" class="pos-strip"></section>
@@ -778,9 +791,9 @@
   }
 
   var PROFILES = {
-    conservative: { label: "Conservador", summary: "Conservador · mão 15% · máx 1 pos · nota ≥74 · spread ≤0.25%" },
+    conservative: { label: "Conservador", summary: "Conservador · mão 15% · máx 1 pos · nota ≥74 · XAU 2x" },
     medium: { label: "Mediano", summary: "Mediano · mão 20% · máx 2 pos · nota ≥65 · spread ≤0.30%" },
-    aggressive: { label: "Arriscado", summary: "Arriscado · mão 30% · máx 3 pos · nota ≥56 · spread ≤0.35%" }
+    aggressive: { label: "Arriscado", summary: "Arriscado · mão 30% · máx 3 pos · nota ≥56 · XAU 5x" }
   };
 
   function render() {
@@ -814,7 +827,7 @@
     var uBtns = $("univGroup").querySelectorAll("button[data-univ]");
     for (var u = 0; u < uBtns.length; u++) {
       var uv = uBtns[u].getAttribute("data-univ");
-      uBtns[u].className = "seg-btn" + (uv === state.universe ? " active" : "");
+      uBtns[u].className = "seg-btn" + (uv === "forex" ? " gold-tab" : "") + (uv === state.universe ? " active" : "");
     }
 
     // Profile buttons (v2.3)
@@ -899,7 +912,9 @@
       }
       rightParts.push("RSI " + (activePair.rsi ? activePair.rsi.toFixed(1) : "--"));
       $("pairRightMeta").innerHTML = rightParts.join(" ");
-      $("btnTestBuy").textContent = "⚡ Comprar $" + activePair.symbol;
+      var isFx = activePair.symbol === "XAUUSD" || activePair.asset_class === "forex";
+      $("btnTestBuy").textContent = isFx ? "⚡ Comprar XAU" : ("⚡ Comprar $" + activePair.symbol);
+      $("btnTestShort").style.display = isFx ? "inline-flex" : "none";
     }
 
     renderChart(activePair, openPosForPair);
@@ -911,6 +926,8 @@
       var vEl = $("analysisVerdict");
       var vCls = "v-wait";
       if (an.verdict === "COMPRAR") vCls = "v-buy";
+      else if (an.verdict === "SHORT") vCls = "v-short";
+      else if (an.verdict === "FECHAR") vCls = "v-close";
       else if (an.verdict === "MANTER") vCls = "v-hold";
       else if (an.verdict === "VENDER") vCls = "v-sell";
       else if (an.verdict === "EVITAR") vCls = "v-avoid";
@@ -942,6 +959,16 @@
       $("analysisReason").textContent = (activePair && activePair.signal_note) || "Carregando leitura do gráfico...";
     }
 
+    // v3.1: MT5 strip & Forex weekend closure pill
+    var isForexUniv = state.universe === "forex" || (activePair && activePair.symbol === "XAUUSD");
+    if ($("mt5Strip")) {
+      $("mt5Strip").className = "mt5-strip" + (isForexUniv ? " show" : "");
+      if (state.mt5_bridge_url) $("mt5UrlText").textContent = state.mt5_bridge_url;
+    }
+    if ($("fxClosedPill")) {
+      $("fxClosedPill").className = "fx-closed-pill" + (isForexUniv && state.forex_closed ? " show" : "");
+    }
+
     // Banner
     var bEl = $("statusBanner");
     var ban = state.banner || { kind: "scan", text: "Scout · pronto" };
@@ -956,17 +983,21 @@
       var uUsd = Number(pos.unrealized_usd || 0);
       var uPct = Number(pos.unrealized_pct || 0);
       var pCls = uUsd >= 0 ? "pos" : "neg";
+      var side = (pos.side === "SHORT") ? "SHORT" : "LONG";
+      var sideBadge = '<span class="side-pill ' + (side === "SHORT" ? "short" : "long") + '">' + side + '</span>';
+      var levBadge = (pos.leverage && pos.leverage > 1) ? '<span class="lev-pill">' + pos.leverage.toFixed(0) + 'x</span>' : '';
+      var symLbl = (pos.symbol === "XAUUSD") ? "XAUUSD" : ("$" + pos.symbol);
       var trailBadge = "";
       if (pos.trail_act_pct > 0) {
         trailBadge = pos.trailing_active
           ? '<span class="trail-pill active">SL móvel ' + fmtPrice(pos.stop_loss) + '</span>'
-          : '<span class="trail-pill">Trail +' + pos.trail_act_pct.toFixed(0) + '%</span>';
+          : '<span class="trail-pill">Trail ' + pos.trail_act_pct.toFixed(pos.trail_act_pct < 1 ? 2 : 0) + '%</span>';
       }
       var tpText = pos.take_profit > 0 ? (" · TP " + fmtPrice(pos.take_profit)) : " · Sem teto";
       posHtml +=
         '<div class="pos-card ' + (uUsd < 0 ? "neg" : "") + '">' +
           '<div class="pos-left">' +
-            '<div class="pos-title">$' + esc(pos.symbol) + ' · ' + fmtUSD(pos.cost_usd, false) + trailBadge + (pos.strategy ? ' <span class="trail-pill">' + esc(pos.strategy) + '</span>' : '') + '</div>' +
+            '<div class="pos-title">' + sideBadge + esc(symLbl) + levBadge + ' · ' + fmtUSD(pos.cost_usd, false) + trailBadge + (pos.strategy ? ' <span class="trail-pill">' + esc(pos.strategy) + '</span>' : '') + '</div>' +
             '<div class="pos-sub">Ent ' + fmtPrice(pos.entry_price) + ' · SL ' + fmtPrice(pos.stop_loss) + tpText + '</div>' +
           '</div>' +
           '<div class="pos-right">' +
@@ -1104,10 +1135,39 @@
     }
   });
 
+  if ($("btnTestShort")) {
+    $("btnTestShort").addEventListener("click", async function () {
+      if (busy) return;
+      busy = true;
+      $("btnTestShort").disabled = true;
+      try {
+        var res = await api("/api/sim-short", "POST", { symbol: selectedSymbol });
+        state = res.status;
+        render();
+        var margin = res.position ? Number(res.position.cost_usd || 0) : 0;
+        showToast("Short simulado de $" + margin.toFixed(2) + " em " + selectedSymbol + "!");
+      } catch (e) {
+        showToast("Erro: " + e.message);
+      } finally {
+        busy = false;
+        $("btnTestShort").disabled = false;
+      }
+    });
+  }
+  if ($("btnCopyMT5")) {
+    $("btnCopyMT5").addEventListener("click", function () {
+      var u = $("mt5UrlText") ? $("mt5UrlText").textContent : "http://127.0.0.1:8787/api/mt5/signal";
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(u).then(function () { showToast("URL MT5 copiada!"); }).catch(function () { showToast(u); });
+      } else {
+        showToast(u);
+      }
+    });
+  }
   if ($("btnUpdate")) $("btnUpdate").addEventListener("click", onUpdateClick);
 
   // ---------------- Botão ↻ Atualizar (auto-update do .exe via /api/update/*) ----------------
-  var APP_VERSION = "3.0.0";
+  var APP_VERSION = "3.1.0";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 

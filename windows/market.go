@@ -28,7 +28,10 @@ type MarketClient struct {
 	httpClient   *http.Client
 	jupBase      string
 	geckoBase    string
-	dexBase      string
+	dexBase        string
+	okxBase        string
+	krakenBase     string
+	swissquoteBase string
 	geckoMu      sync.Mutex
 	lastGeckoReq time.Time
 	cacheMu      sync.RWMutex
@@ -43,7 +46,10 @@ func NewMarketClient() *MarketClient {
 		},
 		jupBase:     "https://lite-api.jup.ag",
 		geckoBase:   "https://api.geckoterminal.com/api/v2",
-		dexBase:     "https://api.dexscreener.com",
+		dexBase:        "https://api.dexscreener.com",
+		okxBase:        "https://www.okx.com",
+		krakenBase:     "https://api.kraken.com",
+		swissquoteBase: "https://forex-data-feed.swissquote.com",
 		candleCache: make(map[string]candleCacheEntry),
 		spreadCache: make(map[string]spreadCacheEntry),
 	}
@@ -67,7 +73,7 @@ func (m *MarketClient) getJSON(rawURL string, gecko bool, out any) error {
 		if err != nil {
 			return err
 		}
-		req.Header.Set("User-Agent", "SolanaTraderDesktop/3.0")
+		req.Header.Set("User-Agent", "SolanaTraderDesktop/3.1")
 		req.Header.Set("Accept", "application/json")
 
 		resp, err := m.httpClient.Do(req)
@@ -109,29 +115,47 @@ func (m *MarketClient) getJSON(rawURL string, gecko bool, out any) error {
 func (m *MarketClient) GetPrices(tokens []TokenConfig) (map[string]float64, error) {
 	prices := make(map[string]float64, len(tokens))
 	mints := make([]string, 0, len(tokens))
+	solTokens := make([]TokenConfig, 0, len(tokens))
+	hasForex := false
 	for _, t := range tokens {
+		if t.IsForex() {
+			hasForex = true
+			continue
+		}
 		mints = append(mints, t.Mint)
+		solTokens = append(solTokens, t)
 	}
 
-	u := fmt.Sprintf("%s/price/v3?ids=%s", m.jupBase, url.QueryEscape(strings.Join(mints, ",")))
-	var jupResp map[string]struct {
-		USDPrice float64 `json:"usdPrice"`
-	}
-	err := m.getJSON(u, false, &jupResp)
-	if err == nil {
-		for _, t := range tokens {
-			if v, ok := jupResp[t.Mint]; ok && v.USDPrice > 0 {
-				prices[t.Symbol] = v.USDPrice
+	var err error
+	if len(mints) > 0 {
+		u := fmt.Sprintf("%s/price/v3?ids=%s", m.jupBase, url.QueryEscape(strings.Join(mints, ",")))
+		var jupResp map[string]struct {
+			USDPrice float64 `json:"usdPrice"`
+		}
+		err = m.getJSON(u, false, &jupResp)
+		if err == nil {
+			for _, t := range solTokens {
+				if v, ok := jupResp[t.Mint]; ok && v.USDPrice > 0 {
+					prices[t.Symbol] = v.USDPrice
+				}
+			}
+		}
+
+		for _, t := range solTokens {
+			if prices[t.Symbol] > 0 {
+				continue
+			}
+			if px, dexErr := m.getDexScreenerPrice(t.Mint); dexErr == nil && px > 0 {
+				prices[t.Symbol] = px
 			}
 		}
 	}
 
-	for _, t := range tokens {
-		if prices[t.Symbol] > 0 {
-			continue
-		}
-		if px, dexErr := m.getDexScreenerPrice(t.Mint); dexErr == nil && px > 0 {
-			prices[t.Symbol] = px
+	if hasForex {
+		if q, fxErr := m.GetXAUQuote(); fxErr == nil && q.Mid > 0 {
+			prices["XAUUSD"] = q.Mid
+		} else if len(prices) == 0 && err == nil {
+			err = fxErr
 		}
 	}
 
@@ -181,6 +205,13 @@ func (m *MarketClient) getDexScreenerPrice(mint string) (float64, error) {
 
 // GetRoundTripSpreadPct measures real Jupiter round-trip spread for $20 USDC (cached 5 min).
 func (m *MarketClient) GetRoundTripSpreadPct(tok TokenConfig) (float64, error) {
+	if tok.IsForex() {
+		q, err := m.GetXAUQuote()
+		if err != nil {
+			return 0.02, nil
+		}
+		return q.SpreadPct, nil
+	}
 	m.cacheMu.RLock()
 	if sc, ok := m.spreadCache[tok.Symbol]; ok && time.Since(sc.fetchedAt) < 5*time.Minute {
 		m.cacheMu.RUnlock()
@@ -208,6 +239,14 @@ func (m *MarketClient) GetRoundTripSpreadPct(tok TokenConfig) (float64, error) {
 
 // GetBuyQuote gets a realistic Jupiter Swap Quote v1 for buying token with usdSize USDC.
 func (m *MarketClient) GetBuyQuote(tok TokenConfig, usdSize float64, fallbackSpot float64) QuoteResult {
+	if tok.IsForex() {
+		if q, err := m.GetXAUQuote(); err == nil && q.Ask > 0 {
+			execPx := q.Ask * (1.0 + ForexSlipBps/10000.0)
+			return QuoteResult{Price: round2(execPx), Route: q.Source + " (Ask)"}
+		}
+		execPx := fallbackSpot * (1.0 + 0.0002)
+		return QuoteResult{Price: round2(execPx), Route: "Forex Spot + 2bps (fallback)", Fallback: true}
+	}
 	usdcIn := int64(math.Round(usdSize * math.Pow10(USDCDecimals)))
 	q, err := m.fetchJupiterQuote(USDCMint, tok.Mint, usdcIn)
 	if err == nil && q.OutAmount > 0 {
@@ -229,6 +268,14 @@ func (m *MarketClient) GetBuyQuote(tok TokenConfig, usdSize float64, fallbackSpo
 
 // GetSellQuote gets a realistic Jupiter Swap Quote v1 for selling token qty back to USDC.
 func (m *MarketClient) GetSellQuote(tok TokenConfig, qty float64, fallbackSpot float64) QuoteResult {
+	if tok.IsForex() {
+		if q, err := m.GetXAUQuote(); err == nil && q.Bid > 0 {
+			execPx := q.Bid * (1.0 - ForexSlipBps/10000.0)
+			return QuoteResult{Price: round2(execPx), Route: q.Source + " (Bid)"}
+		}
+		execPx := fallbackSpot * (1.0 - 0.0002)
+		return QuoteResult{Price: round2(execPx), Route: "Forex Spot - 2bps (fallback)", Fallback: true}
+	}
 	rawIn := int64(math.Round(qty * math.Pow10(tok.Decimals)))
 	if rawIn <= 0 {
 		rawIn = 1
@@ -294,6 +341,9 @@ func (m *MarketClient) fetchJupiterQuote(inputMint, outputMint string, amount in
 
 // GetCandles fetches OHLCV candles from GeckoTerminal (1m, 5m, 15m, 1h) with cache & resample fallback.
 func (m *MarketClient) GetCandles(pool, tf string, limit int) ([]Candle, error) {
+	if pool == "XAUT-USDT" || pool == "XAUUSD" {
+		return m.GetXAUCandles(tf, limit)
+	}
 	cacheTTL := 45 * time.Second
 	switch tf {
 	case "1h":

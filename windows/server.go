@@ -31,6 +31,7 @@ func startHTTPServer(engine *Engine, port int) (string, *http.Server, error) {
 	})
 
 	registerUpdateRoutes(mux, engine)
+	registerMT5Routes(mux, engine)
 
 	mux.HandleFunc("/api/status", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, engine.Status())
@@ -145,6 +146,30 @@ func startHTTPServer(engine *Engine, port int) (string, *http.Server, error) {
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "position": pos, "status": engine.Status()})
 	})
 
+	mux.HandleFunc("/api/sim-short", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		var body struct {
+			Symbol    string  `json:"symbol"`
+			AmountUSD float64 `json:"amount_usd"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		if body.Symbol == "" {
+			body.Symbol = "XAUUSD"
+		}
+		pos, err := engine.SimShort(body.Symbol, body.AmountUSD)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "position": pos, "status": engine.Status()})
+	})
+
 	mux.HandleFunc("/api/sim-close", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -212,16 +237,27 @@ func startHTTPServer(engine *Engine, port int) (string, *http.Server, error) {
 		writeJSON(w, http.StatusOK, engine.Status())
 	})
 
-	addr := fmt.Sprintf("127.0.0.1:%d", port)
-	ln, err := net.Listen("tcp", addr)
+	var ln net.Listener
+	var err error
+	if port == 0 {
+		// Try predictable local MT5 bridge port 8787 first; fallback to ephemeral port if occupied.
+		ln, err = net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", DefaultMT5Port))
+		if err != nil {
+			ln, err = net.Listen("tcp", "127.0.0.1:0")
+		}
+	} else {
+		ln, err = net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+	}
 	if err != nil {
 		return "", nil, err
 	}
+	baseURL := "http://" + ln.Addr().String() + "/"
+	engine.SetServerURL(baseURL)
 	srv := &http.Server{Handler: mux}
 	go func() {
 		_ = srv.Serve(ln)
 	}()
-	return "http://" + ln.Addr().String() + "/", srv, nil
+	return baseURL, srv, nil
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

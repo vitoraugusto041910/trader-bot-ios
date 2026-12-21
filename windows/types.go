@@ -3,11 +3,16 @@ package main
 import "time"
 
 type TokenConfig struct {
-	Symbol   string `json:"symbol"`
-	Mint     string `json:"mint"`
-	Decimals int    `json:"decimals"`
-	Pool     string `json:"pool"`
-	Group    string `json:"group"` // "majors", "memecoins", "both"
+	Symbol     string `json:"symbol"`
+	Mint       string `json:"mint"`
+	Decimals   int    `json:"decimals"`
+	Pool       string `json:"pool"`
+	Group      string `json:"group"`       // "majors", "memecoins", "both", "forex"
+	AssetClass string `json:"asset_class"` // "solana" or "forex"
+}
+
+func (t TokenConfig) IsForex() bool {
+	return t.AssetClass == AssetClassForex || t.Group == "forex" || t.Symbol == "XAUUSD"
 }
 
 type Candle struct {
@@ -30,9 +35,11 @@ type QuoteResult struct {
 
 type ChartAnalysis struct {
 	Score        int     `json:"score"`         // 0..100
-	Verdict      string  `json:"verdict"`       // COMPRAR, AGUARDAR, EVITAR, MANTER, VENDER
-	Trend1h      string  `json:"trend_1h"`      // Alta, Lateral, Baixa
-	Structure15m string  `json:"structure_15m"` // Alta, Lateral, Baixa
+	ShortScore   int     `json:"short_score,omitempty"`
+	Direction    string  `json:"direction,omitempty"` // "LONG", "SHORT", or ""
+	Verdict      string  `json:"verdict"`               // COMPRAR, SHORT, AGUARDAR, EVITAR, MANTER, VENDER, FECHAR
+	Trend1h      string  `json:"trend_1h"`              // Alta, Lateral, Baixa
+	Structure15m string  `json:"structure_15m"`         // Alta, Lateral, Baixa
 	Support      float64 `json:"support"`
 	Resistance   float64 `json:"resistance"`
 	DistSuppPct  float64 `json:"dist_supp_pct"`
@@ -47,6 +54,7 @@ type ChartAnalysis struct {
 	SpreadOK     bool    `json:"spread_ok"`
 	Reason       string  `json:"reason"`
 	ShouldBuy    bool    `json:"should_buy"`
+	ShouldShort  bool    `json:"should_short"`
 	ShouldSell   bool    `json:"should_sell"`
 	SellReason   string  `json:"sell_reason"`
 	SLPct        float64 `json:"sl_pct"`
@@ -54,6 +62,7 @@ type ChartAnalysis struct {
 	TrailActPct  float64 `json:"trail_act_pct"`
 	TrailDistPct float64 `json:"trail_dist_pct"`
 	MaxHoldMin   int     `json:"max_hold_min"`
+	ForexClosed  bool    `json:"forex_closed,omitempty"`
 }
 
 type Position struct {
@@ -61,11 +70,15 @@ type Position struct {
 	Symbol         string  `json:"symbol"`
 	Mint           string  `json:"mint"`
 	Decimals       int     `json:"decimals"`
+	Side           string  `json:"side"`        // "LONG" or "SHORT"
+	AssetClass     string  `json:"asset_class"` // "solana" or "forex"
+	Leverage       float64 `json:"leverage"`    // 1.0 for spot, 2/3/5 for Forex CFD
+	NotionalUSD    float64 `json:"notional_usd"`
 	Qty            float64 `json:"qty"`
 	EntryPrice     float64 `json:"entry_price"`
 	CurrentPrice   float64 `json:"current_price"`
-	PeakPrice      float64 `json:"peak_price"`
-	CostUSD        float64 `json:"cost_usd"`
+	PeakPrice      float64 `json:"peak_price"` // highest for LONG, lowest for SHORT
+	CostUSD        float64 `json:"cost_usd"`   // margin / cash committed
 	StopLoss       float64 `json:"stop_loss"`
 	TakeProfit     float64 `json:"take_profit"`
 	TrailActPct    float64 `json:"trail_act_pct"`
@@ -80,10 +93,23 @@ type Position struct {
 	UnrealizedPct  float64 `json:"unrealized_pct"`
 }
 
+func (p Position) NormalizedSide() string {
+	if p.Side == SideShort {
+		return SideShort
+	}
+	return SideLong
+}
+
+func (p Position) IsForex() bool {
+	return p.AssetClass == AssetClassForex || p.Symbol == "XAUUSD"
+}
+
 type TradeRecord struct {
 	ID          string  `json:"id"`
 	Symbol      string  `json:"symbol"`
 	Side        string  `json:"side"`
+	AssetClass  string  `json:"asset_class,omitempty"`
+	Leverage    float64 `json:"leverage,omitempty"`
 	Strategy    string  `json:"strategy"`
 	EntryPrice  float64 `json:"entry_price"`
 	ExitPrice   float64 `json:"exit_price"`
@@ -101,8 +127,8 @@ type TradeRecord struct {
 type FeedEvent struct {
 	ID     string `json:"id"`
 	TS     int64  `json:"ts"`
-	Badge  string `json:"badge"`  // BUY, SELL, STOP, SKIP, FILTER, SCAN
-	Symbol string `json:"symbol"` // $WIF, $BONK, etc.
+	Badge  string `json:"badge"`  // BUY, SHORT, SELL, STOP, SKIP, FILTER, SCAN
+	Symbol string `json:"symbol"` // $WIF, XAUUSD, etc.
 	Detail string `json:"detail"`
 	Value  string `json:"value"` // $20.00, +$0.22, SKIP, BLOQ
 	Tone   string `json:"tone"`  // green, red, gray, blue
@@ -118,16 +144,19 @@ type PairSnapshot struct {
 	Symbol        string         `json:"symbol"`
 	Mint          string         `json:"mint"`
 	Group         string         `json:"group"`
+	AssetClass    string         `json:"asset_class"`
 	Price         float64        `json:"price"`
 	ChangePct     float64        `json:"change_pct"`
 	SpreadPct     float64        `json:"spread_pct"`
 	SpreadBlocked bool           `json:"spread_blocked"`
+	ForexClosed   bool           `json:"forex_closed,omitempty"`
 	Regime        string         `json:"regime"`
 	ADX           float64        `json:"adx"`
 	RSI           float64        `json:"rsi"`
 	SignalNote    string         `json:"signal_note"`
 	Readiness     float64        `json:"readiness"` // 0..100 (mirrors Analysis.Score)
 	HasPosition   bool           `json:"has_position"`
+	PositionSide  string         `json:"position_side,omitempty"`
 	Candles       []Candle       `json:"candles"`
 	Analysis      *ChartAnalysis `json:"analysis,omitempty"`
 	UpdatedAt     int64          `json:"updated_at"`
@@ -143,8 +172,8 @@ type Counters struct {
 type PersistedState struct {
 	CashUSD        float64          `json:"cash_usd"`
 	StartingUSD    float64          `json:"starting_usd"`
-	Universe       string           `json:"universe"`                 // "memecoins", "majors", "all"
-	Mode           string           `json:"mode,omitempty"`           // "chart" (v3.0); legacy modes migrate gracefully
+	Universe       string           `json:"universe"`                 // "memecoins", "majors", "all", "forex"
+	Mode           string           `json:"mode,omitempty"`           // "chart"
 	Strategy       string           `json:"strategy,omitempty"`       // legacy field ignored on load
 	Profile        string           `json:"profile,omitempty"`        // "conservative", "medium", "aggressive"
 	Positions      []Position       `json:"positions"`
@@ -154,7 +183,7 @@ type PersistedState struct {
 	Banner         BannerState      `json:"banner"`
 	CooldownUntil  map[string]int64 `json:"cooldown_until,omitempty"`
 	SessionStartTS int64            `json:"session_start_ts"`
-	Version        int              `json:"version"` // 3 = v3.0 Análise Gráfica
+	Version        int              `json:"version"` // 4 = v3.1 Análise Gráfica + XAUUSD Forex/MT5
 }
 
 type StatusResponse struct {
@@ -164,6 +193,8 @@ type StatusResponse struct {
 	Profile        string         `json:"profile"`
 	SolGateOK      bool           `json:"sol_gate_ok"`
 	SolGateNote    string         `json:"sol_gate_note"`
+	ForexClosed    bool           `json:"forex_closed"`
+	MT5BridgeURL   string         `json:"mt5_bridge_url,omitempty"`
 	CashUSD        float64        `json:"cash_usd"`
 	EquityUSD      float64        `json:"equity_usd"`
 	StartingUSD    float64        `json:"starting_usd"`
@@ -185,45 +216,59 @@ type StatusResponse struct {
 }
 
 const (
-	USDCMint        = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
-	USDCDecimals    = 6
-	StartingBalance = 100.0
-	MinStartingUSD  = 10.0
-	MaxStartingUSD  = 1000000.0
-	TradeSizeUSD    = 20.0
-	MaxOpenPos      = 2
-	ExtraSlipBps    = 5.0
-	SolanaFeeUSD    = 0.0033
-	StateVersion    = 3
-	ChartMode       = "chart"
+	USDCMint         = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+	USDCDecimals     = 6
+	StartingBalance  = 100.0
+	MinStartingUSD   = 10.0
+	MaxStartingUSD   = 1000000.0
+	TradeSizeUSD     = 20.0
+	MaxOpenPos       = 2
+	ExtraSlipBps     = 5.0
+	ForexSlipBps     = 1.5
+	SolanaFeeUSD     = 0.0033
+	StateVersion     = 4
+	ChartMode        = "chart"
+	DefaultMT5Port   = 8787
+	AssetClassSolana = "solana"
+	AssetClassForex  = "forex"
+	SideLong         = "LONG"
+	SideShort        = "SHORT"
 )
 
 var AllTokens = []TokenConfig{
 	// Verified safety-passed memecoins
-	{Symbol: "WIF", Mint: "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm", Decimals: 6, Pool: "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx", Group: "memecoins"},
-	{Symbol: "FARTCOIN", Mint: "9BB6NFEcjBCtnNLFko2FqVQBq8HHM13kCyYcdQbgpump", Decimals: 6, Pool: "Bzc9NZfMqkXR6fz1DBph7BDf9BroyEf6pnzESP7v5iiw", Group: "memecoins"},
-	{Symbol: "BOME", Mint: "ukHH6c7mMyiWCf1b9pnWe25TSpkDDt3H5pQZgZ74J82", Decimals: 6, Pool: "DSUvc5qf5LJHHV5e2tD184ixotSnCnwj7i4jJa4Xsrmt", Group: "memecoins"},
-	{Symbol: "BONK", Mint: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263", Decimals: 5, Pool: "5zpyutJu9ee6jFymDGoK7F6S5Kczqtc9FomP3ueKuyA9", Group: "both"},
-	{Symbol: "POPCAT", Mint: "7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr", Decimals: 9, Pool: "FRhB8L7Y9Qq41qZXYLtC2nw8An1RJfLLxRF2x9RwLLMo", Group: "memecoins"},
-	{Symbol: "MEW", Mint: "MEW1gQWJ3nEXg2qgERiKu7FAFj79PHvQVREQUzScPP5", Decimals: 5, Pool: "879F697iuDJGMevRkRcnW21fcXiAeLJK1ffsw2ATebce", Group: "memecoins"},
+	{Symbol: "WIF", Mint: "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm", Decimals: 6, Pool: "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx", Group: "memecoins", AssetClass: AssetClassSolana},
+	{Symbol: "FARTCOIN", Mint: "9BB6NFEcjBCtnNLFko2FqVQBq8HHM13kCyYcdQbgpump", Decimals: 6, Pool: "Bzc9NZfMqkXR6fz1DBph7BDf9BroyEf6pnzESP7v5iiw", Group: "memecoins", AssetClass: AssetClassSolana},
+	{Symbol: "BOME", Mint: "ukHH6c7mMyiWCf1b9pnWe25TSpkDDt3H5pQZgZ74J82", Decimals: 6, Pool: "DSUvc5qf5LJHHV5e2tD184ixotSnCnwj7i4jJa4Xsrmt", Group: "memecoins", AssetClass: AssetClassSolana},
+	{Symbol: "BONK", Mint: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263", Decimals: 5, Pool: "5zpyutJu9ee6jFymDGoK7F6S5Kczqtc9FomP3ueKuyA9", Group: "both", AssetClass: AssetClassSolana},
+	{Symbol: "POPCAT", Mint: "7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr", Decimals: 9, Pool: "FRhB8L7Y9Qq41qZXYLtC2nw8An1RJfLLxRF2x9RwLLMo", Group: "memecoins", AssetClass: AssetClassSolana},
+	{Symbol: "MEW", Mint: "MEW1gQWJ3nEXg2qgERiKu7FAFj79PHvQVREQUzScPP5", Decimals: 5, Pool: "879F697iuDJGMevRkRcnW21fcXiAeLJK1ffsw2ATebce", Group: "memecoins", AssetClass: AssetClassSolana},
 	// Majors
-	{Symbol: "SOL", Mint: "So11111111111111111111111111111111111111112", Decimals: 9, Pool: "Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE", Group: "majors"},
-	{Symbol: "JUP", Mint: "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN", Decimals: 6, Pool: "HfgjZDmexhFVD28Vkb1NbQwWeXP3uDcVTLPjSGHmRHhL", Group: "majors"},
-	{Symbol: "RAY", Mint: "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R", Decimals: 6, Pool: "6UmmUiYoBjSrhakAobJw8BvkmJtDVxaeBtbt7rxWo1mg", Group: "majors"},
+	{Symbol: "SOL", Mint: "So11111111111111111111111111111111111111112", Decimals: 9, Pool: "Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE", Group: "majors", AssetClass: AssetClassSolana},
+	{Symbol: "JUP", Mint: "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN", Decimals: 6, Pool: "HfgjZDmexhFVD28Vkb1NbQwWeXP3uDcVTLPjSGHmRHhL", Group: "majors", AssetClass: AssetClassSolana},
+	{Symbol: "RAY", Mint: "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R", Decimals: 6, Pool: "6UmmUiYoBjSrhakAobJw8BvkmJtDVxaeBtbt7rxWo1mg", Group: "majors", AssetClass: AssetClassSolana},
+	// Forex / Ouro (XAUUSD)
+	{Symbol: "XAUUSD", Mint: "XAUUSD", Decimals: 2, Pool: "XAUT-USDT", Group: "forex", AssetClass: AssetClassForex},
 }
 
 func tokensForUniverse(univ string) []TokenConfig {
 	out := make([]TokenConfig, 0, len(AllTokens))
 	for _, t := range AllTokens {
 		switch univ {
+		case "forex":
+			if t.IsForex() {
+				out = append(out, t)
+			}
 		case "majors":
-			if t.Group == "majors" || t.Group == "both" {
+			if !t.IsForex() && (t.Group == "majors" || t.Group == "both") {
 				out = append(out, t)
 			}
 		case "all":
-			out = append(out, t)
+			if !t.IsForex() {
+				out = append(out, t)
+			}
 		default: // "memecoins"
-			if t.Group == "memecoins" || t.Group == "both" {
+			if !t.IsForex() && (t.Group == "memecoins" || t.Group == "both") {
 				out = append(out, t)
 			}
 		}
@@ -238,6 +283,13 @@ func findToken(sym string) (TokenConfig, bool) {
 		}
 	}
 	return TokenConfig{}, false
+}
+
+func displaySymbol(sym string) string {
+	if sym == "XAUUSD" {
+		return "XAUUSD"
+	}
+	return "$" + sym
 }
 
 func nowUnix() int64 {
