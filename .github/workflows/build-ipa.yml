@@ -90,10 +90,48 @@ jobs:
           retention-days: 30
           if-no-files-found: error
 
-  publish-release:
-    name: Publicar release "latest" (ipa + exe)
+  publish-windows:
+    name: Publicar SolanaTrader.exe na release "latest"
     runs-on: ubuntu-latest
-    needs: [build-ipa, build-windows]
+    needs: [build-windows]
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+
+      - name: Baixar SolanaTrader.exe
+        uses: actions/download-artifact@v4
+        with:
+          name: SolanaTrader-exe
+          path: dist-win
+
+      - name: Criar/atualizar a release "latest" (Windows)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la dist-win
+          test -f dist-win/SolanaTrader.exe
+          VERSION="$(python3 -c 'import json;print(json.load(open("version.json"))["version"])')"
+          NOTES="$(python3 -c 'import json;print(json.load(open("version.json")).get("notes",""))')"
+          publish_windows() {
+            if gh release view latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              gh release upload latest dist-win/SolanaTrader.exe --repo "$GITHUB_REPOSITORY" --clobber
+              gh release edit latest --repo "$GITHUB_REPOSITORY" --title "Trader Bot v$VERSION (latest)" --notes "$NOTES" --target "$GITHUB_SHA"
+            else
+              gh release create latest dist-win/SolanaTrader.exe --repo "$GITHUB_REPOSITORY" \
+                --title "Trader Bot v$VERSION (latest)" --notes "$NOTES" --target "$GITHUB_SHA"
+            fi
+          }
+          if ! publish_windows; then
+            sleep 5
+            publish_windows
+          fi
+          gh release view latest --repo "$GITHUB_REPOSITORY"
+
+  publish-ios:
+    name: Publicar TraderBot.ipa na release "latest"
+    runs-on: ubuntu-latest
+    needs: [build-ipa]
     if: github.ref == 'refs/heads/main'
     steps:
       - name: Baixar o código
@@ -105,26 +143,25 @@ jobs:
           name: TraderBot-ipa
           path: dist-ipa
 
-      - name: Baixar SolanaTrader.exe
-        uses: actions/download-artifact@v4
-        with:
-          name: SolanaTrader-exe
-          path: dist-win
-
-      - name: Criar/atualizar a release "latest"
+      - name: Criar/atualizar a release "latest" (iOS)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          ls -la dist-ipa dist-win
+          ls -la dist-ipa
           test -f dist-ipa/TraderBot.ipa
-          test -f dist-win/SolanaTrader.exe
           VERSION="$(python3 -c 'import json;print(json.load(open("version.json"))["version"])')"
           NOTES="$(python3 -c 'import json;print(json.load(open("version.json")).get("notes",""))')"
-          if gh release view latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload latest dist-ipa/TraderBot.ipa dist-win/SolanaTrader.exe --repo "$GITHUB_REPOSITORY" --clobber
-            gh release edit latest --repo "$GITHUB_REPOSITORY" --title "Trader Bot v$VERSION (latest)" --notes "$NOTES" --target "$GITHUB_SHA"
-          else
-            gh release create latest dist-ipa/TraderBot.ipa dist-win/SolanaTrader.exe --repo "$GITHUB_REPOSITORY" \
-              --title "Trader Bot v$VERSION (latest)" --notes "$NOTES" --target "$GITHUB_SHA"
+          publish_ios() {
+            if gh release view latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              gh release upload latest dist-ipa/TraderBot.ipa --repo "$GITHUB_REPOSITORY" --clobber
+              gh release edit latest --repo "$GITHUB_REPOSITORY" --title "Trader Bot v$VERSION (latest)" --notes "$NOTES" --target "$GITHUB_SHA"
+            else
+              gh release create latest dist-ipa/TraderBot.ipa --repo "$GITHUB_REPOSITORY" \
+                --title "Trader Bot v$VERSION (latest)" --notes "$NOTES" --target "$GITHUB_SHA"
+            fi
+          }
+          if ! publish_ios; then
+            sleep 5
+            publish_ios
           fi
           gh release view latest --repo "$GITHUB_REPOSITORY"
