@@ -49,6 +49,8 @@ targets:
           - UIInterfaceOrientationPortrait
         UIUserInterfaceStyle: Dark
         UIViewControllerBasedStatusBarAppearance: false
+        UIBackgroundModes:
+          - audio
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: false
     settings:

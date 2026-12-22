@@ -191,6 +191,27 @@
   .mt5-url { margin-top: 4px; color: #38bdf8; font-size: 10px; word-break: break-all; }
 
 
+  /* v3.3.0: botão "🌙 Segundo plano" (só aparece no app iPhone com suporte nativo) */
+  .btn-bg-mode {
+    display: none; align-items: center; gap: 5px; flex-shrink: 0;
+    font-family: var(--mono); font-size: 10px; font-weight: 700; letter-spacing: 0.02em;
+    color: var(--muted); background: var(--card); border: 1px solid var(--border);
+    padding: 6px 9px; border-radius: 7px; cursor: pointer; white-space: nowrap;
+    min-height: 30px; transition: box-shadow .2s, border-color .2s, color .2s;
+  }
+  .btn-bg-mode.show { display: inline-flex; }
+  .btn-bg-mode .bg-dot {
+    width: 6px; height: 6px; border-radius: 50%; background: #64748b; flex-shrink: 0;
+  }
+  .btn-bg-mode.on {
+    color: #6ee7b7; border-color: rgba(16, 185, 129, 0.6);
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.18), rgba(139, 92, 246, 0.2));
+    box-shadow: 0 0 12px rgba(16, 185, 129, 0.35), 0 0 4px rgba(139, 92, 246, 0.35) inset;
+  }
+  .btn-bg-mode.on .bg-dot { background: #34d399; box-shadow: 0 0 7px #34d399; animation: bgPulse 1.8s ease-in-out infinite; }
+  @keyframes bgPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+  @media (max-width: 380px) { .btn-bg-mode { font-size: 9.5px; padding: 6px 7px; } }
+
   /* v3.2.0: seletor de alavancagem XAUUSD */
   .leverage-row { display: none; align-items: center; gap: 6px; min-width: 0; }
   .leverage-row.show { display: flex; }
@@ -560,7 +581,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v3.2.0</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v3.3.0</span>
       <span class="pill-paper">PAPER</span>
     </div>
     <div class="top-right">
@@ -573,6 +594,7 @@
   <section class="controls">
     <div class="ctrl-row">
       <button id="btnToggle" class="btn-main start">▶ Iniciar bot</button>
+      <button type="button" id="btnBgMode" class="btn-bg-mode" aria-pressed="false" title="Manter o bot operando com a tela bloqueada e avisar aberturas/fechamentos por notificação"><span class="bg-dot"></span><span id="btnBgModeLabel">🌙 Segundo plano</span></button>
       <span id="stateBadge" class="state-badge">PAUSADO</span>
     </div>
     <div class="ctrl-row">
@@ -2396,6 +2418,7 @@
     E.banner = { kind: "buy", text: "✔ " + verb + " " + displaySymbol(tok.symbol) + levTag + " · $" + amountUSD.toFixed(2) + " · " + strategy + " · " + reason, ts: nowUnix() };
     pushFeed(badge, displaySymbol(tok.symbol), reason + levTag + " · " + q.route, "$" + amountUSD.toFixed(2), tone);
     saveState(); changed();
+    notifyOpen(pos);
     return pos;
   }
 
@@ -2419,6 +2442,7 @@
     E.banner = { kind: "buy", text: "✔ COMPRA $" + tok.symbol + " · $" + amountUSD.toFixed(2) + " · " + strategy + " · " + reason, ts: nowUnix() };
     pushFeed("BUY", "$" + tok.symbol, reason + " · " + q.route, "$" + amountUSD.toFixed(2), "green");
     saveState(); changed();
+    notifyOpen(pos);
     return pos;
   }
 
@@ -2476,6 +2500,7 @@
     E.banner = { kind: kind, text: exitReason + " $" + pos.symbol + " · " + pnlStr + " (" + pctStr + ") · " + q.route, ts: nowUnix() };
     pushFeed(badge, "$" + pos.symbol, exitReason + " · " + q.route + " (" + pctStr + ")", pnlStr, tone);
     saveState(); changed();
+    notifyClose(tr, pos);
     return tr;
   }
 
@@ -2655,6 +2680,76 @@
     pushFeed("SCAN", "PERFIL", profileSummary(p), p.abbr, "blue");
     saveState(); changed();
     if (E.running) runCycle(); else refreshMarketOnly();
+  }
+
+  // ---------------- v3.3.0: notificações nativas de operações (iPhone) ----------------
+  // A interface registra window.__traderBotNotifyTrade; sem ponte nativa nada é enviado.
+  function notifyTradeEvent(title, body) {
+    try {
+      if (typeof window !== "undefined" && typeof window.__traderBotNotifyTrade === "function") {
+        window.__traderBotNotifyTrade(String(title), String(body));
+      }
+    } catch (e) { /* ignore */ }
+  }
+  function notifMoney(v, signed) {
+    var n = Number(v) || 0;
+    var s = Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    if (!signed) return "$" + s;
+    return (n >= 0 ? "+$" : "-$") + s;
+  }
+  function notifPrice(px) {
+    var n = Number(px) || 0;
+    if (n >= 100) return "$" + n.toFixed(2);
+    if (n >= 1) return "$" + n.toFixed(4);
+    if (n >= 0.01) return "$" + n.toFixed(5);
+    if (n >= 0.0001) return "$" + n.toFixed(6);
+    return "$" + n.toFixed(8);
+  }
+  function notifyOpen(pos) {
+    try {
+      var side = posSideOf(pos);
+      var lev = Number(pos.leverage) || 1;
+      var levTag = lev > 1.0 ? (" (" + lev.toFixed(0) + "x)") : "";
+      var icon = side === "SHORT" ? "📉" : "📈";
+      var title = icon + " " + side + " " + displaySymbol(pos.symbol) + levTag;
+      var parts = ["Entrada " + notifPrice(pos.entry_price), "Margem " + notifMoney(pos.cost_usd, false)];
+      if (pos.stop_loss > 0) parts.push("SL " + notifPrice(pos.stop_loss));
+      if (pos.liq_price > 0) parts.push("LIQ " + notifPrice(pos.liq_price));
+      notifyTradeEvent(title, parts.join(" · "));
+    } catch (e) { /* ignore */ }
+  }
+  function notifExitLabel(reason) {
+    if (reason === "ALVO") return "Take Profit";
+    if (reason === "STOP") return "Stop Loss";
+    if (reason === "TRAILING") return "Trailing Stop";
+    if (reason === "TEMPO") return "Tempo máximo";
+    if (reason === "MANUAL") return "Fechamento manual";
+    if (reason === EXIT_REASON_LIQUIDATION) return "Margem esgotada";
+    return String(reason || "Fechamento");
+  }
+  function notifyClose(tr, pos) {
+    try {
+      var pnl = Number(tr.pnl_usd) || 0;
+      var pnlStr = "(" + notifMoney(pnl, true) + ")";
+      var isFx = posIsForex(pos);
+      var side = posSideOf(pos);
+      var sym = displaySymbol(tr.symbol);
+      var reason = tr.exit_reason;
+      var saldo = "Saldo: " + notifMoney(equityNow(), false);
+      var title;
+      if (reason === EXIT_REASON_LIQUIDATION) {
+        title = "💥 LIQUIDAÇÃO " + sym + " " + pnlStr;
+        notifyTradeEvent(title, side + " · Margem esgotada · " + saldo);
+        return;
+      }
+      var stopLike = reason === "STOP" || reason === "TRAILING" || reason === SELL_REASON_BREAKDOWN;
+      if (stopLike && pnl < 0) {
+        title = "🛑 Stop " + (isFx ? side + " " : "") + sym + " " + pnlStr;
+      } else {
+        title = (pnl >= 0 ? "✅" : "🔻") + " Fechou " + (isFx ? side + " " : "") + sym + " " + pnlStr;
+      }
+      notifyTradeEvent(title, notifExitLabel(reason) + " · " + saldo);
+    } catch (e) { /* ignore */ }
   }
 
   function equityNow() {
@@ -3351,7 +3446,7 @@
   if ($("btnUpdate")) $("btnUpdate").addEventListener("click", onUpdateClick);
 
   // ---------------- Botão ↻ Atualizar (OTA via ponte Swift "checkAndApplyUpdate") ----------------
-  var APP_VERSION = "3.2.0";
+  var APP_VERSION = "3.3.0";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 
@@ -3596,9 +3691,72 @@
   document.addEventListener("gesturestart", function (e) { e.preventDefault(); });
   document.addEventListener("dblclick", function (e) { e.preventDefault(); });
 
+  // ---------------- v3.3.0: "🌙 Segundo plano" (somente app iPhone com suporte nativo) ----------------
+  var BG_PREF_KEY = "traderbot_bg_mode";
+  var bgModeOn = false;
+
+  function bgSupported() {
+    try { return window.__TRADERBOT_BG_SUPPORTED === true && Native.has("setBackgroundMode"); } catch (e) { return false; }
+  }
+  function bgPrefRead() {
+    try { return localStorage.getItem(BG_PREF_KEY) === "1"; } catch (e) { return false; }
+  }
+  function bgPrefWrite(on) {
+    try { localStorage.setItem(BG_PREF_KEY, on ? "1" : "0"); } catch (e) { /* ignore */ }
+  }
+  function renderBgButton() {
+    var b = $("btnBgMode");
+    if (!b) return;
+    if (bgSupported()) b.classList.add("show"); else b.classList.remove("show");
+    if (bgModeOn) b.classList.add("on"); else b.classList.remove("on");
+    b.setAttribute("aria-pressed", bgModeOn ? "true" : "false");
+    $("btnBgModeLabel").textContent = bgModeOn ? "🌙 2º plano ON" : "🌙 Segundo plano";
+  }
+  function applyBgMode(on, userInitiated) {
+    return Native.call("setBackgroundMode", { enabled: !!on, userInitiated: !!userInitiated }, 8000).then(function (r) {
+      if (r && r.error) throw new Error(String(r.error));
+      return !!(r && r.enabled);
+    });
+  }
+  window.__traderBotNotifyTrade = function (title, body) {
+    try {
+      if (!Native.has("notifyTrade")) return;
+      window.webkit.messageHandlers.notifyTrade.postMessage({ title: String(title || "Trader Bot"), body: String(body || "") });
+    } catch (e) { /* ignore */ }
+  };
+  window.__onBgModeChanged = function (enabled, errMsg) {
+    bgModeOn = !!enabled && !errMsg;
+    renderBgButton();
+  };
+  if ($("btnBgMode")) {
+    $("btnBgMode").addEventListener("click", function () {
+      if (!bgSupported()) {
+        showToast("Segundo plano indisponível: instale o novo TraderBot.ipa (v3.3.0) pelo AltServer uma vez.");
+        return;
+      }
+      var want = !bgModeOn;
+      applyBgMode(want, true).then(function (on) {
+        bgModeOn = on;
+        bgPrefWrite(on);
+        renderBgButton();
+        showToast(on
+          ? "🌙 Segundo plano ON · o bot segue operando com a tela bloqueada e avisa por notificação"
+          : "🌙 Segundo plano OFF");
+      }).catch(function (e) {
+        bgModeOn = false;
+        renderBgButton();
+        showToast("Erro no segundo plano: " + e.message);
+      });
+    });
+  }
+
   async function boot() {
     await Engine.loadState();
-    render();
+    renderBgButton();
+    if (bgSupported() && bgPrefRead()) {
+      try { bgModeOn = await applyBgMode(true, false); } catch (e) { bgModeOn = false; }
+      renderBgButton();
+    }
     updateClock();
     setInterval(updateClock, 1000);
     setInterval(render, 1000);

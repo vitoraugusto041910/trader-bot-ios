@@ -71,6 +71,14 @@ final class TraderBotViewController: UIViewController, WKNavigationDelegate, WKU
         ucc.add(WeakScriptMessageHandler(self), name: "nativeStore")
         ucc.add(WeakScriptMessageHandler(self), name: "nativeKeepAwake")
         ucc.add(WeakScriptMessageHandler(self), name: "checkAndApplyUpdate")
+        // v3.3.0: modo "🌙 Segundo plano" + notificações locais de operações
+        ucc.add(WeakScriptMessageHandler(self), name: "setBackgroundMode")
+        ucc.add(WeakScriptMessageHandler(self), name: "notifyTrade")
+        // Avisa o JS que este .ipa tem suporte nativo ao segundo plano (o botão só aparece com este sinal).
+        let bgSupport = WKUserScript(source: "window.__TRADERBOT_BG_SUPPORTED = true;",
+                                     injectionTime: .atDocumentStart,
+                                     forMainFrameOnly: true)
+        ucc.addUserScript(bgSupport)
         config.userContentController = ucc
 
         let wv = WKWebView(frame: container.bounds, configuration: config)
@@ -198,8 +206,65 @@ final class TraderBotViewController: UIViewController, WKNavigationDelegate, WKU
             }
         case "checkAndApplyUpdate":
             handleUpdate(body)
+        case "setBackgroundMode":
+            handleBackgroundMode(body)
+        case "notifyTrade":
+            handleNotifyTrade(body)
         default:
             break
+        }
+    }
+
+    // MARK: - v3.3.0: segundo plano + notificações
+
+    /// Lê um Bool vindo do JS (aceita Bool/NSNumber ou "1"/"true").
+    private static func boolValue(_ v: Any?) -> Bool {
+        if let b = v as? Bool { return b }
+        if let n = v as? NSNumber { return n.boolValue }
+        if let s = v as? String { return s == "1" || s.lowercased() == "true" }
+        return false
+    }
+
+    /// setBackgroundMode: { id?, enabled: Bool, userInitiated?: Bool }
+    /// Liga/desliga o BackgroundKeeper, responde via __nativeResolve (se houver id) e
+    /// sempre chama window.__onBgModeChanged(enabled, errMsg) para manter a UI em sincronia.
+    private func handleBackgroundMode(_ body: [String: Any]) {
+        let id = body["id"] as? String
+        let enabled = Self.boolValue(body["enabled"])
+        let userInitiated = Self.boolValue(body["userInitiated"])
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            var err: String? = nil
+            if enabled {
+                err = BackgroundKeeper.shared.start()
+                if err == nil && userInitiated {
+                    BackgroundKeeper.shared.requestNotificationAuthorization()
+                }
+            } else {
+                BackgroundKeeper.shared.stop()
+            }
+            let nowOn = enabled && err == nil
+            if let id = id {
+                self.resolve(id: id, ok: true, value: ["enabled": nowOn, "error": err as Any? ?? NSNull()])
+            }
+            self.notifyBgModeChanged(enabled: nowOn, error: err)
+        }
+    }
+
+    private func notifyBgModeChanged(enabled: Bool, error: String?) {
+        let js = "window.__onBgModeChanged && window.__onBgModeChanged(\(enabled ? "true" : "false"), \(Self.jsonLiteral(error as Any? ?? NSNull())));"
+        DispatchQueue.main.async { [weak self] in
+            self?.webView.evaluateJavaScript(js, completionHandler: nil)
+        }
+    }
+
+    /// notifyTrade: { id?, title: String, body: String } — notificação local imediata.
+    private func handleNotifyTrade(_ body: [String: Any]) {
+        let title = (body["title"] as? String) ?? "Trader Bot"
+        let text = (body["body"] as? String) ?? ""
+        BackgroundKeeper.shared.sendNotification(title: title, body: text)
+        if let id = body["id"] as? String {
+            resolve(id: id, ok: true, value: ["sent": true])
         }
     }
 

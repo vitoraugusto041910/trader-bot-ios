@@ -14,6 +14,8 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         window.rootViewController = TraderBotViewController()
         window.makeKeyAndVisible()
         self.window = window
+        // v3.3.0: permite mostrar/ocultar as notificações locais conforme o app estar em primeiro plano.
+        BackgroundKeeper.shared.installNotificationDelegate()
         return true
     }
 

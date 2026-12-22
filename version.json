@@ -1,7 +1,7 @@
 {
-  "version": "3.2.0",
-  "notes": "v3.2.0: seletor de alavancagem XAUUSD (Auto/5x/10x/20x/50x) com liquidação simulada por margem isolada (LIQ no cartão da posição) e stop sempre dentro da liquidação. iPhone: restaura abertura/fechamento LONG/SHORT do XAUUSD.",
+  "version": "3.3.0",
+  "notes": "v3.3.0: iPhone — botão 🌙 Segundo plano (áudio silencioso invisível, sem player na tela bloqueada) para o bot continuar operando com a tela desligada, e notificações na tela bloqueada ao abrir/fechar posição, stop, take profit e liquidação. Requer reinstalar o TraderBot.ipa v3.3.0 pelo AltServer uma vez. Windows inalterado (apenas versão).",
   "ios_html_url": "https://raw.githubusercontent.com/vitoraugusto041910/trader-bot-ios/main/TraderBot/Resources/index.html",
   "windows_exe_url": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/SolanaTrader.exe",
-  "updated_at": "2026-12-21T21:30:00-03:00"
+  "updated_at": "2026-12-21T21:51:43-03:00"
 }
