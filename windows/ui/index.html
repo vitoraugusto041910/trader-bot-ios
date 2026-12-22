@@ -606,7 +606,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85">v4.2.0</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85">v4.2.1</span>
       <span class="pill-paper" id="modePill">PAPER</span>
     </div>
     <div class="top-right">
@@ -1660,7 +1660,10 @@
       pill.textContent = "DESCONECTADA";
       pill.className = "mexc-pill off";
     }
-    $("mexcBal").textContent = mexc.connected ? ("Saldo MEXC: $" + Number(mexc.available_usdt || 0).toFixed(2) + " USDT") : "Saldo MEXC: --";
+    var mexcBal = Number(mexc.available_usdt || 0);
+    if (!(mexcBal > 0) && Number(mexc.equity_usdt || 0) > 0) mexcBal = Number(mexc.equity_usdt);
+    if (!(mexcBal > 0) && state && Number(state.real_equity_usd || 0) > 0) mexcBal = Number(state.real_equity_usd);
+    $("mexcBal").textContent = (mexc.connected || mexcBal > 0) ? ("Saldo MEXC: $" + mexcBal.toFixed(2) + " USDT") : "Saldo MEXC: --";
     if (!mexcFormDirty) {
       if (mexc.api_key_tail && !$("mexcApiKey").value) $("mexcApiKey").placeholder = "••••" + mexc.api_key_tail;
       $("mexcSecret").placeholder = mexc.has_secret ? "•••• (salva)" : "cole a secret";
@@ -1736,7 +1739,7 @@
   if ($("btnUpdate")) $("btnUpdate").addEventListener("click", onUpdateClick);
 
   // ---------------- Botão ↻ Atualizar (auto-update do .exe via /api/update/*) ----------------
-  var APP_VERSION = "4.2.0";
+  var APP_VERSION = "4.2.1";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 

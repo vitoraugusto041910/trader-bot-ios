@@ -24,6 +24,9 @@ func TestProfileTable(t *testing.T) {
 	if cons.MinBuyScore != 74 || med.MinBuyScore != 65 || agg.MinBuyScore != 56 {
 		t.Fatalf("minBuyScore: %v %v %v", cons.MinBuyScore, med.MinBuyScore, agg.MinBuyScore)
 	}
+	if !approx(agg.MinRR, 0.85) || !approx(med.MinRR, 1.05) || cons.MinRR < 1.20 {
+		t.Fatalf("minRR: arriscado=%.2f mediano=%.2f conservador=%.2f", agg.MinRR, med.MinRR, cons.MinRR)
+	}
 	if !approx(cons.MaxSpreadPct, 0.25) || !approx(med.MaxSpreadPct, 0.30) || !approx(agg.MaxSpreadPct, 0.35) {
 		t.Fatalf("spreads: %v %v %v", cons.MaxSpreadPct, med.MaxSpreadPct, agg.MaxSpreadPct)
 	}

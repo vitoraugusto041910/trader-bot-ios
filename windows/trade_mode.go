@@ -91,13 +91,14 @@ func (e *Engine) refreshRealBalance(force bool) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
-	_, equity, err := client.getUSDT(ctx)
+	avail, equity, err := client.getUSDT(ctx)
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if err != nil {
 		e.mexcLastError = err.Error()
 		return
 	}
+	e.mexcAvailable = avail
 	e.noteRealEquityLocked(equity)
 	e.mexcConnected = true
 	e.saveStateLocked()

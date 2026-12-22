@@ -3,6 +3,7 @@ package main
 import (
 	"math"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -113,6 +114,13 @@ func TestSupportResistanceAndRRGate(t *testing.T) {
 	an := AnalyzeChart(c1h, c15, c15, now, 0.15, true, profileFor(ProfileMedium), false, 0)
 	if an.ShouldBuy {
 		t.Fatalf("expected buy blocked right below resistance (RR=%v, DistRes=%v)", an.RRRatio, an.DistResPct)
+	}
+	if an.RRRatio < profileFor(ProfileMedium).MinRR && !strings.Contains(an.Reason, "1.05x") {
+		t.Fatalf("Mediano deve citar o mínimo 1.05x, reason=%s rr=%.2f", an.Reason, an.RRRatio)
+	}
+	agg := AnalyzeChart(c1h, c15, c15, now, 0.15, true, profileFor(ProfileAggressive), false, 0)
+	if agg.RRRatio < profileFor(ProfileAggressive).MinRR && !strings.Contains(agg.Reason, "0.85x") {
+		t.Fatalf("Arriscado deve citar o mínimo 0.85x, reason=%s rr=%.2f", agg.Reason, agg.RRRatio)
 	}
 }
 

@@ -57,7 +57,7 @@ var riskProfiles = map[string]RiskProfile{
 	ProfileMedium: {
 		ID: ProfileMedium, Label: "Mediano", Abbr: "Med.",
 		SizePct: 20, MaxOpen: 2, MaxSpreadPct: 0.30,
-		MinBuyScore: 65, MinRR: 1.25, MaxRSI: 72, MinShortRSI: 28,
+		MinBuyScore: 65, MinRR: 1.05, MaxRSI: 72, MinShortRSI: 28,
 		SLMinPct: 2.2, SLMaxPct: 5.0, ATRMult: 2.0,
 		TrailActPct: 3.0, TrailDistPct: 1.6,
 		CooldownMin: 30, MaxHoldMin: 36 * 60,
@@ -70,7 +70,7 @@ var riskProfiles = map[string]RiskProfile{
 	ProfileAggressive: {
 		ID: ProfileAggressive, Label: "Arriscado", Abbr: "Arrisc.",
 		SizePct: 30, MaxOpen: 3, MaxSpreadPct: 0.35,
-		MinBuyScore: 56, MinRR: 1.05, MaxRSI: 75, MinShortRSI: 26,
+		MinBuyScore: 56, MinRR: 0.85, MaxRSI: 75, MinShortRSI: 26,
 		SLMinPct: 2.8, SLMaxPct: 6.5, ATRMult: 2.2,
 		TrailActPct: 3.8, TrailDistPct: 2.0,
 		CooldownMin: 15, MaxHoldMin: 48 * 60,

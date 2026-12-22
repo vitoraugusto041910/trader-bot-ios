@@ -663,7 +663,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v4.2.0</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v4.2.1</span>
       <span class="pill-paper" id="modePill">PAPER</span>
     </div>
     <div class="top-right">
@@ -943,7 +943,7 @@
     medium: {
       id: "medium", label: "Mediano", abbr: "Med.",
       size_pct: 20, max_open: 2, max_spread_pct: 0.30,
-      min_buy_score: 65, min_rr: 1.25, max_rsi: 72,
+      min_buy_score: 65, min_rr: 1.05, max_rsi: 72,
       sl_min_pct: 2.2, sl_max_pct: 5.0, atr_mult: 2.0,
       trail_act_pct: 3.0, trail_dist_pct: 1.6,
       cooldown_min: 30, max_hold_min: 36 * 60,
@@ -955,7 +955,7 @@
     aggressive: {
       id: "aggressive", label: "Arriscado", abbr: "Arrisc.",
       size_pct: 30, max_open: 3, max_spread_pct: 0.35,
-      min_buy_score: 56, min_rr: 1.05, max_rsi: 75,
+      min_buy_score: 56, min_rr: 0.85, max_rsi: 75,
       sl_min_pct: 2.8, sl_max_pct: 6.5, atr_mult: 2.2,
       trail_act_pct: 3.8, trail_dist_pct: 2.0,
       cooldown_min: 15, max_hold_min: 48 * 60,
@@ -4415,7 +4415,9 @@
       if (st.live_enabled && st.connected) { $("mexcPill").textContent = "AO VIVO NA MEXC"; $("mexcPill").className = "mexc-pill live"; }
       else if (st.connected) { $("mexcPill").textContent = "TESTADA (PAPER)"; $("mexcPill").className = "mexc-pill paper"; }
       else { $("mexcPill").textContent = "DESCONECTADA"; $("mexcPill").className = "mexc-pill off"; }
-      if ($("mexcBal")) $("mexcBal").textContent = st.connected ? ("Saldo MEXC: $" + Number(st.available_usdt || 0).toFixed(2) + " USDT") : "Saldo MEXC: --";
+      var mexcBal = Number(st.available_usdt || 0);
+      if (!(mexcBal > 0) && Number(st.equity_usdt || 0) > 0) mexcBal = Number(st.equity_usdt);
+      if ($("mexcBal")) $("mexcBal").textContent = (st.connected || mexcBal > 0) ? ("Saldo MEXC: $" + mexcBal.toFixed(2) + " USDT") : "Saldo MEXC: --";
       if ($("mexcSecret") && st.has_secret) $("mexcSecret").placeholder = "•••• (salva)";
       if ($("btnMexcClose")) $("btnMexcClose").hidden = !(st.live_enabled && st.connected);
       var logs = st.logs || [];
@@ -4504,7 +4506,7 @@
     runCycle();
   });
 
-  var APP_VERSION = "4.2.0";
+  var APP_VERSION = "4.2.1";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 

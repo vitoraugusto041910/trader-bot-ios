@@ -64,6 +64,9 @@ func TestTradeModeSwitchAndRealBalance(t *testing.T) {
 	if st.RealEquityUSD != 8.66 || st.RealStartingUSD != 8.66 || st.RealPnLUSD != 0 {
 		t.Fatalf("saldo real: equity=%.2f start=%.2f pnl=%.2f", st.RealEquityUSD, st.RealStartingUSD, st.RealPnLUSD)
 	}
+	if !st.MEXC.Connected || st.MEXC.AvailableUSDT != 8.66 || st.MEXC.EquityUSDT != 8.66 {
+		t.Fatalf("cartão MEXC deveria mostrar o saldo ao vivo: %+v", st.MEXC)
+	}
 	e.noteRealEquityLocked(10.16)
 	st = e.Status()
 	if st.RealPnLUSD < 1.49 || st.RealPnLUSD > 1.51 {
