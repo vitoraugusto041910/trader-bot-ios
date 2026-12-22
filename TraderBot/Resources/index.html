@@ -634,7 +634,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v3.6.0</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v3.7.0</span>
       <span class="pill-paper">PAPER</span>
     </div>
     <div class="top-right">
@@ -686,6 +686,7 @@
       <label class="profit-label" for="profitTarget">Limitador de ganhos (meta diária USD)</label>
       <input id="profitTarget" type="number" min="0" step="1" value="0" title="0 desliga o limitador">
       <button type="button" id="btnProfitSave">Salvar meta</button>
+      <label class="profit-label"><input id="profitSmart" type="checkbox" checked> Meta inteligente (trailing)</label>
       <button type="button" id="btnProfitResume" hidden>Retomar hoje</button>
     </div>
     <div id="profitProgress" class="profit-progress">Meta diária desligada</div>
@@ -2493,7 +2494,8 @@
     sessionStartTS: nowUnix(), lastCycleTS: 0, cycleCount: 0, activeStage: "Idle",
     connected: false, lastError: "", pairs: {},
     dynTokens: [], watchedTokens: [], dexMeta: {}, dexRadar: { active: false, count: 0, last_scan_at: 0 },
-    dailyProfitTarget: 0, profitLockDay: "", profitResumeDay: "", profitNotifyDay: "", profitHitPnL: 0
+    dailyProfitTarget: 0, profitSmart: true, profitLockDay: "", profitResumeDay: "", profitNotifyDay: "", profitHitPnL: 0,
+    profitPeakUSD: 0, profitPeakDay: "", profitTrailDay: "", profitFloorUSD: 0
   };
   ALL_TOKENS.forEach(function (t) {
     E.pairs[t.symbol] = {
@@ -2521,6 +2523,11 @@
       cooldown_until: E.cooldownUntil, session_start_ts: E.sessionStartTS, forex_leverage: normalizeForexLeverageSetting(E.forexLeverage),
       dex_watch: E.watchedTokens || [],
       daily_profit_target_usd: Number(E.dailyProfitTarget || 0),
+      daily_profit_smart_trailing: E.profitSmart !== false,
+      daily_profit_peak_usd: Number(E.profitPeakUSD || 0),
+      daily_profit_peak_day: E.profitPeakDay || "",
+      profit_trail_day: E.profitTrailDay || "",
+      profit_floor_usd: Number(E.profitFloorUSD || 0),
       profit_lock_day: E.profitLockDay || "",
       profit_resume_day: E.profitResumeDay || "",
       profit_notify_day: E.profitNotifyDay || "",
@@ -2556,6 +2563,11 @@
       if (ps.banner && ps.banner.text && ps.version >= STATE_VERSION) E.banner = ps.banner;
       if (ps.session_start_ts > 0) E.sessionStartTS = ps.session_start_ts;
       E.dailyProfitTarget = Number(ps.daily_profit_target_usd || 0);
+      E.profitSmart = ps.daily_profit_smart_trailing !== false;
+      E.profitPeakUSD = Number(ps.daily_profit_peak_usd || 0);
+      E.profitPeakDay = ps.daily_profit_peak_day || "";
+      E.profitTrailDay = ps.profit_trail_day || "";
+      E.profitFloorUSD = Number(ps.profit_floor_usd || 0);
       E.profitLockDay = ps.profit_lock_day || "";
       E.profitResumeDay = ps.profit_resume_day || "";
       E.profitNotifyDay = ps.profit_notify_day || "";
@@ -2709,6 +2721,8 @@
     var today = localDayKey();
     if (E.profitLockDay && E.profitLockDay !== today) { E.profitLockDay = ""; E.profitHitPnL = 0; }
     if (E.profitResumeDay && E.profitResumeDay !== today) E.profitResumeDay = "";
+    if (E.profitPeakDay && E.profitPeakDay !== today) { E.profitPeakDay = ""; E.profitPeakUSD = 0; E.profitFloorUSD = 0; }
+    if (E.profitTrailDay && E.profitTrailDay !== today) { E.profitTrailDay = ""; E.profitFloorUSD = 0; }
   }
   function profitLockedNow() {
     refreshProfitDay();
@@ -2738,20 +2752,78 @@
       setTimeout(function () { try { osc.stop(); ctx.close(); } catch (e) {} }, 280);
     } catch (e) { /* ignore */ }
   }
+  function profitFloorJS(target, peak) {
+    var floor = target;
+    if (peak > target) floor = target + 0.70 * (peak - target);
+    return floor < target ? target : floor;
+  }
+  function analysisOf(sym) {
+    var ps = E.pairs && E.pairs[sym];
+    return ps && ps.analysis ? ps.analysis : null;
+  }
+  function trendAgainstPos(pos) {
+    var an = analysisOf(pos.symbol);
+    if (!an) return false;
+    if (an.should_sell) return true;
+    if (an.verdict === "VENDER" || an.verdict === "FECHAR" || an.verdict === "EVITAR") return true;
+    var short = pos.side === "SHORT";
+    if (short) return an.trend_1h === "Alta" || an.structure_15m === "Alta";
+    return an.trend_1h === "Baixa" || an.structure_15m === "Baixa";
+  }
+  function trendFavorablePos(pos) {
+    var an = analysisOf(pos.symbol);
+    if (!an || trendAgainstPos(pos)) return false;
+    if (pos.side === "SHORT") return an.trend_1h === "Baixa" || an.structure_15m === "Baixa";
+    return an.trend_1h === "Alta" || an.structure_15m === "Alta";
+  }
+  function anyTrendAgainst() {
+    return (E.positions || []).some(trendAgainstPos);
+  }
+  function allTrendsFavorable() {
+    var ps = E.positions || [];
+    return ps.length > 0 && ps.every(trendFavorablePos);
+  }
   async function enforceProfitTarget() {
     refreshProfitDay();
     var target = Number(E.dailyProfitTarget || 0);
     var today = localDayKey();
     if (!(target > 0) || E.profitResumeDay === today) return;
     var total = dailyPnLNow();
-    if (total + 1e-9 < target) return;
+    if (E.profitPeakDay !== today) { E.profitPeakDay = today; E.profitPeakUSD = total; }
+    else if (total > Number(E.profitPeakUSD || 0)) E.profitPeakUSD = total;
     var already = profitLockedNow();
+    var reason = "META DIÁRIA";
+    var open = (E.positions || []).length > 0;
+    if (E.profitSmart !== false) {
+      var near = target * 0.90;
+      var pull = target * 0.04;
+      if (!already && open && total + 1e-9 >= near && total + 1e-9 < target) {
+        if (anyTrendAgainst() || (Number(E.profitPeakUSD || 0) + 1e-9 >= near && Number(E.profitPeakUSD || 0) - total + 1e-9 >= pull)) {
+          reason = "META INTELIGENTE (PROTEÇÃO)";
+        } else {
+          saveState(); changed(); return;
+        }
+      } else if (total + 1e-9 >= target || E.profitTrailDay === today) {
+        E.profitTrailDay = today;
+        E.profitFloorUSD = profitFloorJS(target, Number(E.profitPeakUSD || 0));
+        var floorHit = total + 1e-9 < target || (Number(E.profitPeakUSD || 0) > target + 1e-9 && total <= E.profitFloorUSD + 1e-9);
+        if (open && allTrendsFavorable() && !floorHit && total + 1e-9 >= target) {
+          E.banner = { kind: "buy", text: "Trailing da meta ativo · Piso garantido: +$" + E.profitFloorUSD.toFixed(2), ts: nowUnix() };
+          saveState(); changed(); return;
+        }
+        if (open) reason = "META INTELIGENTE (TRAILING)";
+      } else {
+        saveState(); return;
+      }
+    } else if (total + 1e-9 < target) {
+      return;
+    }
     var ids = (E.positions || []).map(function (p) { return { id: p.id, px: p.current_price || p.entry_price }; });
     E.profitLockDay = today;
     E.running = false;
     E.activeStage = "Idle";
     for (var i = 0; i < ids.length; i++) {
-      try { await executeClose(ids[i].id, "META DIÁRIA", ids[i].px); } catch (e) { /* ignore */ }
+      try { await executeClose(ids[i].id, reason, ids[i].px); } catch (e) { /* ignore */ }
     }
     var lockedPnL = dailyPnLNow();
     if (lockedPnL < total) lockedPnL = total;
@@ -2768,7 +2840,7 @@
 
   async function executeOpen(tok, side, amountUSD, strategy, reason, slPct, tpPct, trailAct, trailDist, maxHoldMin, fallbackSpot) {
     refreshProfitDay();
-    if (profitLockedNow()) throw new Error("meta diária batida · novas entradas bloqueadas até amanhã ou Retomar hoje");
+    if (profitLockedNow() || (E.profitSmart !== false && E.profitTrailDay === localDayKey() && E.profitResumeDay !== localDayKey())) throw new Error("meta diária batida · novas entradas bloqueadas até amanhã ou Retomar hoje");
     if (side !== "SHORT") side = "LONG";
     var isFx = isForexToken(tok);
     if (!isFx) side = "LONG";
@@ -3307,8 +3379,12 @@
       trades: E.trades.slice(), feed: E.feed.slice(),
       dex_radar: E.dexRadar || { active: false, count: 0, last_scan_at: 0 },
       daily_profit_target_usd: Number(E.dailyProfitTarget || 0),
+      daily_profit_smart_trailing: E.profitSmart !== false,
       daily_pnl_usd: dailyPnLNow(),
-      profit_locked: profitLockedNow()
+      daily_profit_peak_usd: Number(E.profitPeakUSD || 0),
+      profit_locked: profitLockedNow(),
+      profit_trailing: E.profitTrailDay === localDayKey() && !profitLockedNow(),
+      profit_floor_usd: Number(E.profitFloorUSD || 0)
     };
   }
 
@@ -3943,7 +4019,10 @@
     var target = Number(st.daily_profit_target_usd || 0);
     var pnl = Number(st.daily_pnl_usd || 0);
     if ($("profitTarget") && !profitInputDirtyIOS) $("profitTarget").value = target > 0 ? String(target) : "0";
-    $("profitProgress").textContent = target > 0
+    if ($("profitSmart") && !profitInputDirtyIOS) $("profitSmart").checked = st.daily_profit_smart_trailing !== false;
+    if (st.profit_trailing) {
+      $("profitProgress").textContent = "Trailing da meta ativo · Piso garantido: +$" + Number(st.profit_floor_usd || target).toFixed(2);
+    } else $("profitProgress").textContent = target > 0
       ? ("Meta hoje: " + (pnl >= 0 ? "+" : "-") + "$" + Math.abs(pnl).toFixed(2) + " / $" + target.toFixed(2))
       : "Meta diária desligada";
     $("profitProgress").className = "profit-progress" + (st.profit_locked ? " hit" : "");
@@ -3952,10 +4031,12 @@
     if (!st.profit_locked) profitChimedIOS = false;
   }
   if ($("profitTarget")) $("profitTarget").addEventListener("input", function () { profitInputDirtyIOS = true; });
+  if ($("profitSmart")) $("profitSmart").addEventListener("change", function () { profitInputDirtyIOS = true; });
   if ($("btnProfitSave")) $("btnProfitSave").addEventListener("click", async function () {
     var v = Number(($("profitTarget") && $("profitTarget").value) || 0);
     if (!isFinite(v) || v < 0) { showToast("Meta inválida"); return; }
     E.dailyProfitTarget = v;
+    E.profitSmart = !!($("profitSmart") && $("profitSmart").checked);
     profitInputDirtyIOS = false;
     saveState();
     await enforceProfitTarget();
@@ -3965,6 +4046,10 @@
   if ($("btnProfitResume")) $("btnProfitResume").addEventListener("click", function () {
     E.profitResumeDay = localDayKey();
     E.profitLockDay = "";
+    E.profitTrailDay = "";
+    E.profitFloorUSD = 0;
+    E.profitPeakUSD = 0;
+    E.profitPeakDay = "";
     E.running = true;
     E.banner = { kind: "scan", text: "Limitador liberado para hoje · o bot voltou a operar", ts: nowUnix() };
     pushFeed("META", "DIA", "Retomada manual do limitador de ganhos", "LIVE", "blue");
@@ -3974,7 +4059,7 @@
     runCycle();
   });
 
-  var APP_VERSION = "3.6.0";
+  var APP_VERSION = "3.7.0";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 

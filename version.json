@@ -1,7 +1,7 @@
 {
-  "version": "3.6.0",
-  "notes": "v3.6.0: limitador de ganhos com meta diária em USD. Ao bater a meta, o bot fecha as posições, pausa até o dia seguinte e avisa. Retomar hoje libera a operação se você quiser continuar.",
+  "version": "3.7.0",
+  "notes": "v3.7.0: Meta inteligente (trailing) no limitador de ganhos. Perto da meta, protege o lucro se a tendência virar ou o PnL recuar. Acima da meta, bloqueia novas entradas, deixa a posição correr com piso que não volta abaixo da meta e fecha no recuo. O interruptor desliga o trailing e volta à meta fixa.",
   "ios_html_url": "https://raw.githubusercontent.com/vitoraugusto041910/trader-bot-ios/main/TraderBot/Resources/index.html",
   "windows_exe_url": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/SolanaTrader.exe",
-  "updated_at": "2026-12-22T14:50:00-03:00"
+  "updated_at": "2026-12-22T15:40:00-03:00"
 }

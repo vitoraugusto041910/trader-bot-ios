@@ -63,11 +63,16 @@ type Engine struct {
 	dexScanAt     time.Time
 
 	dailyProfitTarget float64
+	profitSmart       bool
 	profitLockDay     string
 	profitResumeDay   string
 	profitNotifyDay   string
 	profitHitPnL      float64
 	profitClosing     bool
+	profitPeakUSD     float64
+	profitPeakDay     string
+	profitTrailDay    string
+	profitFloorUSD    float64
 }
 
 func NewEngine() *Engine {
@@ -109,6 +114,7 @@ func NewEngine() *Engine {
 	e.mexcClient = NewMEXCClient("", "")
 	e.dex = NewDexScreenerClient()
 	e.dexMeta = map[string]DexCandidate{}
+	e.profitSmart = true
 	e.loadState()
 	go e.backgroundLoop()
 	go e.RefreshMarketOnly()
@@ -231,6 +237,14 @@ func (e *Engine) loadState() {
 		e.ensurePairLocked(tok, c, true)
 	}
 	e.dailyProfitTarget = ps.DailyProfitTargetUSD
+	e.profitSmart = true
+	if ps.DailyProfitSmartTrailing != nil {
+		e.profitSmart = *ps.DailyProfitSmartTrailing
+	}
+	e.profitPeakUSD = ps.DailyProfitPeakUSD
+	e.profitPeakDay = ps.DailyProfitPeakDay
+	e.profitTrailDay = ps.ProfitTrailDay
+	e.profitFloorUSD = ps.ProfitFloorUSD
 	e.profitLockDay = ps.ProfitLockDay
 	e.profitResumeDay = ps.ProfitResumeDay
 	e.profitNotifyDay = ps.ProfitNotifyDay
@@ -243,29 +257,34 @@ func (e *Engine) loadState() {
 
 func (e *Engine) saveStateLocked() {
 	ps := PersistedState{
-		CashUSD:              e.cashUSD,
-		StartingUSD:          e.startingUSD,
-		Universe:             e.universe,
-		Mode:                 ChartMode,
-		Profile:              normalizeProfile(e.profile),
-		Positions:            e.positions,
-		Trades:               e.trades,
-		Feed:                 e.feed,
-		Counters:             e.counters,
-		Banner:               e.banner,
-		CooldownUntil:        e.cooldownUntil,
-		SessionStartTS:       e.sessionStartTS,
-		ForexLeverage:        normalizeForexLeverageSetting(e.forexLeverage),
-		MEXC:                 e.mexcCfg,
-		MEXCDayKey:           e.mexcDayKey,
-		MEXCDayStartEquity:   e.mexcDayStartEquity,
-		DexWatch:             e.watchedCandidatesLocked(),
-		DailyProfitTargetUSD: e.dailyProfitTarget,
-		ProfitLockDay:        e.profitLockDay,
-		ProfitResumeDay:      e.profitResumeDay,
-		ProfitNotifyDay:      e.profitNotifyDay,
-		ProfitHitPnL:         e.profitHitPnL,
-		Version:              StateVersion,
+		CashUSD:                  e.cashUSD,
+		StartingUSD:              e.startingUSD,
+		Universe:                 e.universe,
+		Mode:                     ChartMode,
+		Profile:                  normalizeProfile(e.profile),
+		Positions:                e.positions,
+		Trades:                   e.trades,
+		Feed:                     e.feed,
+		Counters:                 e.counters,
+		Banner:                   e.banner,
+		CooldownUntil:            e.cooldownUntil,
+		SessionStartTS:           e.sessionStartTS,
+		ForexLeverage:            normalizeForexLeverageSetting(e.forexLeverage),
+		MEXC:                     e.mexcCfg,
+		MEXCDayKey:               e.mexcDayKey,
+		MEXCDayStartEquity:       e.mexcDayStartEquity,
+		DexWatch:                 e.watchedCandidatesLocked(),
+		DailyProfitTargetUSD:     e.dailyProfitTarget,
+		DailyProfitSmartTrailing: boolPtr(e.profitSmart),
+		DailyProfitPeakUSD:       e.profitPeakUSD,
+		DailyProfitPeakDay:       e.profitPeakDay,
+		ProfitTrailDay:           e.profitTrailDay,
+		ProfitFloorUSD:           e.profitFloorUSD,
+		ProfitLockDay:            e.profitLockDay,
+		ProfitResumeDay:          e.profitResumeDay,
+		ProfitNotifyDay:          e.profitNotifyDay,
+		ProfitHitPnL:             e.profitHitPnL,
+		Version:                  StateVersion,
 	}
 	data, err := json.MarshalIndent(ps, "", "  ")
 	if err != nil {
@@ -982,8 +1001,9 @@ func (e *Engine) executeOpen(tok TokenConfig, side string, amountUSD float64, st
 	e.mu.Lock()
 	e.refreshProfitDayLocked(profitNow())
 	locked := e.profitLockedLocked(profitNow())
+	trailBlock := e.profitSmart && e.profitTrailDay == localDayKey(profitNow()) && e.profitResumeDay != localDayKey(profitNow())
 	e.mu.Unlock()
-	if locked {
+	if locked || trailBlock {
 		return nil, fmt.Errorf("meta diária batida · novas entradas bloqueadas até amanhã ou Retomar hoje")
 	}
 	if side != SideShort {
@@ -1436,6 +1456,10 @@ func (e *Engine) Status() StatusResponse {
 		DexRadar:         e.dexRadar,
 	}
 	st.DailyProfitTargetUSD, st.DailyPnLUSD, st.ProfitLocked = e.profitStatusLocked()
+	st.DailyProfitSmartTrailing = e.profitSmart
+	st.DailyProfitPeakUSD = e.profitPeakUSD
+	st.ProfitTrailing = e.profitTrailDay == localDayKey(profitNow()) && !st.ProfitLocked
+	st.ProfitFloorUSD = e.profitFloorUSD
 	return st
 }
 

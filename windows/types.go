@@ -182,66 +182,75 @@ type Counters struct {
 }
 
 type PersistedState struct {
-	CashUSD              float64          `json:"cash_usd"`
-	StartingUSD          float64          `json:"starting_usd"`
-	Universe             string           `json:"universe"`           // "memecoins", "majors", "all", "forex"
-	Mode                 string           `json:"mode,omitempty"`     // "chart"
-	Strategy             string           `json:"strategy,omitempty"` // legacy field ignored on load
-	Profile              string           `json:"profile,omitempty"`  // "conservative", "medium", "aggressive"
-	Positions            []Position       `json:"positions"`
-	Trades               []TradeRecord    `json:"trades"`
-	Feed                 []FeedEvent      `json:"feed"`
-	Counters             Counters         `json:"counters"`
-	Banner               BannerState      `json:"banner"`
-	CooldownUntil        map[string]int64 `json:"cooldown_until,omitempty"`
-	SessionStartTS       int64            `json:"session_start_ts"`
-	ForexLeverage        float64          `json:"forex_leverage,omitempty"` // v3.2: 0 = Auto (perfil), ou 5/10/20/50/100/1000
-	MEXC                 MEXCConfig       `json:"mexc,omitempty"`           // v3.4: chaves ficam só no disco local
-	MEXCDayKey           string           `json:"mexc_day_key,omitempty"`
-	MEXCDayStartEquity   float64          `json:"mexc_day_start_equity,omitempty"`
-	DexWatch             []DexCandidate   `json:"dex_watch,omitempty"`
-	DailyProfitTargetUSD float64          `json:"daily_profit_target_usd,omitempty"`
-	ProfitLockDay        string           `json:"profit_lock_day,omitempty"`
-	ProfitResumeDay      string           `json:"profit_resume_day,omitempty"`
-	ProfitNotifyDay      string           `json:"profit_notify_day,omitempty"`
-	ProfitHitPnL         float64          `json:"profit_hit_pnl,omitempty"`
-	Version              int              `json:"version"` // 4 = v3.1 Análise Gráfica + XAUUSD Forex/MT5
+	CashUSD                  float64          `json:"cash_usd"`
+	StartingUSD              float64          `json:"starting_usd"`
+	Universe                 string           `json:"universe"`           // "memecoins", "majors", "all", "forex"
+	Mode                     string           `json:"mode,omitempty"`     // "chart"
+	Strategy                 string           `json:"strategy,omitempty"` // legacy field ignored on load
+	Profile                  string           `json:"profile,omitempty"`  // "conservative", "medium", "aggressive"
+	Positions                []Position       `json:"positions"`
+	Trades                   []TradeRecord    `json:"trades"`
+	Feed                     []FeedEvent      `json:"feed"`
+	Counters                 Counters         `json:"counters"`
+	Banner                   BannerState      `json:"banner"`
+	CooldownUntil            map[string]int64 `json:"cooldown_until,omitempty"`
+	SessionStartTS           int64            `json:"session_start_ts"`
+	ForexLeverage            float64          `json:"forex_leverage,omitempty"` // v3.2: 0 = Auto (perfil), ou 5/10/20/50/100/1000
+	MEXC                     MEXCConfig       `json:"mexc,omitempty"`           // v3.4: chaves ficam só no disco local
+	MEXCDayKey               string           `json:"mexc_day_key,omitempty"`
+	MEXCDayStartEquity       float64          `json:"mexc_day_start_equity,omitempty"`
+	DexWatch                 []DexCandidate   `json:"dex_watch,omitempty"`
+	DailyProfitTargetUSD     float64          `json:"daily_profit_target_usd,omitempty"`
+	DailyProfitSmartTrailing *bool            `json:"daily_profit_smart_trailing,omitempty"`
+	DailyProfitPeakUSD       float64          `json:"daily_profit_peak_usd,omitempty"`
+	DailyProfitPeakDay       string           `json:"daily_profit_peak_day,omitempty"`
+	ProfitTrailDay           string           `json:"profit_trail_day,omitempty"`
+	ProfitFloorUSD           float64          `json:"profit_floor_usd,omitempty"`
+	ProfitLockDay            string           `json:"profit_lock_day,omitempty"`
+	ProfitResumeDay          string           `json:"profit_resume_day,omitempty"`
+	ProfitNotifyDay          string           `json:"profit_notify_day,omitempty"`
+	ProfitHitPnL             float64          `json:"profit_hit_pnl,omitempty"`
+	Version                  int              `json:"version"` // 4 = v3.1 Análise Gráfica + XAUUSD Forex/MT5
 }
 
 type StatusResponse struct {
-	Running              bool           `json:"running"`
-	Universe             string         `json:"universe"`
-	Mode                 string         `json:"mode"`
-	Profile              string         `json:"profile"`
-	SolGateOK            bool           `json:"sol_gate_ok"`
-	SolGateNote          string         `json:"sol_gate_note"`
-	ForexClosed          bool           `json:"forex_closed"`
-	MT5BridgeURL         string         `json:"mt5_bridge_url,omitempty"`
-	ForexLeverage        float64        `json:"forex_leverage"`           // v3.2: configuração (0 = Auto)
-	ForexLeverageEff     float64        `json:"forex_leverage_effective"` // v3.2: alavancagem das novas posições XAUUSD
-	CashUSD              float64        `json:"cash_usd"`
-	EquityUSD            float64        `json:"equity_usd"`
-	StartingUSD          float64        `json:"starting_usd"`
-	TotalPnLUSD          float64        `json:"total_pnl_usd"`
-	Multiple             float64        `json:"multiple"`
-	SessionStartTS       int64          `json:"session_start_ts"`
-	ServerTimeTS         int64          `json:"server_time_ts"`
-	LastCycleTS          int64          `json:"last_cycle_ts"`
-	CycleCount           int            `json:"cycle_count"`
-	ActiveStage          string         `json:"active_stage"` // Scout, Filter, Analyst, Sniper, Exit, Idle
-	Connected            bool           `json:"connected"`
-	LastError            string         `json:"last_error"`
-	Banner               BannerState    `json:"banner"`
-	Counters             Counters       `json:"counters"`
-	Pairs                []PairSnapshot `json:"pairs"`
-	Positions            []Position     `json:"positions"`
-	Trades               []TradeRecord  `json:"trades"`
-	Feed                 []FeedEvent    `json:"feed"`
-	MEXC                 MEXCStatus     `json:"mexc"`
-	DexRadar             DexRadarStatus `json:"dex_radar"`
-	DailyProfitTargetUSD float64        `json:"daily_profit_target_usd"`
-	DailyPnLUSD          float64        `json:"daily_pnl_usd"`
-	ProfitLocked         bool           `json:"profit_locked"`
+	Running                  bool           `json:"running"`
+	Universe                 string         `json:"universe"`
+	Mode                     string         `json:"mode"`
+	Profile                  string         `json:"profile"`
+	SolGateOK                bool           `json:"sol_gate_ok"`
+	SolGateNote              string         `json:"sol_gate_note"`
+	ForexClosed              bool           `json:"forex_closed"`
+	MT5BridgeURL             string         `json:"mt5_bridge_url,omitempty"`
+	ForexLeverage            float64        `json:"forex_leverage"`           // v3.2: configuração (0 = Auto)
+	ForexLeverageEff         float64        `json:"forex_leverage_effective"` // v3.2: alavancagem das novas posições XAUUSD
+	CashUSD                  float64        `json:"cash_usd"`
+	EquityUSD                float64        `json:"equity_usd"`
+	StartingUSD              float64        `json:"starting_usd"`
+	TotalPnLUSD              float64        `json:"total_pnl_usd"`
+	Multiple                 float64        `json:"multiple"`
+	SessionStartTS           int64          `json:"session_start_ts"`
+	ServerTimeTS             int64          `json:"server_time_ts"`
+	LastCycleTS              int64          `json:"last_cycle_ts"`
+	CycleCount               int            `json:"cycle_count"`
+	ActiveStage              string         `json:"active_stage"` // Scout, Filter, Analyst, Sniper, Exit, Idle
+	Connected                bool           `json:"connected"`
+	LastError                string         `json:"last_error"`
+	Banner                   BannerState    `json:"banner"`
+	Counters                 Counters       `json:"counters"`
+	Pairs                    []PairSnapshot `json:"pairs"`
+	Positions                []Position     `json:"positions"`
+	Trades                   []TradeRecord  `json:"trades"`
+	Feed                     []FeedEvent    `json:"feed"`
+	MEXC                     MEXCStatus     `json:"mexc"`
+	DexRadar                 DexRadarStatus `json:"dex_radar"`
+	DailyProfitTargetUSD     float64        `json:"daily_profit_target_usd"`
+	DailyProfitSmartTrailing bool           `json:"daily_profit_smart_trailing"`
+	DailyPnLUSD              float64        `json:"daily_pnl_usd"`
+	DailyProfitPeakUSD       float64        `json:"daily_profit_peak_usd"`
+	ProfitLocked             bool           `json:"profit_locked"`
+	ProfitTrailing           bool           `json:"profit_trailing"`
+	ProfitFloorUSD           float64        `json:"profit_floor_usd"`
 }
 
 const (

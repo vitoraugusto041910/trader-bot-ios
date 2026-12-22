@@ -30,6 +30,83 @@ func (e *Engine) refreshProfitDayLocked(now time.Time) {
 	if e.profitResumeDay != "" && e.profitResumeDay != today {
 		e.profitResumeDay = ""
 	}
+	if e.profitPeakDay != "" && e.profitPeakDay != today {
+		e.profitPeakDay = ""
+		e.profitPeakUSD = 0
+		e.profitFloorUSD = 0
+	}
+	if e.profitTrailDay != "" && e.profitTrailDay != today {
+		e.profitTrailDay = ""
+		e.profitFloorUSD = 0
+	}
+}
+
+func boolPtr(v bool) *bool { return &v }
+
+func profitFloor(target, peak float64) float64 {
+	floor := target
+	if peak > target {
+		floor = target + 0.70*(peak-target)
+	}
+	if floor < target {
+		return target
+	}
+	return floor
+}
+
+func (e *Engine) trendAgainstLocked(pos Position) bool {
+	ps := e.pairs[pos.Symbol]
+	if ps == nil || ps.Analysis == nil {
+		return false
+	}
+	an := ps.Analysis
+	if an.ShouldSell {
+		return true
+	}
+	switch an.Verdict {
+	case "VENDER", "FECHAR", "EVITAR":
+		return true
+	}
+	if pos.NormalizedSide() == SideShort {
+		return an.Trend1h == TrendUp || an.Structure15m == TrendUp
+	}
+	return an.Trend1h == TrendDown || an.Structure15m == TrendDown
+}
+
+func (e *Engine) trendFavorableLocked(pos Position) bool {
+	ps := e.pairs[pos.Symbol]
+	if ps == nil || ps.Analysis == nil {
+		return false
+	}
+	if e.trendAgainstLocked(pos) {
+		return false
+	}
+	an := ps.Analysis
+	if pos.NormalizedSide() == SideShort {
+		return an.Trend1h == TrendDown || an.Structure15m == TrendDown
+	}
+	return an.Trend1h == TrendUp || an.Structure15m == TrendUp
+}
+
+func (e *Engine) anyTrendAgainstLocked() bool {
+	for _, pos := range e.positions {
+		if e.trendAgainstLocked(pos) {
+			return true
+		}
+	}
+	return false
+}
+
+func (e *Engine) allTrendsFavorableLocked() bool {
+	if len(e.positions) == 0 {
+		return false
+	}
+	for _, pos := range e.positions {
+		if !e.trendFavorableLocked(pos) {
+			return false
+		}
+	}
+	return true
 }
 
 func (e *Engine) dailyPnLLocked(now time.Time) (realized, unrealized, total float64) {
@@ -60,8 +137,49 @@ func (e *Engine) enforceProfitTarget() {
 		return
 	}
 	_, _, total := e.dailyPnLLocked(now)
+	today := localDayKey(now)
+	if e.profitPeakDay != today {
+		e.profitPeakDay = today
+		e.profitPeakUSD = total
+	} else if total > e.profitPeakUSD {
+		e.profitPeakUSD = total
+	}
 	already := e.profitLockedLocked(now)
-	if total+1e-9 < target {
+	reason := profitExitReason
+	if e.profitSmart {
+		near := target * 0.90
+		pullback := target * 0.04
+		open := len(e.positions) > 0
+		if !already && open && total+1e-9 >= near && total+1e-9 < target {
+			if e.anyTrendAgainstLocked() || (e.profitPeakUSD+1e-9 >= near && e.profitPeakUSD-total+1e-9 >= pullback) {
+				reason = "META INTELIGENTE (PROTEÇÃO)"
+			} else {
+				e.saveStateLocked()
+				e.mu.Unlock()
+				return
+			}
+		} else if total+1e-9 >= target || e.profitTrailDay == today {
+			e.profitTrailDay = today
+			e.profitFloorUSD = profitFloor(target, e.profitPeakUSD)
+			floorHit := total+1e-9 < target || (e.profitPeakUSD > target+1e-9 && total <= e.profitFloorUSD+1e-9)
+			if open && e.allTrendsFavorableLocked() && !floorHit && total+1e-9 >= target {
+				e.banner = BannerState{
+					Kind: "buy",
+					Text: fmt.Sprintf("Trailing da meta ativo · Piso garantido: +$%.2f", e.profitFloorUSD),
+					TS:   nowUnix(),
+				}
+				e.saveStateLocked()
+				e.mu.Unlock()
+				return
+			}
+			if open {
+				reason = "META INTELIGENTE (TRAILING)"
+			}
+		} else {
+			e.mu.Unlock()
+			return
+		}
+	} else if total+1e-9 < target {
 		e.mu.Unlock()
 		return
 	}
@@ -82,7 +200,7 @@ func (e *Engine) enforceProfitTarget() {
 	e.mu.Unlock()
 
 	for _, id := range ids {
-		_, _ = e.executeClose(id, profitExitReason, spots[id])
+		_, _ = e.executeClose(id, reason, spots[id])
 	}
 
 	e.mu.Lock()
@@ -123,11 +241,22 @@ func (e *Engine) SetDailyProfitTarget(usd float64) error {
 	return nil
 }
 
+func (e *Engine) SetDailyProfitSmart(on bool) {
+	e.mu.Lock()
+	e.profitSmart = on
+	e.saveStateLocked()
+	e.mu.Unlock()
+}
+
 func (e *Engine) ResumeProfitTargetToday() {
 	e.mu.Lock()
 	today := localDayKey(profitNow())
 	e.profitResumeDay = today
 	e.profitLockDay = ""
+	e.profitTrailDay = ""
+	e.profitFloorUSD = 0
+	e.profitPeakUSD = 0
+	e.profitPeakDay = ""
 	e.running = true
 	e.banner = BannerState{
 		Kind: "scan",
@@ -159,10 +288,14 @@ func registerProfitRoutes(mux *http.ServeMux, engine *Engine) {
 		}
 		var body struct {
 			Target *float64 `json:"daily_profit_target_usd"`
+			Smart  *bool    `json:"daily_profit_smart_trailing"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Target == nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "informe daily_profit_target_usd"})
 			return
+		}
+		if body.Smart != nil {
+			engine.SetDailyProfitSmart(*body.Smart)
 		}
 		if err := engine.SetDailyProfitTarget(*body.Target); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
