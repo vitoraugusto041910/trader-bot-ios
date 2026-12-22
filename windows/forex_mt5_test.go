@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"math"
 	"net/http"
 	"os"
@@ -400,6 +401,126 @@ func TestXAUUSDRegimeBacktest(t *testing.T) {
 	}
 	t.Logf("XAUUSD Regime Backtest PASS: Uptrend(L=%d,S=%d) Downtrend(L=%d,S=%d) Choppy(entries=%d)",
 		upLongs, upShorts, dnLongs, dnShorts, chopEntries)
+}
+
+func newMT5MirrorEngine() *Engine {
+	return &Engine{
+		market:   NewMarketClient(),
+		universe: "forex",
+		mode:     ChartMode,
+		profile:  ProfileMedium,
+		pairs: map[string]*PairSnapshot{
+			"XAUUSD": {
+				Symbol:     "XAUUSD",
+				AssetClass: AssetClassForex,
+				Price:      3600,
+				SpreadPct:  0.02,
+				UpdatedAt:  time.Date(2026, 12, 22, 15, 0, 0, 0, time.UTC).Unix(),
+				Analysis: &ChartAnalysis{
+					Score:    40,
+					Verdict:  VerdictWait,
+					SLPct:    0.50,
+					TPPct:    1.00,
+					Reason:   "aguardando",
+				},
+			},
+		},
+	}
+}
+
+func TestMT5SignalMirrorsOpenPositionAndRecentClose(t *testing.T) {
+	opened := nowUnix() - 40
+
+	eLong := newMT5MirrorEngine()
+	eLong.pairs["XAUUSD"].Analysis.ShouldShort = true
+	eLong.positions = []Position{{
+		ID: "pos-long", Symbol: "XAUUSD", Side: SideLong, AssetClass: AssetClassForex,
+		Leverage: 10, EntryPrice: 3600, StopLoss: 3570, TakeProfit: 3660, OpenedAt: opened,
+	}}
+	sig := eLong.BuildMT5Signal()
+	if sig.Action != "BUY" || sig.Direction != SideLong {
+		t.Fatalf("open LONG must mirror BUY, got %+v", sig)
+	}
+	if sig.SignalID != fmt.Sprintf("xau-%s-BUY-pos-%d", ProfileMedium, opened) {
+		t.Fatalf("LONG signal id = %s", sig.SignalID)
+	}
+	if sig.Score < 65 || sig.Score != 80 {
+		t.Fatalf("score below 65 must be raised to 80, got %d", sig.Score)
+	}
+	if sig.Entry != 3600 || sig.StopLoss != 3570 || sig.TakeProfit != 3660 || sig.Leverage != 10 {
+		t.Fatalf("LONG levels: %+v", sig)
+	}
+	if sig.StopLoss >= sig.Entry || sig.TakeProfit <= sig.Entry || sig.SLPct <= 0 || sig.TPPct <= 0 {
+		t.Fatalf("LONG SL/TP invalid: %+v", sig)
+	}
+
+	eShort := newMT5MirrorEngine()
+	eShort.pairs["XAUUSD"].Analysis.Score = 72
+	eShort.positions = []Position{{
+		ID: "pos-short", Symbol: "XAUUSD", Side: SideShort, AssetClass: AssetClassForex,
+		Leverage: 20, EntryPrice: 3600, StopLoss: 3636, TakeProfit: 3528, OpenedAt: opened,
+	}}
+	sig = eShort.BuildMT5Signal()
+	if sig.Action != "SELL" || sig.Direction != SideShort || sig.Score != 72 {
+		t.Fatalf("open SHORT must mirror SELL with analysis score, got %+v", sig)
+	}
+	if sig.SignalID != fmt.Sprintf("xau-%s-SELL-pos-%d", ProfileMedium, opened) {
+		t.Fatalf("SHORT signal id = %s", sig.SignalID)
+	}
+	if sig.StopLoss <= sig.Entry || sig.TakeProfit >= sig.Entry {
+		t.Fatalf("SHORT SL/TP invalid: %+v", sig)
+	}
+	again := eShort.BuildMT5Signal()
+	if again.SignalID != sig.SignalID {
+		t.Fatalf("position signal id must stay stable: %s vs %s", sig.SignalID, again.SignalID)
+	}
+
+	eClose := newMT5MirrorEngine()
+	eClose.pairs["XAUUSD"].Analysis.ShouldSell = true
+	eClose.pairs["XAUUSD"].Analysis.SellReason = SellReasonBreakdown
+	eClose.positions = []Position{{
+		ID: "pos-exit", Symbol: "XAUUSD", Side: SideLong, AssetClass: AssetClassForex,
+		EntryPrice: 3600, StopLoss: 3570, TakeProfit: 3660, OpenedAt: opened,
+	}}
+	sig = eClose.BuildMT5Signal()
+	if sig.Action != "CLOSE" || sig.Direction != SideLong || sig.Reason != SellReasonBreakdown {
+		t.Fatalf("ShouldSell must CLOSE the open position, got %+v", sig)
+	}
+	if sig.SignalID != fmt.Sprintf("xau-%s-CLOSE-pos-%d", ProfileMedium, opened) {
+		t.Fatalf("CLOSE signal id = %s", sig.SignalID)
+	}
+
+	closedAt := nowUnix() - 30
+	eHist := newMT5MirrorEngine()
+	eHist.trades = []TradeRecord{{
+		Symbol: "XAUUSD", Side: SideLong, ExitReason: "STOP", ClosedAt: closedAt,
+	}}
+	sig = eHist.BuildMT5Signal()
+	if sig.Action != "CLOSE" || sig.Reason != "STOP" {
+		t.Fatalf("recent close must emit CLOSE, got %+v", sig)
+	}
+	if sig.SignalID != fmt.Sprintf("xau-%s-CLOSE-hist-%d", ProfileMedium, closedAt) {
+		t.Fatalf("hist CLOSE signal id = %s", sig.SignalID)
+	}
+
+	eOld := newMT5MirrorEngine()
+	eOld.trades = []TradeRecord{{
+		Symbol: "XAUUSD", Side: SideShort, ExitReason: "ALVO", ClosedAt: nowUnix() - 180,
+	}}
+	sig = eOld.BuildMT5Signal()
+	if sig.Action != "HOLD" {
+		t.Fatalf("close older than 120s must HOLD, got %+v", sig)
+	}
+
+	eWeek := newMT5MirrorEngine()
+	eWeek.pairs["XAUUSD"].Analysis.ForexClosed = true
+	eWeek.positions = []Position{{
+		Symbol: "XAUUSD", Side: SideLong, EntryPrice: 3600, StopLoss: 3570, TakeProfit: 3660, OpenedAt: opened,
+	}}
+	sig = eWeek.BuildMT5Signal()
+	if !sig.ForexClosed || sig.Action != "HOLD" {
+		t.Fatalf("ForexClosed must force HOLD even with an open position, got %+v", sig)
+	}
 }
 
 func TestXAUUSDLiveDataSource(t *testing.T) {

@@ -1,7 +1,7 @@
 {
-  "version": "3.3.1",
-  "notes": "v3.3.1: aba Ouro (XAU) — novas opções de alavancagem 100x e 1000x no seletor (Auto, 5x, 10x, 20x, 50x, 100x, 1000x), com liquidação por margem isolada (100x ≈ 0,90% contra, 1000x ≈ 0,09% contra) e stop automático ajustado para ficar antes da liquidação (0,75% / 0,075%). Seletor compacto para caber em telas pequenas. Atualiza pelo ↻ Atualizar no Windows e no iPhone (sem reinstalar o .ipa).",
+  "version": "3.3.2",
+  "notes": "v3.3.2: ponte MT5 — posição XAUUSD já aberta no PAPER (LONG/SHORT, manual ou automática) continua emitindo BUY/SELL com SignalID estável da posição, para o Expert Advisor receber a entrada mesmo se o bot abrir no mesmo tick. CLOSE quando o gráfico manda sair, e também por até 120s depois que o PAPER fecha a posição entre as consultas do MT5. Mercado Forex fechado continua em HOLD.",
   "ios_html_url": "https://raw.githubusercontent.com/vitoraugusto041910/trader-bot-ios/main/TraderBot/Resources/index.html",
   "windows_exe_url": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/SolanaTrader.exe",
-  "updated_at": "2026-12-21T22:02:03-03:00"
+  "updated_at": "2026-12-22T02:01:00-03:00"
 }
