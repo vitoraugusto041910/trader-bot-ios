@@ -1,7 +1,7 @@
 {
-  "version": "4.1.0",
-  "notes": "v4.1.0: Simulação e Operação Real rodam ao mesmo tempo, cada uma com seu próprio estado. A bolinha verde em cada aba mostra qual modo está operando.",
+  "version": "4.2.0",
+  "notes": "v4.2.0: o gráfico mostra hora local, preço e alta ou queda ao passar o mouse ou o dedo sobre cada ponto.",
   "ios_html_url": "https://raw.githubusercontent.com/vitoraugusto041910/trader-bot-ios/main/TraderBot/Resources/index.html",
   "windows_exe_url": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/SolanaTrader.exe",
-  "updated_at": "2026-12-22T22:50:00-03:00"
+  "updated_at": "2026-12-22T23:10:00-03:00"
 }
