@@ -188,6 +188,24 @@
   .mt5-url { margin-top: 4px; color: #38bdf8; font-size: 10px; word-break: break-all; }
 
 
+  /* v3.2.0: seletor de alavancagem XAUUSD */
+  .leverage-row { display: none; align-items: center; gap: 6px; min-width: 0; }
+  .leverage-row.show { display: flex; }
+  .lev-label { font-family: var(--mono); font-size: 9.5px; font-weight: 700; color: #fcd34d; white-space: nowrap; flex: 0 0 auto; }
+  .lev-group { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); flex: 1 1 auto; min-width: 0; }
+  .lev-group .seg-btn { padding: 5px 2px; font-size: 10px; white-space: nowrap; }
+  .lev-group .seg-btn.lev-on { background: rgba(250, 204, 21, 0.16); color: #fde047; box-shadow: inset 0 0 0 1px rgba(250, 204, 21, 0.45); }
+  .lev-group .seg-btn.lev-amber { background: rgba(245, 158, 11, 0.22); color: #fbbf24; box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.6); }
+  .lev-group .seg-btn.lev-red { background: rgba(239, 68, 68, 0.22); color: #f87171; box-shadow: inset 0 0 0 1px rgba(239, 68, 68, 0.6); }
+  .side-pill { display: inline-block; margin-right: 4px; padding: 1px 4px; border-radius: 4px; font-size: 8.5px; font-weight: 800; }
+  .side-pill.long { background: rgba(0, 230, 118, 0.16); color: var(--green); }
+  .side-pill.short { background: rgba(239, 68, 68, 0.16); color: #f87171; }
+  .lev-pill { display: inline-block; margin-left: 4px; padding: 1px 4px; border-radius: 4px; font-size: 8.5px; font-weight: 800; background: rgba(250, 204, 21, 0.16); color: #fde047; }
+  .lev-pill.lev-amber { background: rgba(245, 158, 11, 0.24); color: #fbbf24; }
+  .lev-pill.lev-red { background: rgba(239, 68, 68, 0.24); color: #f87171; }
+  .liq-tag { color: #fca5a5; font-weight: 700; }
+  @media (max-width: 400px) { .lev-label { font-size: 9px; } .lev-group .seg-btn { font-size: 9.5px; } }
+
   /* Hero Balance */
   .hero { display: flex; align-items: flex-start; justify-content: space-between; padding: 2px 4px; gap: 8px; }
   .hero-label { font-family: var(--mono); font-size: 9.5px; font-weight: 700; letter-spacing: 0.09em; color: var(--muted); }
@@ -502,7 +520,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85">v3.1.1</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85">v3.2.0</span>
       <span class="pill-paper">PAPER</span>
     </div>
     <div class="top-right">
@@ -528,6 +546,16 @@
     <div class="ctrl-row">
       <button id="btnTestBuy" class="btn-test-buy" title="Simular compra (LONG) com a mão do perfil ativo">⚡ Comprar $WIF</button>
       <button id="btnTestShort" class="btn-test-short" title="Simular venda (SHORT) em XAUUSD com a mão do perfil ativo">⚡ Vender XAU (Short)</button>
+    </div>
+    <div class="ctrl-row leverage-row" id="leverageRow">
+      <span class="lev-label">Alavancagem XAU:</span>
+      <div class="seg-group lev-group" id="leverageGroup" role="group" aria-label="Alavancagem XAUUSD">
+        <button type="button" class="seg-btn" data-lev="0" title="Auto: usa a alavancagem do perfil (2x/3x/5x)">Auto</button>
+        <button type="button" class="seg-btn" data-lev="5">5x</button>
+        <button type="button" class="seg-btn" data-lev="10">10x</button>
+        <button type="button" class="seg-btn" data-lev="20" title="Risco alto">20x</button>
+        <button type="button" class="seg-btn" data-lev="50" title="Risco muito alto">50x</button>
+      </div>
     </div>
     <div class="ctrl-row">
       <div class="seg-group" id="profileGroup">
@@ -822,10 +850,47 @@
   }
 
   var PROFILES = {
-    conservative: { label: "Conservador", summary: "Conservador · mão 15% · máx 1 pos · nota ≥74 · XAU 2x" },
-    medium: { label: "Mediano", summary: "Mediano · mão 20% · máx 2 pos · nota ≥65 · spread ≤0.30%" },
-    aggressive: { label: "Arriscado", summary: "Arriscado · mão 30% · máx 3 pos · nota ≥56 · XAU 5x" }
+    conservative: { label: "Conservador", size: 15, maxOpen: 1, score: 74, xauLev: 2 },
+    medium: { label: "Mediano", size: 20, maxOpen: 2, score: 65, xauLev: 3 },
+    aggressive: { label: "Arriscado", size: 30, maxOpen: 3, score: 56, xauLev: 5 }
   };
+  // v3.2: "Mediano · mão 20% · máx 2 pos · nota ≥65 · XAU 20x" (XAU = alavancagem ativa)
+  function activeXauLeverage() {
+    var set = state ? Number(state.forex_leverage || 0) : 0;
+    if (set === 5 || set === 10 || set === 20 || set === 50) return set;
+    if (state && Number(state.forex_leverage_effective) > 0) return Number(state.forex_leverage_effective);
+    var prof = state && PROFILES[state.profile] ? state.profile : "medium";
+    return PROFILES[prof].xauLev;
+  }
+  function profileSummaryText(prof) {
+    var p = PROFILES[prof];
+    return p.label + " · mão " + p.size + "% · máx " + p.maxOpen + " pos · nota ≥" + p.score + " · XAU " + activeXauLeverage().toFixed(0) + "x";
+  }
+  function levBadgeCls(lev) {
+    lev = Number(lev) || 0;
+    return "lev-pill" + (lev >= 50 ? " lev-red" : (lev >= 20 ? " lev-amber" : ""));
+  }
+  function posLiqText(pos) {
+    var lev = Number(pos.leverage) || 0;
+    if (pos.symbol !== "XAUUSD" || !(lev > 1)) return "";
+    var liq = Number(pos.liq_price) || 0;
+    if (!(liq > 0) && pos.entry_price > 0) liq = pos.side === "SHORT" ? pos.entry_price * (1 + 0.90 / lev) : pos.entry_price * (1 - 0.90 / lev);
+    return liq > 0 ? ' · <span class="liq-tag">LIQ ' + fmtPrice(liq) + '</span>' : "";
+  }
+  function renderLeverageRow() {
+    var row = $("leverageRow");
+    if (!row) return;
+    var show = !!state && state.universe === "forex";
+    row.className = "ctrl-row leverage-row" + (show ? " show" : "");
+    var set = state ? Number(state.forex_leverage || 0) : 0;
+    var btns = $("leverageGroup").querySelectorAll("button[data-lev]");
+    for (var i = 0; i < btns.length; i++) {
+      var lv = Number(btns[i].getAttribute("data-lev"));
+      var on = lv === set;
+      btns[i].className = "seg-btn" + (on ? (lv >= 50 ? " lev-red" : (lv >= 20 ? " lev-amber" : " lev-on")) : "");
+      if (lv === 0) btns[i].title = "Auto: usa a alavancagem do perfil (" + (PROFILES[state && PROFILES[state.profile] ? state.profile : "medium"].xauLev) + "x)";
+    }
+  }
 
   function render() {
     if (!state) return;
@@ -861,6 +926,8 @@
       uBtns[u].className = "seg-btn" + (uv === "forex" ? " gold-tab" : "") + (uv === state.universe ? " active" : "");
     }
 
+    renderLeverageRow();
+
     // Profile buttons (v2.3)
     var prof = PROFILES[state.profile] ? state.profile : "medium";
     var pBtns = $("profileGroup").querySelectorAll("button[data-profile]");
@@ -869,7 +936,7 @@
       pBtns[q].className = "seg-btn" + (pv === prof ? " prof-" + pv : "");
     }
     var pSum = $("profileSummary");
-    pSum.textContent = PROFILES[prof].summary;
+    pSum.textContent = profileSummaryText(prof);
     pSum.className = "profile-summary prof-" + prof;
 
     // Hero Balance
@@ -1016,7 +1083,7 @@
       var pCls = uUsd >= 0 ? "pos" : "neg";
       var side = (pos.side === "SHORT") ? "SHORT" : "LONG";
       var sideBadge = '<span class="side-pill ' + (side === "SHORT" ? "short" : "long") + '">' + side + '</span>';
-      var levBadge = (pos.leverage && pos.leverage > 1) ? '<span class="lev-pill">' + pos.leverage.toFixed(0) + 'x</span>' : '';
+      var levBadge = (pos.leverage && pos.leverage > 1) ? '<span class="' + levBadgeCls(pos.leverage) + '">' + pos.leverage.toFixed(0) + 'x</span>' : '';
       var symLbl = (pos.symbol === "XAUUSD") ? "XAUUSD" : ("$" + pos.symbol);
       var trailBadge = "";
       if (pos.trail_act_pct > 0) {
@@ -1029,7 +1096,7 @@
         '<div class="pos-card ' + (uUsd < 0 ? "neg" : "") + '">' +
           '<div class="pos-left">' +
             '<div class="pos-title">' + sideBadge + esc(symLbl) + levBadge + ' · ' + fmtUSD(pos.cost_usd, false) + trailBadge + (pos.strategy ? ' <span class="trail-pill">' + esc(pos.strategy) + '</span>' : '') + '</div>' +
-            '<div class="pos-sub">Ent ' + fmtPrice(pos.entry_price) + ' · SL ' + fmtPrice(pos.stop_loss) + tpText + '</div>' +
+            '<div class="pos-sub">Ent ' + fmtPrice(pos.entry_price) + ' · SL ' + fmtPrice(pos.stop_loss) + tpText + posLiqText(pos) + '</div>' +
           '</div>' +
           '<div class="pos-right">' +
             '<div class="pos-pnl ' + pCls + '">' + fmtUSD(uUsd, true) + '<br><span style="font-size:9.5px;">' + (uPct >= 0 ? "+" : "") + uPct.toFixed(2) + '%</span></div>' +
@@ -1148,6 +1215,25 @@
     }
   });
 
+    // v3.2: seletor de alavancagem XAUUSD (Windows -> POST /api/leverage)
+  if ($("leverageGroup")) {
+    $("leverageGroup").addEventListener("click", async function (ev) {
+      var btn = ev.target.closest ? ev.target.closest("button[data-lev]") : null;
+      if (!btn || busy) return;
+      var lv = Number(btn.getAttribute("data-lev"));
+      busy = true;
+      try {
+        state = await api("/api/leverage", "POST", { leverage: lv });
+        render();
+        showToast("Alavancagem XAU: " + (lv > 0 ? lv + "x" : "Auto (perfil)") + " · vale para novas posições");
+      } catch (e) {
+        showToast("Erro: " + e.message);
+      } finally {
+        busy = false;
+      }
+    });
+  }
+
   $("btnTestBuy").addEventListener("click", async function () {
     if (busy) return;
     busy = true;
@@ -1198,7 +1284,7 @@
   if ($("btnUpdate")) $("btnUpdate").addEventListener("click", onUpdateClick);
 
   // ---------------- Botão ↻ Atualizar (auto-update do .exe via /api/update/*) ----------------
-  var APP_VERSION = "3.1.1";
+  var APP_VERSION = "3.2.0";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 

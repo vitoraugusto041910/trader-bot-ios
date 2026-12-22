@@ -20,6 +20,7 @@ type Engine struct {
 	universe       string // "memecoins", "majors", "all"
 	mode           string // "chart" (v3.0 Análise Gráfica)
 	profile        string // "conservative", "medium", "aggressive"
+	forexLeverage  float64 // v3.2: 0 = Auto (perfil), ou 5/10/20/50
 	solGateOK      bool
 	solGateNote    string
 	cashUSD        float64
@@ -144,6 +145,7 @@ func (e *Engine) loadState() {
 	// v3.0: migrate any legacy mode/strategy cleanly to unified Chart Analysis mode
 	e.mode = ChartMode
 	e.profile = normalizeProfile(ps.Profile)
+	e.forexLeverage = normalizeForexLeverageSetting(ps.ForexLeverage)
 	if ps.Version < 2 {
 		e.universe = "all"
 	}
@@ -164,6 +166,7 @@ func (e *Engine) loadState() {
 		if ps.Positions[i].NotionalUSD <= 0 {
 			ps.Positions[i].NotionalUSD = ps.Positions[i].CostUSD * ps.Positions[i].Leverage
 		}
+		ps.Positions[i].LiqPrice = ps.Positions[i].liqPrice()
 	}
 	e.positions = ps.Positions
 	e.trades = ps.Trades
@@ -194,6 +197,7 @@ func (e *Engine) saveStateLocked() {
 		Banner:         e.banner,
 		CooldownUntil:  e.cooldownUntil,
 		SessionStartTS: e.sessionStartTS,
+		ForexLeverage:  normalizeForexLeverageSetting(e.forexLeverage),
 		Version:        StateVersion,
 	}
 	data, err := json.MarshalIndent(ps, "", "  ")
@@ -733,7 +737,10 @@ func (e *Engine) checkExits(prices map[string]float64) {
 			continue
 		}
 		reason := ""
-		if pos.NormalizedSide() == SideShort {
+		if isLiquidated(pos, px) {
+			// v3.2: gap além do preço de liquidação -> fecha já, perda limitada à margem isolada
+			reason = ExitReasonLiquidation
+		} else if pos.NormalizedSide() == SideShort {
 			if px >= pos.StopLoss {
 				if pos.TrailingActive {
 					reason = "TRAILING"
@@ -910,10 +917,10 @@ func (e *Engine) executeOpen(tok TokenConfig, side string, amountUSD float64, st
 	entryFee := SolanaFeeUSD
 	assetClass := AssetClassSolana
 	if tok.IsForex() {
-		leverage = prof.ForexLeverage
-		if leverage <= 0 {
-			leverage = 3.0
-		}
+		e.mu.RLock()
+		leverage = effectiveForexLeverage(e.forexLeverage, prof)
+		e.mu.RUnlock()
+		slPct = clampForexSLPct(slPct, leverage)
 		entryFee = 0.0
 		assetClass = AssetClassForex
 	}
@@ -960,6 +967,7 @@ func (e *Engine) executeOpen(tok TokenConfig, side string, amountUSD float64, st
 		UnrealizedUSD:  0,
 		UnrealizedPct:  0,
 	}
+	pos.LiqPrice = pos.liqPrice()
 
 	e.mu.Lock()
 	if e.cashUSD < amountUSD+entryFee {
@@ -1063,6 +1071,10 @@ func (e *Engine) executeClose(posID, exitReason string, fallbackSpot float64) (*
 			tradeSide = SideLong
 			pnlUSD = (exitPx - pos.EntryPrice) * pos.Qty
 		}
+		if exitReason == ExitReasonLiquidation || pnlUSD < -pos.CostUSD {
+			// v3.2: margem isolada — a perda nunca passa da margem da posição (não drena o caixa restante)
+			pnlUSD = -pos.CostUSD
+		}
 		netProceeds = math.Max(0, pos.CostUSD+pnlUSD)
 	} else {
 		grossProceeds := pos.Qty * exitPx
@@ -1119,7 +1131,7 @@ func (e *Engine) executeClose(posID, exitReason string, fallbackSpot float64) (*
 	}
 
 	// Apply cooldown on same token after stop-out or structure-break loss
-	if !isManualPosition(*pos) && (exitReason == "STOP" || exitReason == SellReasonBreakdown) {
+	if !isManualPosition(*pos) && (exitReason == "STOP" || exitReason == SellReasonBreakdown || exitReason == ExitReasonLiquidation) {
 		prof := profileFor(e.profile)
 		if e.cooldownUntil == nil {
 			e.cooldownUntil = make(map[string]int64)
@@ -1134,7 +1146,7 @@ func (e *Engine) executeClose(posID, exitReason string, fallbackSpot float64) (*
 	if pnlUSD < 0 {
 		sign = ""
 		tone = "red"
-		if exitReason == "STOP" || exitReason == SellReasonBreakdown {
+		if exitReason == "STOP" || exitReason == SellReasonBreakdown || exitReason == ExitReasonLiquidation {
 			badge = "STOP"
 			kind = "stop"
 		}
@@ -1215,6 +1227,7 @@ func (e *Engine) updatePositionsMarkLocked(prices map[string]float64) {
 			continue
 		}
 		pos.CurrentPrice = px
+		pos.LiqPrice = pos.liqPrice()
 		if pos.NormalizedSide() == SideShort {
 			if pos.PeakPrice <= 0 || px < pos.PeakPrice {
 				pos.PeakPrice = px
@@ -1291,6 +1304,8 @@ func (e *Engine) Status() StatusResponse {
 		SolGateNote:    e.solGateNote,
 		ForexClosed:    isForexMarketClosed(nowUnix()),
 		MT5BridgeURL:   e.mt5BridgeURL(),
+		ForexLeverage:  normalizeForexLeverageSetting(e.forexLeverage),
+		ForexLeverageEff: e.effectiveForexLeverageLocked(),
 		CashUSD:        e.cashUSD,
 		EquityUSD:      eq,
 		StartingUSD:    e.startingUSD,

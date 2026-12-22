@@ -191,6 +191,24 @@
   .mt5-url { margin-top: 4px; color: #38bdf8; font-size: 10px; word-break: break-all; }
 
 
+  /* v3.2.0: seletor de alavancagem XAUUSD */
+  .leverage-row { display: none; align-items: center; gap: 6px; min-width: 0; }
+  .leverage-row.show { display: flex; }
+  .lev-label { font-family: var(--mono); font-size: 9.5px; font-weight: 700; color: #fcd34d; white-space: nowrap; flex: 0 0 auto; }
+  .lev-group { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); flex: 1 1 auto; min-width: 0; }
+  .lev-group .seg-btn { padding: 5px 2px; font-size: 10px; white-space: nowrap; }
+  .lev-group .seg-btn.lev-on { background: rgba(250, 204, 21, 0.16); color: #fde047; box-shadow: inset 0 0 0 1px rgba(250, 204, 21, 0.45); }
+  .lev-group .seg-btn.lev-amber { background: rgba(245, 158, 11, 0.22); color: #fbbf24; box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.6); }
+  .lev-group .seg-btn.lev-red { background: rgba(239, 68, 68, 0.22); color: #f87171; box-shadow: inset 0 0 0 1px rgba(239, 68, 68, 0.6); }
+  .side-pill { display: inline-block; margin-right: 4px; padding: 1px 4px; border-radius: 4px; font-size: 8.5px; font-weight: 800; }
+  .side-pill.long { background: rgba(0, 230, 118, 0.16); color: var(--green); }
+  .side-pill.short { background: rgba(239, 68, 68, 0.16); color: #f87171; }
+  .lev-pill { display: inline-block; margin-left: 4px; padding: 1px 4px; border-radius: 4px; font-size: 8.5px; font-weight: 800; background: rgba(250, 204, 21, 0.16); color: #fde047; }
+  .lev-pill.lev-amber { background: rgba(245, 158, 11, 0.24); color: #fbbf24; }
+  .lev-pill.lev-red { background: rgba(239, 68, 68, 0.24); color: #f87171; }
+  .liq-tag { color: #fca5a5; font-weight: 700; }
+  @media (max-width: 400px) { .lev-label { font-size: 9px; } .lev-group .seg-btn { font-size: 9.5px; } }
+
   /* Hero Balance */
   .hero { display: flex; align-items: flex-start; justify-content: space-between; padding: 2px 4px; gap: 8px; }
   .hero-label { font-family: var(--mono); font-size: 9.5px; font-weight: 700; letter-spacing: 0.09em; color: var(--muted); }
@@ -542,7 +560,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v3.1.1</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v3.2.0</span>
       <span class="pill-paper">PAPER</span>
     </div>
     <div class="top-right">
@@ -568,6 +586,16 @@
     <div class="ctrl-row">
       <button id="btnTestBuy" class="btn-test-buy" title="Simular compra (LONG) com a mão do perfil ativo">⚡ Comprar $WIF</button>
       <button id="btnTestShort" class="btn-test-short" title="Simular venda (SHORT) em XAUUSD com a mão do perfil ativo">⚡ Vender XAU (Short)</button>
+    </div>
+    <div class="ctrl-row leverage-row" id="leverageRow">
+      <span class="lev-label">Alavancagem XAU:</span>
+      <div class="seg-group lev-group" id="leverageGroup" role="group" aria-label="Alavancagem XAUUSD">
+        <button type="button" class="seg-btn" data-lev="0" title="Auto: usa a alavancagem do perfil (2x/3x/5x)">Auto</button>
+        <button type="button" class="seg-btn" data-lev="5">5x</button>
+        <button type="button" class="seg-btn" data-lev="10">10x</button>
+        <button type="button" class="seg-btn" data-lev="20" title="Risco alto">20x</button>
+        <button type="button" class="seg-btn" data-lev="50" title="Risco muito alto">50x</button>
+      </div>
     </div>
     <div class="ctrl-row">
       <div class="seg-group" id="profileGroup">
@@ -1042,22 +1070,33 @@
 
   async function getPrices(tokens) {
     var prices = {};
-    var ids = tokens.map(function (t) { return t.mint; }).join(",");
+    // v3.2.0: XAUUSD usa a cotação do ouro (OKX/Kraken/Swissquote), igual ao Windows; antes o iPhone nunca recebia preço do XAUUSD.
+    var solTokens = tokens.filter(function (t) { return !isForexToken(t); });
+    var hasForex = solTokens.length !== tokens.length;
+    var ids = solTokens.map(function (t) { return t.mint; }).join(",");
     var err = null;
-    try {
-      var jup = await httpGetJSON(JUP_BASE + "/price/v3?ids=" + encodeURIComponent(ids), false);
-      tokens.forEach(function (t) {
-        var v = jup && jup[t.mint];
-        if (v && Number(v.usdPrice) > 0) prices[t.symbol] = Number(v.usdPrice);
-      });
-    } catch (e) { err = e; }
-    for (var i = 0; i < tokens.length; i++) {
-      var t = tokens[i];
+    if (solTokens.length > 0) {
+      try {
+        var jup = await httpGetJSON(JUP_BASE + "/price/v3?ids=" + encodeURIComponent(ids), false);
+        solTokens.forEach(function (t) {
+          var v = jup && jup[t.mint];
+          if (v && Number(v.usdPrice) > 0) prices[t.symbol] = Number(v.usdPrice);
+        });
+      } catch (e) { err = e; }
+    }
+    for (var i = 0; i < solTokens.length; i++) {
+      var t = solTokens[i];
       if (prices[t.symbol] > 0) continue;
       try {
         var px = await getDexScreenerPrice(t.mint);
         if (px > 0) prices[t.symbol] = px;
       } catch (e2) { /* ignore */ }
+    }
+    if (hasForex) {
+      try {
+        var fxq = await getXAUQuote();
+        if (fxq && fxq.mid > 0) prices.XAUUSD = fxq.mid;
+      } catch (fxErr) { if (Object.keys(prices).length === 0 && !err) err = fxErr; }
     }
     if (Object.keys(prices).length === 0) throw err || new Error("nenhum preço retornado");
     return prices;
@@ -2076,8 +2115,46 @@
     return out;
   }
 
+
+  // ---------------- v3.2.0: alavancagem configurável XAUUSD + liquidação (margem isolada) ----------------
+  var LIQ_MARGIN_FRAC = 0.90;
+  var SL_MAX_LIQ_FRAC = 0.80;
+  var SL_TIGHT_LIQ_FRAC = 0.75;
+  var EXIT_REASON_LIQUIDATION = "LIQUIDAÇÃO (margem esgotada)";
+  function validForexLeverageSetting(v) { return v === 0 || v === 5 || v === 10 || v === 20 || v === 50; }
+  function normalizeForexLeverageSetting(v) { v = Number(v); return validForexLeverageSetting(v) ? v : 0; }
+  function effectiveForexLeverage(setting, prof) {
+    if (setting === 5 || setting === 10 || setting === 20 || setting === 50) return setting;
+    var lev = prof.forex_leverage;
+    if (!(lev > 0)) lev = 3.0;
+    return lev;
+  }
+  function liquidationPrice(entry, side, leverage) {
+    if (!(leverage > 1.0) || !(entry > 0)) return 0;
+    if (side === "SHORT") return entry * (1.0 + LIQ_MARGIN_FRAC / leverage);
+    return entry * (1.0 - LIQ_MARGIN_FRAC / leverage);
+  }
+  function clampForexSLPct(slPct, leverage) {
+    if (!(leverage > 1.0) || !(slPct > 0)) return slPct;
+    if (slPct > SL_MAX_LIQ_FRAC / leverage * 100.0) return SL_TIGHT_LIQ_FRAC / leverage * 100.0;
+    return slPct;
+  }
+  function posSideOf(pos) { return pos.side === "SHORT" ? "SHORT" : "LONG"; }
+  function posIsForex(pos) { return pos.asset_class === "forex" || pos.symbol === "XAUUSD"; }
+  function posLiqPrice(pos) {
+    if (!posIsForex(pos)) return 0;
+    return liquidationPrice(pos.entry_price, posSideOf(pos), Number(pos.leverage) || 0);
+  }
+  function isLiquidated(pos, px) {
+    if (!posIsForex(pos) || !(Number(pos.leverage) > 1.0) || !(px > 0)) return false;
+    var liq = liquidationPrice(pos.entry_price, posSideOf(pos), Number(pos.leverage));
+    if (!(liq > 0)) return false;
+    if (posSideOf(pos) === "SHORT") return px >= liq;
+    return px <= liq;
+  }
+
   var E = {
-    running: false, universe: "all", mode: CHART_MODE, profile: DEFAULT_PROFILE,
+    running: false, universe: "all", mode: CHART_MODE, profile: DEFAULT_PROFILE, forexLeverage: 0,
     solGateOK: true, solGateNote: "Análise Gráfica multi-tempo (1h · 15m · 5m)",
     cashUSD: STARTING_BALANCE, startingUSD: STARTING_BALANCE, positions: [], trades: [], feed: [],
     counters: { analyzed: 0, skipped: 0, blocked: 0, trades: 0 },
@@ -2109,7 +2186,7 @@
     storeSave(STATE_KEY, JSON.stringify({
       cash_usd: E.cashUSD, starting_usd: E.startingUSD, universe: E.universe, mode: CHART_MODE, profile: normalizeProfile(E.profile),
       positions: E.positions, trades: E.trades, feed: E.feed, counters: E.counters, banner: E.banner,
-      cooldown_until: E.cooldownUntil, session_start_ts: E.sessionStartTS, version: STATE_VERSION
+      cooldown_until: E.cooldownUntil, session_start_ts: E.sessionStartTS, forex_leverage: normalizeForexLeverageSetting(E.forexLeverage), version: STATE_VERSION
     }));
   }
 
@@ -2123,12 +2200,14 @@
       if (ps.universe === "memecoins" || ps.universe === "majors" || ps.universe === "all" || ps.universe === "forex") E.universe = ps.universe;
       E.mode = CHART_MODE;
       E.profile = normalizeProfile(ps.profile);
+      E.forexLeverage = normalizeForexLeverageSetting(ps.forex_leverage);
       if (!ps.version || ps.version < 2) E.universe = "all";
       if (Array.isArray(ps.positions)) E.positions = ps.positions.map(function (p) {
         if (!p.side) p.side = "LONG";
         if (!p.asset_class) p.asset_class = (p.symbol === "XAUUSD") ? "forex" : "solana";
         if (!p.leverage || p.leverage <= 0) p.leverage = 1.0;
         if (!p.notional_usd || p.notional_usd <= 0) p.notional_usd = p.cost_usd * p.leverage;
+        var lp = posLiqPrice(p); if (lp > 0) p.liq_price = lp; else delete p.liq_price;
         return p;
       });
       if (Array.isArray(ps.trades)) E.trades = ps.trades;
@@ -2145,6 +2224,7 @@
       var px = prices[pos.symbol];
       if (!px || px <= 0) return;
       pos.current_price = px;
+      var lpNow = posLiqPrice(pos); if (lpNow > 0) pos.liq_price = lpNow;
       var isShort = pos.side === "SHORT";
       var isFx = pos.asset_class === "forex" || pos.symbol === "XAUUSD";
       if (isShort) {
@@ -2265,6 +2345,60 @@
     }
   }
 
+
+  // v3.2.0 (restaura o motor LONG/SHORT do XAUUSD da v3.1 e aplica a alavancagem escolhida)
+  async function executeOpen(tok, side, amountUSD, strategy, reason, slPct, tpPct, trailAct, trailDist, maxHoldMin, fallbackSpot) {
+    if (side !== "SHORT") side = "LONG";
+    var isFx = isForexToken(tok);
+    if (!isFx) side = "LONG";
+    var q = (side === "SHORT") ? await getSellQuote(tok, 1.0, fallbackSpot) : await getBuyQuote(tok, amountUSD, fallbackSpot);
+    if (!q.price || q.price <= 0) throw new Error("cotação inválida para " + tok.symbol);
+
+    var prof = profileFor(E.profile);
+    var leverage = 1.0;
+    var entryFee = SOLANA_FEE_USD;
+    var assetClass = "solana";
+    if (isFx) {
+      leverage = effectiveForexLeverage(normalizeForexLeverageSetting(E.forexLeverage), prof);
+      slPct = clampForexSLPct(slPct, leverage);
+      entryFee = 0.0;
+      assetClass = "forex";
+    }
+    var notionalUSD = amountUSD * leverage;
+    var qty = notionalUSD / q.price;
+
+    var sl, tp = 0;
+    if (side === "SHORT") {
+      sl = q.price * (1.0 + slPct / 100.0);
+      if (tpPct > 0) tp = q.price * (1.0 - tpPct / 100.0);
+    } else {
+      sl = q.price * (1.0 - slPct / 100.0);
+      if (tpPct > 0) tp = q.price * (1.0 + tpPct / 100.0);
+    }
+    var pos = {
+      id: nextID("pos"), symbol: tok.symbol, mint: tok.mint, decimals: tok.decimals,
+      side: side, asset_class: assetClass, leverage: leverage, notional_usd: notionalUSD,
+      qty: qty, entry_price: q.price, current_price: q.price, peak_price: q.price, cost_usd: amountUSD,
+      stop_loss: sl, take_profit: tp,
+      trail_act_pct: trailAct, trail_dist_pct: trailDist, trailing_active: false, max_hold_min: maxHoldMin,
+      opened_at: nowUnix(), strategy: strategy, route: q.route, reason: reason, unrealized_usd: 0, unrealized_pct: 0
+    };
+    var lp = posLiqPrice(pos);
+    if (lp > 0) pos.liq_price = lp;
+    if (E.cashUSD < amountUSD + entryFee) throw new Error("saldo insuficiente");
+    E.cashUSD -= (amountUSD + entryFee);
+    E.positions.push(pos);
+    E.counters.trades++;
+    if (E.pairs[tok.symbol]) { E.pairs[tok.symbol].has_position = true; E.pairs[tok.symbol].position_side = side; E.pairs[tok.symbol].price = q.price; }
+    var badge = "BUY", tone = "green", verb = "COMPRA";
+    if (side === "SHORT") { badge = "SHORT"; tone = "red"; verb = "SHORT"; }
+    var levTag = leverage > 1.0 ? (" (" + leverage.toFixed(0) + "x)") : "";
+    E.banner = { kind: "buy", text: "✔ " + verb + " " + displaySymbol(tok.symbol) + levTag + " · $" + amountUSD.toFixed(2) + " · " + strategy + " · " + reason, ts: nowUnix() };
+    pushFeed(badge, displaySymbol(tok.symbol), reason + levTag + " · " + q.route, "$" + amountUSD.toFixed(2), tone);
+    saveState(); changed();
+    return pos;
+  }
+
   async function executeBuy(tok, amountUSD, strategy, reason, slPct, tpPct, trailAct, trailDist, maxHoldMin, fallbackSpot) {
     var q = await getBuyQuote(tok, amountUSD, fallbackSpot);
     if (!q.price || q.price <= 0) throw new Error("cotação inválida para " + tok.symbol);
@@ -2292,15 +2426,32 @@
     var pos = E.positions.find(function (p) { return p.id === posID; });
     if (!pos) throw new Error("posição já encerrada");
     var tok = findToken(pos.symbol);
-    var q = await getSellQuote(tok, pos.qty, fallbackSpot);
+    var isFx = posIsForex(pos);
+    var isShort = posSideOf(pos) === "SHORT";
+    var q = (isFx && isShort) ? await getBuyQuote(tok, pos.cost_usd, fallbackSpot) : await getSellQuote(tok, pos.qty, fallbackSpot);
     var exitPx = q.price > 0 ? q.price : fallbackSpot;
-    var netProceeds = Math.max(0, pos.qty * exitPx - SOLANA_FEE_USD);
-    var pnlUSD = netProceeds - pos.cost_usd - SOLANA_FEE_USD;
+    var netProceeds, pnlUSD, feeUSD;
+    var tradeSide = "SELL";
+    if (isFx) {
+      feeUSD = 0;
+      if (isShort) { tradeSide = "SHORT"; pnlUSD = (pos.entry_price - exitPx) * pos.qty; }
+      else { tradeSide = "LONG"; pnlUSD = (exitPx - pos.entry_price) * pos.qty; }
+      if (exitReason === EXIT_REASON_LIQUIDATION || pnlUSD < -pos.cost_usd) {
+        // v3.2: margem isolada — a perda nunca passa da margem da posição (não drena o caixa restante)
+        pnlUSD = -pos.cost_usd;
+      }
+      netProceeds = Math.max(0, pos.cost_usd + pnlUSD);
+    } else {
+      var grossProceeds = pos.qty * exitPx;
+      netProceeds = Math.max(0, grossProceeds - SOLANA_FEE_USD);
+      pnlUSD = netProceeds - pos.cost_usd - SOLANA_FEE_USD;
+      feeUSD = SOLANA_FEE_USD * 2;
+    }
     var pnlPct = pos.cost_usd > 0 ? (pnlUSD / pos.cost_usd) * 100 : 0;
     var tr = {
-      id: nextID("tr"), symbol: pos.symbol, side: "SELL", strategy: pos.strategy,
+      id: nextID("tr"), symbol: pos.symbol, side: tradeSide, asset_class: pos.asset_class, leverage: pos.leverage, strategy: pos.strategy,
       entry_price: pos.entry_price, exit_price: exitPx, cost_usd: pos.cost_usd, proceeds_usd: netProceeds,
-      pnl_usd: pnlUSD, pnl_pct: pnlPct, fee_usd: SOLANA_FEE_USD * 2, exit_reason: exitReason,
+      pnl_usd: pnlUSD, pnl_pct: pnlPct, fee_usd: feeUSD, exit_reason: exitReason,
       route: q.route, opened_at: pos.opened_at, closed_at: nowUnix()
     };
     var idx = E.positions.findIndex(function (p) { return p.id === posID; });
@@ -2309,16 +2460,17 @@
     E.cashUSD += netProceeds;
     E.trades.unshift(tr);
     if (E.trades.length > 100) E.trades.length = 100;
-    if (E.pairs[pos.symbol]) E.pairs[pos.symbol].has_position = hasPosition(pos.symbol);
+    if (E.pairs[pos.symbol]) { E.pairs[pos.symbol].has_position = hasPosition(pos.symbol); E.pairs[pos.symbol].position_side = ""; }
 
-    if (!isManualPosition(pos) && (exitReason === "STOP" || exitReason === SELL_REASON_BREAKDOWN)) {
+    var stopLike = exitReason === "STOP" || exitReason === SELL_REASON_BREAKDOWN || exitReason === EXIT_REASON_LIQUIDATION;
+    if (!isManualPosition(pos) && stopLike) {
       var prof = profileFor(E.profile);
       E.cooldownUntil[pos.symbol] = nowUnix() + prof.cooldown_min * 60;
     }
 
     var pnlStr = (pnlUSD >= 0 ? "+$" : "-$") + Math.abs(pnlUSD).toFixed(2);
     var tone = pnlUSD < 0 ? "red" : "green";
-    var badge = (pnlUSD < 0 && (exitReason === "STOP" || exitReason === SELL_REASON_BREAKDOWN)) ? "STOP" : "SELL";
+    var badge = (pnlUSD < 0 && stopLike) ? "STOP" : "SELL";
     var kind = badge === "STOP" ? "stop" : "sell";
     var pctStr = (pnlPct >= 0 ? "+" : "") + pnlPct.toFixed(2) + "%";
     E.banner = { kind: kind, text: exitReason + " $" + pos.symbol + " · " + pnlStr + " (" + pctStr + ") · " + q.route, ts: nowUnix() };
@@ -2334,7 +2486,10 @@
       var pos = list[i], px = prices[pos.symbol];
       if (!px || px <= 0) continue;
       var reason = "";
-      if (pos.side === "SHORT") {
+      if (isLiquidated(pos, px)) {
+        // v3.2: gap além do preço de liquidação -> fecha já, perda limitada à margem isolada
+        reason = EXIT_REASON_LIQUIDATION;
+      } else if (pos.side === "SHORT") {
         if (px >= pos.stop_loss) reason = pos.trailing_active ? "TRAILING" : "STOP";
         else if (pos.take_profit > 0 && px <= pos.take_profit) reason = "ALVO";
         else if (pos.max_hold_min > 0 && now - pos.opened_at >= pos.max_hold_min * 60) reason = "TEMPO";
@@ -2479,6 +2634,19 @@
     saveState(); changed();
   }
 
+  // v3.2: alavancagem das NOVAS posições XAUUSD (0 = Auto/perfil, 5, 10, 20, 50). Posições abertas mantêm a sua.
+  function setForexLeverage(v) {
+    v = Number(v);
+    if (!validForexLeverageSetting(v)) throw new Error("alavancagem inválida: " + v + "x (use Auto, 5x, 10x, 20x ou 50x)");
+    E.forexLeverage = v;
+    var eff = effectiveForexLeverage(v, profileFor(E.profile));
+    var label = v > 0 ? (v.toFixed(0) + "x") : ("Auto (perfil " + profileFor(E.profile).forex_leverage.toFixed(0) + "x)");
+    E.banner = { kind: "scan", text: "Alavancagem XAUUSD: " + label + " · novas posições a " + eff.toFixed(0) + "x · posições abertas mantidas", ts: nowUnix() };
+    pushFeed("SCAN", "XAUUSD", "Alavancagem XAU: " + label + " · novas posições a " + eff.toFixed(0) + "x", eff.toFixed(0) + "x", "blue");
+    saveState(); changed();
+    return status();
+  }
+
   function setProfile(profile) {
     if (!validProfile(profile)) throw new Error("perfil inválido: " + profile);
     E.profile = profile;
@@ -2491,7 +2659,15 @@
 
   function equityNow() {
     var eq = E.cashUSD;
-    E.positions.forEach(function (pos) { eq += pos.qty * (pos.current_price > 0 ? pos.current_price : pos.entry_price); });
+    E.positions.forEach(function (pos) {
+      var px = pos.current_price > 0 ? pos.current_price : pos.entry_price;
+      if (posIsForex(pos)) {
+        var gross = posSideOf(pos) === "SHORT" ? (pos.entry_price - px) * pos.qty : (px - pos.entry_price) * pos.qty;
+        eq += Math.max(0, pos.cost_usd + gross);
+      } else {
+        eq += pos.qty * px;
+      }
+    });
     return eq;
   }
 
@@ -2560,16 +2736,20 @@
     if (!spot || spot <= 0) throw new Error("sem preço ao vivo para " + tok.symbol);
     try {
       var sp = await getRoundTripSpreadPct(tok);
-      if (sp > prof.max_spread_pct) {
-        var msg = "⛔ Compra manual bloqueada: spread $" + tok.symbol + " " + sp.toFixed(2) + "% > " + prof.max_spread_pct.toFixed(2) + "% (" + prof.label + ")";
+      var maxSpBuy = isForexToken(tok) ? prof.forex_max_spread_pct : prof.max_spread_pct;
+      if (sp > maxSpBuy) {
+        var msg = "⛔ Compra manual bloqueada: spread " + displaySymbol(tok.symbol) + " " + sp.toFixed(2) + "% > " + maxSpBuy.toFixed(2) + "% (" + prof.label + ")";
         E.banner = { kind: "stop", text: msg, ts: nowUnix() };
         pushFeed("FILTER", "$" + tok.symbol, msg, "BLOQ", "red");
         saveState(); changed();
         throw new Error(msg);
       }
     } catch (e) { if (String(e.message || "").indexOf("Compra manual bloqueada") >= 0) throw e; }
-    var slPct = (ps && ps.analysis && ps.analysis.sl_pct > 0) ? ps.analysis.sl_pct : ((prof.sl_min_pct + prof.sl_max_pct) / 2);
-    var pos = await executeBuy(tok, amt, profileTag("Manual", profID), "Compra manual", slPct, 0, prof.trail_act_pct, prof.trail_dist_pct, 48 * 60, spot);
+    var isFxTok = isForexToken(tok);
+    var slPct = (ps && ps.analysis && ps.analysis.sl_pct > 0) ? ps.analysis.sl_pct : (isFxTok ? ((prof.forex_sl_min_pct + prof.forex_sl_max_pct) / 2) : ((prof.sl_min_pct + prof.sl_max_pct) / 2));
+    var pos = isFxTok
+      ? await executeOpen(tok, "LONG", amt, profileTag("Manual", profID), "Compra manual", slPct, 0, prof.forex_trail_act_pct, prof.forex_trail_dist_pct, 48 * 60, spot)
+      : await executeBuy(tok, amt, profileTag("Manual", profID), "Compra manual", slPct, 0, prof.trail_act_pct, prof.trail_dist_pct, 48 * 60, spot);
     setStage("Idle");
     return pos;
   }
@@ -2578,7 +2758,7 @@
     var tok = findToken(String(symbol || "XAUUSD").toUpperCase());
     if (!tok || !isForexToken(tok)) throw new Error("SHORT disponível apenas para XAUUSD");
     var profID = normalizeProfile(E.profile), prof = profileFor(profID);
-    var amt = (amountUSD > 0) ? amountUSD : positionSizeUSD(equity(), E.cashUSD, prof);
+    var amt = (amountUSD > 0) ? amountUSD : positionSizeUSD(equityNow(), E.cashUSD, prof);
     if (amt < MIN_ORDER_USD) amt = MIN_ORDER_USD;
     if (E.cashUSD < amt) throw new Error("saldo insuficiente ($" + E.cashUSD.toFixed(2) + " disponível)");
     var ps = E.pairs[tok.symbol];
@@ -2613,6 +2793,9 @@
     return {
       running: E.running, universe: E.universe, mode: CHART_MODE, profile: normalizeProfile(E.profile),
       sol_gate_ok: E.solGateOK, sol_gate_note: E.solGateNote,
+      forex_closed: isForexMarketClosed(nowUnix()),
+      forex_leverage: normalizeForexLeverageSetting(E.forexLeverage),
+      forex_leverage_effective: effectiveForexLeverage(normalizeForexLeverageSetting(E.forexLeverage), profileFor(E.profile)),
       cash_usd: E.cashUSD, equity_usd: eq, starting_usd: E.startingUSD, total_pnl_usd: pnl,
       multiple: E.startingUSD > 0 ? eq / E.startingUSD : 1,
       session_start_ts: E.sessionStartTS, server_time_ts: nowUnix(), last_cycle_ts: E.lastCycleTS,
@@ -2634,7 +2817,7 @@
 
   var Engine = {
     E: E, status: status, start: start, stop: stop, setMode: setMode, setProfile: setProfile, setUniverse: setUniverse, simShort: simShort, analyzeChart: analyzeChart, analyzeForexChart: analyzeForexChart, isForexMarketClosed: isForexMarketClosed, reset: reset,
-    simBuy: simBuy, simClose: simClose, setStartingBalance: setStartingBalance, runCycle: runCycle, refreshMarketOnly: refreshMarketOnly, refreshPricesOnly: refreshPricesOnly,
+    simBuy: simBuy, simClose: simClose, setForexLeverage: setForexLeverage, executeOpen: executeOpen, setStartingBalance: setStartingBalance, runCycle: runCycle, refreshMarketOnly: refreshMarketOnly, refreshPricesOnly: refreshPricesOnly,
     loadState: loadState, saveState: saveState, tick: tick, setOnChange: function (fn) { onChange = fn; },
     _test: {
       ALL_TOKENS: ALL_TOKENS, tokensForUniverse: tokensForUniverse, getPrices: getPrices, getRoundTripSpreadPct: getRoundTripSpreadPct,
@@ -2644,6 +2827,7 @@
       calcRSI: calcRSI, calcATR: calcATR, calcADX: calcADX, calcEMA: calcEMA, normalizeAndFillCandles: normalizeAndFillCandles,
       updatePositionsMark: updatePositionsMark, checkExits: checkExits, executeClose: executeClose,
       RISK_PROFILES: RISK_PROFILES, profileFor: profileFor, normalizeProfile: normalizeProfile, positionSizeUSD: positionSizeUSD, profileTag: profileTag,
+      liquidationPrice: liquidationPrice, clampForexSLPct: clampForexSLPct, isLiquidated: isLiquidated, effectiveForexLeverage: effectiveForexLeverage, validForexLeverageSetting: validForexLeverageSetting, EXIT_REASON_LIQUIDATION: EXIT_REASON_LIQUIDATION,
       validateStartingUSD: validateStartingUSD, validSavedStartingUSD: validSavedStartingUSD, MIN_STARTING_USD: MIN_STARTING_USD, MAX_STARTING_USD: MAX_STARTING_USD
     }
   };
@@ -2801,10 +2985,47 @@
   }
 
   var PROFILES = {
-    conservative: { label: "Conservador", summary: "Conservador · mão 15% · máx 1 pos · nota ≥74 · spread ≤0.25%" },
-    medium: { label: "Mediano", summary: "Mediano · mão 20% · máx 2 pos · nota ≥65 · spread ≤0.30%" },
-    aggressive: { label: "Arriscado", summary: "Arriscado · mão 30% · máx 3 pos · nota ≥56 · spread ≤0.35%" }
+    conservative: { label: "Conservador", size: 15, maxOpen: 1, score: 74, xauLev: 2 },
+    medium: { label: "Mediano", size: 20, maxOpen: 2, score: 65, xauLev: 3 },
+    aggressive: { label: "Arriscado", size: 30, maxOpen: 3, score: 56, xauLev: 5 }
   };
+  // v3.2: "Mediano · mão 20% · máx 2 pos · nota ≥65 · XAU 20x" (XAU = alavancagem ativa)
+  function activeXauLeverage() {
+    var set = state ? Number(state.forex_leverage || 0) : 0;
+    if (set === 5 || set === 10 || set === 20 || set === 50) return set;
+    if (state && Number(state.forex_leverage_effective) > 0) return Number(state.forex_leverage_effective);
+    var prof = state && PROFILES[state.profile] ? state.profile : "medium";
+    return PROFILES[prof].xauLev;
+  }
+  function profileSummaryText(prof) {
+    var p = PROFILES[prof];
+    return p.label + " · mão " + p.size + "% · máx " + p.maxOpen + " pos · nota ≥" + p.score + " · XAU " + activeXauLeverage().toFixed(0) + "x";
+  }
+  function levBadgeCls(lev) {
+    lev = Number(lev) || 0;
+    return "lev-pill" + (lev >= 50 ? " lev-red" : (lev >= 20 ? " lev-amber" : ""));
+  }
+  function posLiqText(pos) {
+    var lev = Number(pos.leverage) || 0;
+    if (pos.symbol !== "XAUUSD" || !(lev > 1)) return "";
+    var liq = Number(pos.liq_price) || 0;
+    if (!(liq > 0) && pos.entry_price > 0) liq = pos.side === "SHORT" ? pos.entry_price * (1 + 0.90 / lev) : pos.entry_price * (1 - 0.90 / lev);
+    return liq > 0 ? ' · <span class="liq-tag">LIQ ' + fmtPrice(liq) + '</span>' : "";
+  }
+  function renderLeverageRow() {
+    var row = $("leverageRow");
+    if (!row) return;
+    var show = !!state && state.universe === "forex";
+    row.className = "ctrl-row leverage-row" + (show ? " show" : "");
+    var set = state ? Number(state.forex_leverage || 0) : 0;
+    var btns = $("leverageGroup").querySelectorAll("button[data-lev]");
+    for (var i = 0; i < btns.length; i++) {
+      var lv = Number(btns[i].getAttribute("data-lev"));
+      var on = lv === set;
+      btns[i].className = "seg-btn" + (on ? (lv >= 50 ? " lev-red" : (lv >= 20 ? " lev-amber" : " lev-on")) : "");
+      if (lv === 0) btns[i].title = "Auto: usa a alavancagem do perfil (" + (PROFILES[state && PROFILES[state.profile] ? state.profile : "medium"].xauLev) + "x)";
+    }
+  }
 
   function render() {
     state = Engine.status();
@@ -2840,6 +3061,8 @@
       uBtns[u].className = "seg-btn" + (uv === "forex" ? " gold-tab" : "") + (uv === state.universe ? " active" : "");
     }
 
+    renderLeverageRow();
+
     // Profile buttons (v2.3)
     var prof = PROFILES[state.profile] ? state.profile : "medium";
     var pBtns = $("profileGroup").querySelectorAll("button[data-profile]");
@@ -2848,7 +3071,7 @@
       pBtns[q].className = "seg-btn" + (pv === prof ? " prof-" + pv : "");
     }
     var pSum = $("profileSummary");
-    pSum.textContent = PROFILES[prof].summary;
+    pSum.textContent = profileSummaryText(prof);
     pSum.className = "profile-summary prof-" + prof;
 
     var eq = Number(state.equity_usd || 0);
@@ -2989,8 +3212,8 @@
       posHtml +=
         '<div class="pos-card ' + (uUsd < 0 ? "neg" : "") + '">' +
           '<div class="pos-left">' +
-            '<div class="pos-title"><span class="side-pill ' + (pos.side === "SHORT" ? "short" : "long") + '">' + (pos.side === "SHORT" ? "SHORT" : "LONG") + '</span>' + esc(pos.symbol === "XAUUSD" ? "XAUUSD" : ("$" + pos.symbol)) + (pos.leverage > 1 ? '<span class="lev-pill">' + pos.leverage.toFixed(0) + 'x</span>' : '') + ' · ' + fmtUSD(pos.cost_usd, false) + trailBadge + (pos.strategy ? ' <span class="trail-pill">' + esc(pos.strategy) + '</span>' : '') + '</div>' +
-            '<div class="pos-sub">Ent ' + fmtPrice(pos.entry_price) + ' · SL ' + fmtPrice(pos.stop_loss) + tpText + '</div>' +
+            '<div class="pos-title"><span class="side-pill ' + (pos.side === "SHORT" ? "short" : "long") + '">' + (pos.side === "SHORT" ? "SHORT" : "LONG") + '</span>' + esc(pos.symbol === "XAUUSD" ? "XAUUSD" : ("$" + pos.symbol)) + (pos.leverage > 1 ? '<span class="' + levBadgeCls(pos.leverage) + '">' + pos.leverage.toFixed(0) + 'x</span>' : '') + ' · ' + fmtUSD(pos.cost_usd, false) + trailBadge + (pos.strategy ? ' <span class="trail-pill">' + esc(pos.strategy) + '</span>' : '') + '</div>' +
+            '<div class="pos-sub">Ent ' + fmtPrice(pos.entry_price) + ' · SL ' + fmtPrice(pos.stop_loss) + tpText + posLiqText(pos) + '</div>' +
           '</div>' +
           '<div class="pos-right">' +
             '<div class="pos-pnl ' + pCls + '">' + fmtUSD(uUsd, true) + '<br><span style="font-size:9.5px;">' + (uPct >= 0 ? "+" : "") + uPct.toFixed(2) + '%</span></div>' +
@@ -3078,6 +3301,25 @@
     }
   });
 
+    // v3.2: seletor de alavancagem XAUUSD (iPhone -> motor local)
+  if ($("leverageGroup")) {
+    $("leverageGroup").addEventListener("click", async function (ev) {
+      var btn = ev.target.closest ? ev.target.closest("button[data-lev]") : null;
+      if (!btn || busy) return;
+      var lv = Number(btn.getAttribute("data-lev"));
+      busy = true;
+      try {
+        state = Engine.setForexLeverage(lv);
+        render();
+        showToast("Alavancagem XAU: " + (lv > 0 ? lv + "x" : "Auto (perfil)") + " · vale para novas posições");
+      } catch (e) {
+        showToast("Erro: " + e.message);
+      } finally {
+        busy = false;
+      }
+    });
+  }
+
   $("btnTestBuy").addEventListener("click", async function () {
     if (busy) return;
     busy = true;
@@ -3109,7 +3351,7 @@
   if ($("btnUpdate")) $("btnUpdate").addEventListener("click", onUpdateClick);
 
   // ---------------- Botão ↻ Atualizar (OTA via ponte Swift "checkAndApplyUpdate") ----------------
-  var APP_VERSION = "3.1.1";
+  var APP_VERSION = "3.2.0";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 

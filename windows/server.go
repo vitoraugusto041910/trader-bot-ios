@@ -93,6 +93,34 @@ func startHTTPServer(engine *Engine, port int) (string, *http.Server, error) {
 		writeJSON(w, http.StatusOK, engine.Status())
 	})
 
+	mux.HandleFunc("/api/state", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, engine.Status())
+	})
+
+	// v3.2: alavancagem configurável do XAUUSD {"leverage": 0|5|10|20|50}
+	mux.HandleFunc("/api/leverage", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		var body struct {
+			Leverage *float64 `json:"leverage"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "JSON inválido: " + err.Error()})
+			return
+		}
+		if body.Leverage == nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "informe leverage (0 = Auto, 5, 10, 20 ou 50)"})
+			return
+		}
+		if err := engine.SetForexLeverage(*body.Leverage); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, engine.Status())
+	})
+
 	mux.HandleFunc("/api/universe", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)

@@ -48,6 +48,7 @@ func (e *Engine) BuildMT5Signal() MT5SignalPayload {
 	e.mu.RLock()
 	profID := normalizeProfile(e.profile)
 	prof := profileFor(profID)
+	levSetting := normalizeForexLeverageSetting(e.forexLeverage)
 	ps := e.pairs["XAUUSD"]
 	var openPos *Position
 	for i := range e.positions {
@@ -66,7 +67,7 @@ func (e *Engine) BuildMT5Signal() MT5SignalPayload {
 		Action:      "HOLD",
 		Direction:   "",
 		RiskPct:     prof.ForexRiskPct,
-		Leverage:    prof.ForexLeverage,
+		Leverage:    effectiveForexLeverage(levSetting, prof),
 		Profile:     profID,
 		Verdict:     VerdictWait,
 		Reason:      "Aguardando análise de XAUUSD",
@@ -101,7 +102,8 @@ func (e *Engine) BuildMT5Signal() MT5SignalPayload {
 				} else if openPos == nil && an.ShouldBuy && payload.Entry > 0 {
 					payload.Action = "BUY"
 					payload.Direction = SideLong
-					payload.StopLoss = round2(payload.Entry * (1.0 - an.SLPct/100.0))
+					payload.SLPct = clampForexSLPct(an.SLPct, payload.Leverage)
+					payload.StopLoss = round2(payload.Entry * (1.0 - payload.SLPct/100.0))
 					tpPct := an.TPPct
 					if tpPct <= 0 {
 						tpPct = round2(an.SLPct * 2.0)
@@ -111,7 +113,8 @@ func (e *Engine) BuildMT5Signal() MT5SignalPayload {
 				} else if openPos == nil && an.ShouldShort && payload.Entry > 0 {
 					payload.Action = "SELL"
 					payload.Direction = SideShort
-					payload.StopLoss = round2(payload.Entry * (1.0 + an.SLPct/100.0))
+					payload.SLPct = clampForexSLPct(an.SLPct, payload.Leverage)
+					payload.StopLoss = round2(payload.Entry * (1.0 + payload.SLPct/100.0))
 					tpPct := an.TPPct
 					if tpPct <= 0 {
 						tpPct = round2(an.SLPct * 2.0)

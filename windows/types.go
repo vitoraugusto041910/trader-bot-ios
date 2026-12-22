@@ -91,6 +91,7 @@ type Position struct {
 	Reason         string  `json:"reason"`
 	UnrealizedUSD  float64 `json:"unrealized_usd"`
 	UnrealizedPct  float64 `json:"unrealized_pct"`
+	LiqPrice       float64 `json:"liq_price,omitempty"` // v3.2: preço de liquidação (margem isolada, XAUUSD alavancado)
 }
 
 func (p Position) NormalizedSide() string {
@@ -183,6 +184,7 @@ type PersistedState struct {
 	Banner         BannerState      `json:"banner"`
 	CooldownUntil  map[string]int64 `json:"cooldown_until,omitempty"`
 	SessionStartTS int64            `json:"session_start_ts"`
+	ForexLeverage  float64          `json:"forex_leverage,omitempty"` // v3.2: 0 = Auto (perfil), ou 5/10/20/50
 	Version        int              `json:"version"` // 4 = v3.1 Análise Gráfica + XAUUSD Forex/MT5
 }
 
@@ -195,6 +197,8 @@ type StatusResponse struct {
 	SolGateNote    string         `json:"sol_gate_note"`
 	ForexClosed    bool           `json:"forex_closed"`
 	MT5BridgeURL   string         `json:"mt5_bridge_url,omitempty"`
+	ForexLeverage  float64        `json:"forex_leverage"`            // v3.2: configuração (0 = Auto)
+	ForexLeverageEff float64      `json:"forex_leverage_effective"`  // v3.2: alavancagem das novas posições XAUUSD
 	CashUSD        float64        `json:"cash_usd"`
 	EquityUSD      float64        `json:"equity_usd"`
 	StartingUSD    float64        `json:"starting_usd"`
