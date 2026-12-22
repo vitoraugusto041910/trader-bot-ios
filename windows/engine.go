@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -79,6 +80,15 @@ type Engine struct {
 	realDayKey    string
 	realEquityUSD float64
 	realBalanceAt time.Time
+
+	newsMode         string
+	news             *newsCache
+	newsEvents       []NewsEvent
+	newsRefKey       string
+	newsRefPrice     float64
+	newsFiredKey     string
+	newsHunterBypass bool
+	newsLastPrice    float64
 }
 
 func NewEngine() *Engine {
@@ -122,6 +132,8 @@ func NewEngine() *Engine {
 	e.dexMeta = map[string]DexCandidate{}
 	e.profitSmart = true
 	e.tradeMode = TradeModePaper
+	e.newsMode = NewsModeShield
+	e.news = &newsCache{url: NewsCalendarURL, client: &http.Client{Timeout: 8 * time.Second}}
 	e.loadState()
 	go e.backgroundLoop()
 	go e.RefreshMarketOnly()
@@ -268,6 +280,12 @@ func (e *Engine) loadState() {
 		e.tradeMode = TradeModePaper
 	}
 	e.mexcCfg.LiveEnabled = e.tradeMode == TradeModeReal && e.mexcConfiguredLocked()
+	if ps.NewsMode != "" {
+		e.newsMode = normalizeNewsMode(ps.NewsMode)
+	} else {
+		e.newsMode = NewsModeShield
+	}
+	e.newsFiredKey = ps.NewsFiredKey
 }
 
 func (e *Engine) saveStateLocked() {
@@ -303,6 +321,8 @@ func (e *Engine) saveStateLocked() {
 		RealStartUSD:             e.realStartUSD,
 		RealDayKey:               e.realDayKey,
 		RealEquityUSD:            e.realEquityUSD,
+		NewsMode:                 normalizeNewsMode(e.newsMode),
+		NewsFiredKey:             e.newsFiredKey,
 		Version:                  StateVersion,
 	}
 	data, err := json.MarshalIndent(ps, "", "  ")
@@ -503,6 +523,7 @@ func (e *Engine) resetSessionLocked(bannerText string) {
 
 func (e *Engine) RefreshPricesOnly() {
 	e.refreshRealBalance(false)
+	e.refreshNewsCalendar()
 	prices, err := e.market.GetPrices(e.priceTokens())
 	if err != nil {
 		e.mu.Lock()
@@ -522,6 +543,9 @@ func (e *Engine) RefreshPricesOnly() {
 	e.updatePositionsMarkLocked(prices)
 	e.mu.Unlock()
 
+	if px := prices["XAUUSD"]; px > 0 {
+		e.maybeFireNewsHunter(px)
+	}
 	if e.isRunning() {
 		e.checkExits(prices)
 	}
@@ -634,6 +658,7 @@ func (e *Engine) RefreshMarketOnly() {
 	defer e.cycleMu.Unlock()
 
 	e.maybeRefreshDexRadar(false)
+	e.refreshNewsCalendar()
 	prices, err := e.market.GetPrices(e.priceTokens())
 	if err != nil {
 		e.mu.Lock()
@@ -677,6 +702,7 @@ func (e *Engine) RunCycle() {
 
 	e.setStage("Scout")
 	e.maybeRefreshDexRadar(false)
+	e.refreshNewsCalendar()
 	prices, err := e.market.GetPrices(e.priceTokens())
 	if err != nil {
 		e.mu.Lock()
@@ -715,6 +741,10 @@ func (e *Engine) RunCycle() {
 		}
 	}
 	e.mu.Unlock()
+
+	if px := prices["XAUUSD"]; px > 0 {
+		e.maybeFireNewsHunter(px)
+	}
 
 	// Stage 1: Hard safety exits (SL, Trailing Stop, TP, MaxHold)
 	e.setStage("Exit")
@@ -788,6 +818,19 @@ func (e *Engine) RunCycle() {
 
 		if !isRunning {
 			continue
+		}
+
+		if tok.IsForex() {
+			e.mu.Lock()
+			blocked, why := e.newsBlocksXAUEntryLocked(profitNow())
+			e.mu.Unlock()
+			if blocked {
+				e.mu.Lock()
+				e.counters.Blocked++
+				e.pushFeedLocked("FILTER", "XAUUSD", why, "BLOQ", "red")
+				e.mu.Unlock()
+				continue
+			}
 		}
 
 		// Cooldown guard after stop-out on same token
@@ -1030,6 +1073,15 @@ func (e *Engine) executeOpen(tok TokenConfig, side string, amountUSD float64, st
 	e.mu.Unlock()
 	if locked || trailBlock {
 		return nil, fmt.Errorf("meta diária batida · novas entradas bloqueadas até amanhã ou Retomar hoje")
+	}
+	if tok.IsForex() {
+		e.mu.Lock()
+		blocked, why := e.newsBlocksXAUEntryLocked(profitNow())
+		bypass := e.newsHunterBypass
+		e.mu.Unlock()
+		if blocked && !bypass {
+			return nil, fmt.Errorf("%s", why)
+		}
 	}
 	if side != SideShort {
 		side = SideLong
@@ -1496,6 +1548,7 @@ func (e *Engine) Status() StatusResponse {
 	st.RealEquityUSD = e.realEquityUSD
 	st.RealStartingUSD = e.realStartUSD
 	st.RealPnLUSD = e.realPnLLocked()
+	st.News = e.newsStatusLocked(profitNow())
 	return st
 }
 

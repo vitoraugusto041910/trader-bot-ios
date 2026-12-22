@@ -214,6 +214,8 @@ type PersistedState struct {
 	RealStartUSD             float64          `json:"real_start_usd,omitempty"`
 	RealDayKey               string           `json:"real_day_key,omitempty"`
 	RealEquityUSD            float64          `json:"real_equity_usd,omitempty"`
+	NewsMode                 string           `json:"news_mode,omitempty"`
+	NewsFiredKey             string           `json:"news_fired_key,omitempty"`
 	Version                  int              `json:"version"` // 4 = v3.1 Análise Gráfica + XAUUSD Forex/MT5
 }
 
@@ -260,6 +262,7 @@ type StatusResponse struct {
 	RealEquityUSD            float64        `json:"real_equity_usd"`
 	RealStartingUSD          float64        `json:"real_starting_usd"`
 	RealPnLUSD               float64        `json:"real_pnl_usd"`
+	News                     NewsStatus     `json:"news"`
 }
 
 const (

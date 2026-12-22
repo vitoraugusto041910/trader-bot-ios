@@ -246,6 +246,15 @@
   .profit-row button { font-family: var(--mono); font-size: 10px; font-weight: 700; color: #e2e8f0; background: rgba(148,163,184,.14); border: 1px solid rgba(148,163,184,.3); border-radius: 6px; padding: 4px 8px; cursor: pointer; white-space: nowrap; flex: 0 0 auto; }
   .profit-progress { font-family: var(--mono); font-size: 10px; color: #94a3b8; margin-top: 4px; }
   .profit-progress.hit { color: #86efac; font-weight: 700; }
+  .news-radar { margin: 8px 0 0; padding: 8px; border-radius: 8px; background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(250, 204, 21, 0.22); min-width: 0; }
+  .news-radar-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .news-radar-title { font-family: var(--mono); font-size: 10px; font-weight: 800; color: #fde68a; }
+  .news-badge { font-family: var(--mono); font-size: 9px; font-weight: 800; color: #fde68a; padding: 2px 6px; border-radius: 999px; background: rgba(250, 204, 21, 0.12); border: 1px solid rgba(250, 204, 21, 0.28); max-width: 100%; overflow-wrap: anywhere; }
+  .news-badge.live { color: #fecaca; background: rgba(239, 68, 68, 0.14); border-color: rgba(239, 68, 68, 0.4); }
+  .news-next, .news-list { font-family: var(--mono); font-size: 10px; color: #cbd5e1; margin-top: 6px; overflow-wrap: anywhere; line-height: 1.35; }
+  .news-list div { margin-top: 2px; }
+  .news-mode { display: grid; grid-template-columns: 1fr 1fr 1fr; margin-top: 6px; min-width: 0; }
+  .news-mode .seg-btn { padding: 5px 4px; font-size: 10px; min-width: 0; }
 
 
   /* v3.2.0: seletor de alavancagem XAUUSD */
@@ -582,7 +591,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85">v3.9.0</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85">v4.0.0</span>
       <span class="pill-paper" id="modePill">PAPER</span>
     </div>
     <div class="top-right">
@@ -641,6 +650,19 @@
       <button type="button" id="btnProfitResume" hidden>Retomar hoje</button>
     </div>
     <div id="profitProgress" class="profit-progress">Meta diária desligada</div>
+    <div class="news-radar" id="newsRadar">
+      <div class="news-radar-head">
+        <div class="news-radar-title">Radar de Notícias (USD / Ouro)</div>
+        <div class="news-badge" id="newsBadge">Escudo</div>
+      </div>
+      <div class="news-next" id="newsNext">Carregando calendário...</div>
+      <div class="seg-group news-mode" id="newsModeGroup">
+        <button type="button" class="seg-btn" data-news="hunter">Caçador</button>
+        <button type="button" class="seg-btn active" data-news="shield">Escudo</button>
+        <button type="button" class="seg-btn" data-news="off">Desligado</button>
+      </div>
+      <div class="news-list" id="newsList"></div>
+    </div>
   </section>
 
   <section class="hero">
@@ -864,6 +886,7 @@
     if (state && state.session_start_ts) {
       $("sessionTimer").textContent = "sessão " + fmtDuration(Math.floor(Date.now() / 1000) - state.session_start_ts);
     }
+    if (state) renderNewsRadar(state);
   }
 
   function renderChart(pair, pos) {
@@ -1200,6 +1223,7 @@
     bEl.textContent = ban.text || "Scout · pronto";
     bEl.className = "banner " + (ban.kind || "scan");
     renderProfitTarget(state);
+    renderNewsRadar(state);
 
     // Open Positions Strip
     var posHtml = "";
@@ -1591,7 +1615,7 @@
   if ($("btnUpdate")) $("btnUpdate").addEventListener("click", onUpdateClick);
 
   // ---------------- Botão ↻ Atualizar (auto-update do .exe via /api/update/*) ----------------
-  var APP_VERSION = "3.9.0";
+  var APP_VERSION = "4.0.0";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 
@@ -1802,6 +1826,64 @@
       if (state && state.trade_mode === "real") { showToast("Em Operação Real o saldo da MEXC não pode ser alterado"); return; }
       openBalanceModal();
     });
+  });
+  function newsCountdown(unix) {
+    var sec = Number(unix || 0) - Math.floor(Date.now() / 1000);
+    if (sec <= 0) return "agora";
+    var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60);
+    if (h > 0) return h + "h " + String(m).padStart(2, "0") + "m";
+    if (m > 0) return m + "m";
+    return sec + "s";
+  }
+  function newsLocalHM(unix) {
+    var d = new Date(Number(unix || 0) * 1000);
+    return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+  }
+  function renderNewsRadar(st) {
+    if (!$("newsRadar") || !st) return;
+    var news = st.news || {};
+    var mode = news.mode || "shield";
+    var badge = news.badge || (mode === "hunter" ? "Caçador" : (mode === "off" ? "Desligado" : "Escudo"));
+    if ($("newsBadge")) {
+      $("newsBadge").textContent = badge;
+      $("newsBadge").className = "news-badge" + (/ativo|armado|disparado/.test(badge) ? " live" : "");
+    }
+    var events = news.events || [];
+    var next = null;
+    var now = Math.floor(Date.now() / 1000);
+    for (var i = 0; i < events.length; i++) {
+      if (Number(events[i].unix) >= now - 60) { next = events[i]; break; }
+    }
+    if (!next && news.next_unix) next = { title: news.next_title, unix: news.next_unix };
+    if ($("newsNext")) {
+      $("newsNext").textContent = next
+        ? ("Próxima notícia: " + next.title + " (USD) · em " + newsCountdown(next.unix) + " (" + newsLocalHM(next.unix) + ")")
+        : "Nenhuma notícia de alto impacto próxima";
+    }
+    if ($("newsList")) {
+      var html = "";
+      for (var j = 0; j < events.length && j < 5; j++) {
+        html += "<div>" + esc(events[j].title) + " · " + newsLocalHM(events[j].unix) + " · em " + newsCountdown(events[j].unix) + "</div>";
+      }
+      $("newsList").innerHTML = html;
+    }
+    if ($("newsModeGroup")) {
+      var btns = $("newsModeGroup").querySelectorAll("button[data-news]");
+      for (var k = 0; k < btns.length; k++) {
+        btns[k].className = "seg-btn" + (btns[k].getAttribute("data-news") === mode ? " active" : "");
+      }
+    }
+  }
+  if ($("newsModeGroup")) $("newsModeGroup").addEventListener("click", async function (ev) {
+    var btn = ev.target.closest ? ev.target.closest("button[data-news]") : null;
+    if (!btn || busy) return;
+    busy = true;
+    try {
+      state = await api("/api/news/mode", "POST", { mode: btn.getAttribute("data-news") });
+      render();
+      showToast("Radar de notícias: " + (btn.textContent || ""));
+    } catch (e) { showToast(e.message); }
+    finally { busy = false; }
   });
   if ($("tradeModeGroup")) $("tradeModeGroup").addEventListener("click", async function (ev) {
     var btn = ev.target.closest ? ev.target.closest("button[data-mode]") : null;
