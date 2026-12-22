@@ -225,10 +225,12 @@
   .rug-pill.warn { color: #fde68a; background: rgba(245,158,11,.16); border: 1px solid rgba(245,158,11,.4); }
   .rug-pill.danger { color: #fecaca; background: rgba(239,68,68,.16); border: 1px solid rgba(239,68,68,.4); }
   .dex-link { color: #e2e8f0; background: rgba(148,163,184,.14); border: 1px solid rgba(148,163,184,.3); }
-  .profit-row { align-items: center; }
+  .profit-row { align-items: center; justify-content: flex-start; flex-wrap: wrap; gap: 6px; }
   .profit-label { font-family: var(--mono); font-size: 10px; color: #fde68a; white-space: nowrap; }
-  .profit-row input { width: 72px; font-family: var(--mono); font-size: 11px; color: #e2e8f0; background: #0b1220; border: 1px solid rgba(148,163,184,.3); border-radius: 6px; padding: 4px 6px; }
-  .profit-row button { font-family: var(--mono); font-size: 10px; font-weight: 700; color: #e2e8f0; background: rgba(148,163,184,.14); border: 1px solid rgba(148,163,184,.3); border-radius: 6px; padding: 4px 8px; cursor: pointer; }
+  .profit-row input[type="number"] { width: 72px; flex: 0 0 auto; font-family: var(--mono); font-size: 11px; color: #e2e8f0; background: #0b1220; border: 1px solid rgba(148,163,184,.3); border-radius: 6px; padding: 4px 6px; }
+  .profit-smart { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; flex: 0 0 auto; }
+  .profit-smart input[type="checkbox"] { width: 14px; height: 14px; margin: 0; padding: 0; flex: 0 0 auto; accent-color: #fbbf24; }
+  .profit-row button { font-family: var(--mono); font-size: 10px; font-weight: 700; color: #e2e8f0; background: rgba(148,163,184,.14); border: 1px solid rgba(148,163,184,.3); border-radius: 6px; padding: 4px 8px; cursor: pointer; white-space: nowrap; flex: 0 0 auto; }
   .profit-progress { font-family: var(--mono); font-size: 10px; color: #94a3b8; margin-top: 4px; }
   .profit-progress.hit { color: #86efac; font-weight: 700; }
   .mt5-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -634,7 +636,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v3.8.0</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v3.8.1</span>
       <span class="pill-paper">PAPER</span>
     </div>
     <div class="top-right">
@@ -686,7 +688,7 @@
       <label class="profit-label" for="profitTarget">Limitador de ganhos (meta diária USD)</label>
       <input id="profitTarget" type="number" min="0" step="1" value="0" title="0 desliga o limitador">
       <button type="button" id="btnProfitSave">Salvar meta</button>
-      <label class="profit-label"><input id="profitSmart" type="checkbox" checked> Meta inteligente (trailing)</label>
+      <label class="profit-label profit-smart"><input id="profitSmart" type="checkbox" checked> Meta inteligente (trailing)</label>
       <button type="button" id="btnProfitResume" hidden>Retomar hoje</button>
     </div>
     <div id="profitProgress" class="profit-progress">Meta diária desligada</div>
@@ -4084,7 +4086,7 @@
     runCycle();
   });
 
-  var APP_VERSION = "3.8.0";
+  var APP_VERSION = "3.8.1";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 

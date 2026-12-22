@@ -1,7 +1,7 @@
 {
-  "version": "3.8.0",
-  "notes": "v3.8.0: o seletor de alavancagem vale para Majors, Memecoins, Todos e Ouro. Auto mantém 1x nas moedas e o padrão do perfil no XAU. Um preset manual escala a posição, o PnL, o stop e a liquidação, com a perda limitada à margem.",
+  "version": "3.8.1",
+  "notes": "v3.8.1: a linha do limitador de ganhos quebra limpa em tela estreita. A caixa Meta inteligente fica colada no texto, sem cortar o rótulo e sem esticar o botão Salvar meta.",
   "ios_html_url": "https://raw.githubusercontent.com/vitoraugusto041910/trader-bot-ios/main/TraderBot/Resources/index.html",
   "windows_exe_url": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/SolanaTrader.exe",
-  "updated_at": "2026-12-22T17:15:00-03:00"
+  "updated_at": "2026-12-22T17:35:00-03:00"
 }
