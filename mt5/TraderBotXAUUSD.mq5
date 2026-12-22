@@ -5,7 +5,7 @@
 //+------------------------------------------------------------------+
 #property copyright "Trader Bot v3.3"
 #property link      "https://github.com/vitoraugusto041910/trader-bot-ios"
-#property version   "3.31"
+#property version   "3.32"
 
 #include <Trade\Trade.mqh>
 
@@ -42,7 +42,7 @@ int OnInit()
    int interval = MathMax(3, PollSeconds);
    EventSetTimer(interval);
 
-   PrintFormat("[TraderBot MT5 v3.3] Iniciado em %s | DryRun=%s | URL=%s | Poll=%ds | TravaDiaria=%.1f%%",
+   PrintFormat("[TraderBot MT5 v3.32] Iniciado em %s | DryRun=%s | URL=%s | Poll=%ds | TravaDiaria=%.1f%% | SL/TP=%% do Ask/Bid da corretora",
                _Symbol, DryRun ? "TRUE (somente log)" : "FALSE (ORDENS ATIVAS)", BridgeURL, interval, MaxDailyLossPct);
    return(INIT_SUCCEEDED);
 }
@@ -53,7 +53,7 @@ int OnInit()
 void OnDeinit(const int reason)
 {
    EventKillTimer();
-   Print("[TraderBot MT5 v3.3] Encerrado.");
+   Print("[TraderBot MT5 v3.32] Encerrado.");
 }
 
 //+------------------------------------------------------------------+
@@ -118,9 +118,11 @@ void ProcessSignalJSON(const string json)
    string signalId = JsonGetString(json, "signal_id");
    string reason   = JsonGetString(json, "reason");
    string profile  = JsonGetString(json, "profile");
-   int    score    = (int)JsonGetDouble(json, "score");
-   double slPct    = JsonGetDouble(json, "sl_pct");
-   double tpPct    = JsonGetDouble(json, "tp_pct");
+   int    score    = (int)JsonGetNumber(json, "score");
+   double slPct    = JsonGetNumber(json, "sl_pct");
+   double tpPct    = JsonGetNumber(json, "tp_pct");
+   double rawSL    = JsonGetNumber(json, "stop_loss");
+   double rawTP    = JsonGetNumber(json, "take_profit");
    bool   fxClosed = JsonGetBool(json, "forex_closed");
 
    if(fxClosed)
@@ -174,38 +176,93 @@ void ProcessSignalJSON(const string json)
    if(ask <= 0.0 || bid <= 0.0)
       return;
 
-   int    digits = (int)SymbolInfoInteger(_Symbol, SYMBOL_DIGITS);
-   double slDist = (slPct > 0.0) ? (ask * slPct / 100.0) : (ask * 0.005);
-   double tpDist = (tpPct > 0.0) ? (ask * tpPct / 100.0) : (slDist * 2.0);
+   bool   isBuy = (action == "BUY");
+   if(!isBuy && action != "SELL")
+      return;
 
+   // SL/TP em % do preço vivo da corretora (Ask/Bid). Preços absolutos do feed OKX
+   // só entram se sl_pct/tp_pct vierem zerados e o preço absoluto estiver do lado certo.
+   double entry = isBuy ? ask : bid;
+   double sl = 0.0;
+   double tp = 0.0;
+   ComputeBrokerStops(isBuy, entry, slPct, tpPct, rawSL, rawTP, sl, tp);
+
+   double slDist = (sl > 0.0) ? MathAbs(entry - sl) : (entry * 0.005);
    double lot = ComputeLotSize(slDist);
    g_lastSignalId = signalId;
 
-   if(action == "BUY")
+   if(DryRun)
    {
-      double sl = NormalizeDouble(ask - slDist, digits);
-      double tp = NormalizeDouble(ask + tpDist, digits);
-      if(DryRun)
-      {
-         PrintFormat("[TraderBot MT5][DRY-RUN] BUY %s | lote=%.2f | entry=%.2f | SL=%.2f | TP=%.2f | score=%d | perfil=%s | %s",
-                     _Symbol, lot, ask, sl, tp, score, profile, reason);
-         return;
-      }
-      if(!trade.Buy(lot, _Symbol, ask, sl, tp, "TraderBot LONG"))
-         PrintFormat("[TraderBot MT5] Falha ao enviar BUY: retcode=%u", trade.ResultRetcode());
+      PrintFormat("[TraderBot MT5 v3.32][DRY-RUN] %s %s | lote=%.2f | entry=%.5f | sl=%.5f | tp=%.5f | sl_pct=%.4f | tp_pct=%.4f | score=%d | perfil=%s | %s",
+                  action, _Symbol, lot, entry, sl, tp, slPct, tpPct, score, profile, reason);
+      return;
    }
-   else if(action == "SELL")
+
+   bool sent = false;
+   if(isBuy)
+      sent = trade.Buy(lot, _Symbol, ask, sl, tp, "TraderBot LONG");
+   else
+      sent = trade.Sell(lot, _Symbol, bid, sl, tp, "TraderBot SHORT");
+
+   uint   ret     = trade.ResultRetcode();
+   string retDesc = trade.ResultRetcodeDescription();
+   PrintFormat("[TraderBot MT5 v3.32] %s %s %s | lote=%.2f | entry=%.5f | sl=%.5f | tp=%.5f | sl_pct=%.4f | tp_pct=%.4f | retcode=%u | retcode_description=%s | score=%d | perfil=%s | %s",
+               sent ? "OK" : "FALHA", action, _Symbol, lot, entry, sl, tp, slPct, tpPct, ret, retDesc, score, profile, reason);
+}
+
+//+------------------------------------------------------------------+
+//| SL/TP em percentual do Ask (BUY) ou Bid (SELL) da corretora      |
+//+------------------------------------------------------------------+
+void ComputeBrokerStops(bool isBuy, double entryPrice, double slPct, double tpPct, double rawSL, double rawTP, double &outSL, double &outTP)
+{
+   int    digits = (int)SymbolInfoInteger(_Symbol, SYMBOL_DIGITS);
+   double point  = SymbolInfoDouble(_Symbol, SYMBOL_POINT);
+
+   int    stopsLevel  = (int)SymbolInfoInteger(_Symbol, SYMBOL_TRADE_STOPS_LEVEL);
+   int    freezeLevel = (int)SymbolInfoInteger(_Symbol, SYMBOL_TRADE_FREEZE_LEVEL);
+   double spreadPts   = (double)SymbolInfoInteger(_Symbol, SYMBOL_SPREAD);
+   double minDist     = (MathMax(stopsLevel, freezeLevel) + spreadPts + 5.0) * point;
+
+   outSL = 0.0;
+   outTP = 0.0;
+   if(entryPrice <= 0.0)
+      return;
+
+   if(isBuy)
    {
-      double sl = NormalizeDouble(bid + slDist, digits);
-      double tp = NormalizeDouble(bid - tpDist, digits);
-      if(DryRun)
+      if(slPct > 0.0)
       {
-         PrintFormat("[TraderBot MT5][DRY-RUN] SELL (SHORT) %s | lote=%.2f | entry=%.2f | SL=%.2f | TP=%.2f | score=%d | perfil=%s | %s",
-                     _Symbol, lot, bid, sl, tp, score, profile, reason);
-         return;
+         double slDist = MathMax(entryPrice * (slPct / 100.0), minDist);
+         outSL = NormalizeDouble(entryPrice - slDist, digits);
       }
-      if(!trade.Sell(lot, _Symbol, bid, sl, tp, "TraderBot SHORT"))
-         PrintFormat("[TraderBot MT5] Falha ao enviar SELL: retcode=%u", trade.ResultRetcode());
+      else if(rawSL > 0.0 && rawSL < entryPrice - minDist)
+         outSL = NormalizeDouble(rawSL, digits);
+
+      if(tpPct > 0.0)
+      {
+         double tpDist = MathMax(entryPrice * (tpPct / 100.0), minDist);
+         outTP = NormalizeDouble(entryPrice + tpDist, digits);
+      }
+      else if(rawTP > 0.0 && rawTP > entryPrice + minDist)
+         outTP = NormalizeDouble(rawTP, digits);
+   }
+   else
+   {
+      if(slPct > 0.0)
+      {
+         double slDist = MathMax(entryPrice * (slPct / 100.0), minDist);
+         outSL = NormalizeDouble(entryPrice + slDist, digits);
+      }
+      else if(rawSL > 0.0 && rawSL > entryPrice + minDist)
+         outSL = NormalizeDouble(rawSL, digits);
+
+      if(tpPct > 0.0)
+      {
+         double tpDist = MathMax(entryPrice * (tpPct / 100.0), minDist);
+         outTP = NormalizeDouble(entryPrice - tpDist, digits);
+      }
+      else if(rawTP > 0.0 && rawTP < entryPrice - minDist)
+         outTP = NormalizeDouble(rawTP, digits);
    }
 }
 
@@ -283,7 +340,7 @@ string JsonGetString(const string json, const string key)
    return StringSubstr(json, start, end - start);
 }
 
-double JsonGetDouble(const string json, const string key)
+double JsonGetNumber(const string json, const string key)
 {
    string needle = "\"" + key + "\":";
    int pos = StringFind(json, needle);
