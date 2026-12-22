@@ -11,7 +11,7 @@ import (
 
 var updateApplyMu sync.Mutex
 
-func registerUpdateRoutes(mux *http.ServeMux, engine *Engine) {
+func registerUpdateRoutes(mux *http.ServeMux, desk *Desk) {
 	mux.HandleFunc("/api/update/check", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 		defer cancel()
@@ -77,7 +77,7 @@ func registerUpdateRoutes(mux *http.ServeMux, engine *Engine) {
 			writeJSON(w, http.StatusOK, map[string]any{"ok": false, "message": "⚠ Não foi possível iniciar a atualização: " + err.Error()})
 			return
 		}
-		engine.FlushState()
+		desk.FlushState()
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "updated": true, "currentVersion": AppVersion,
 			"remoteVersion": m.Version, "notes": m.Notes, "message": "Atualizando e reiniciando..."})
 		if f, ok := w.(http.Flusher); ok {
@@ -85,7 +85,7 @@ func registerUpdateRoutes(mux *http.ServeMux, engine *Engine) {
 		}
 		go func() {
 			time.Sleep(400 * time.Millisecond)
-			engine.FlushState()
+			desk.FlushState()
 			os.Exit(0)
 		}()
 	})

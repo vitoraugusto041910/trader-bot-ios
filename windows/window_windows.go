@@ -11,7 +11,7 @@ import (
 	"github.com/jchv/go-webview2"
 )
 
-func runWindow(url string, engine *Engine) {
+func runWindow(url string, engine *Desk) {
 	dataPath := ""
 	if cfgDir, err := os.UserConfigDir(); err == nil {
 		dataPath = filepath.Join(cfgDir, "SolanaTrader", "WebView2")

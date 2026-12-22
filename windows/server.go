@@ -12,7 +12,7 @@ import (
 //go:embed ui/index.html
 var uiFS embed.FS
 
-func startHTTPServer(engine *Engine, port int) (string, *http.Server, error) {
+func startHTTPServer(desk *Desk, port int) (string, *http.Server, error) {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
@@ -30,16 +30,16 @@ func startHTTPServer(engine *Engine, port int) (string, *http.Server, error) {
 		_, _ = w.Write(data)
 	})
 
-	registerUpdateRoutes(mux, engine)
-	registerMT5Routes(mux, engine)
-	registerMEXCRoutes(mux, engine)
-	registerDexRoutes(mux, engine)
-	registerProfitRoutes(mux, engine)
-	registerTradeModeRoutes(mux, engine)
-	registerNewsRoutes(mux, engine)
+	registerUpdateRoutes(mux, desk)
+	registerMT5Routes(mux, desk)
+	registerMEXCRoutes(mux, desk)
+	registerDexRoutes(mux, desk)
+	registerProfitRoutes(mux, desk)
+	registerTradeModeRoutes(mux, desk)
+	registerNewsRoutes(mux, desk)
 
 	mux.HandleFunc("/api/status", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, engine.Status())
+		writeJSON(w, http.StatusOK, desk.Status())
 	})
 
 	mux.HandleFunc("/api/start", func(w http.ResponseWriter, r *http.Request) {
@@ -47,8 +47,8 @@ func startHTTPServer(engine *Engine, port int) (string, *http.Server, error) {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		engine.Start()
-		writeJSON(w, http.StatusOK, engine.Status())
+		desk.Start()
+		writeJSON(w, http.StatusOK, desk.Status())
 	})
 
 	mux.HandleFunc("/api/stop", func(w http.ResponseWriter, r *http.Request) {
@@ -56,8 +56,8 @@ func startHTTPServer(engine *Engine, port int) (string, *http.Server, error) {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		engine.Stop()
-		writeJSON(w, http.StatusOK, engine.Status())
+		desk.Stop()
+		writeJSON(w, http.StatusOK, desk.Status())
 	})
 
 	mux.HandleFunc("/api/mode", func(w http.ResponseWriter, r *http.Request) {
@@ -72,11 +72,11 @@ func startHTTPServer(engine *Engine, port int) (string, *http.Server, error) {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}
-		if err := engine.SetMode(body.Mode); err != nil {
+		if err := desk.SetMode(body.Mode); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}
-		writeJSON(w, http.StatusOK, engine.Status())
+		writeJSON(w, http.StatusOK, desk.Status())
 	})
 
 	mux.HandleFunc("/api/profile", func(w http.ResponseWriter, r *http.Request) {
@@ -91,15 +91,15 @@ func startHTTPServer(engine *Engine, port int) (string, *http.Server, error) {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}
-		if err := engine.SetProfile(body.Profile); err != nil {
+		if err := desk.SetProfile(body.Profile); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}
-		writeJSON(w, http.StatusOK, engine.Status())
+		writeJSON(w, http.StatusOK, desk.Status())
 	})
 
 	mux.HandleFunc("/api/state", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, engine.Status())
+		writeJSON(w, http.StatusOK, desk.Status())
 	})
 
 	// v3.2: alavancagem configurável do XAUUSD {"leverage": 0|5|10|20|50|100|1000}
@@ -119,11 +119,11 @@ func startHTTPServer(engine *Engine, port int) (string, *http.Server, error) {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "informe leverage (0 = Auto, 5, 10, 20, 50, 100 ou 1000)"})
 			return
 		}
-		if err := engine.SetForexLeverage(*body.Leverage); err != nil {
+		if err := desk.SetForexLeverage(*body.Leverage); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}
-		writeJSON(w, http.StatusOK, engine.Status())
+		writeJSON(w, http.StatusOK, desk.Status())
 	})
 
 	mux.HandleFunc("/api/universe", func(w http.ResponseWriter, r *http.Request) {
@@ -138,11 +138,11 @@ func startHTTPServer(engine *Engine, port int) (string, *http.Server, error) {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}
-		if err := engine.SetUniverse(body.Universe); err != nil {
+		if err := desk.SetUniverse(body.Universe); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}
-		writeJSON(w, http.StatusOK, engine.Status())
+		writeJSON(w, http.StatusOK, desk.Status())
 	})
 
 	mux.HandleFunc("/api/run-now", func(w http.ResponseWriter, r *http.Request) {
@@ -150,7 +150,7 @@ func startHTTPServer(engine *Engine, port int) (string, *http.Server, error) {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		go engine.RunCycle()
+		go desk.RunCycle()
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 	})
 
@@ -171,12 +171,12 @@ func startHTTPServer(engine *Engine, port int) (string, *http.Server, error) {
 			body.Symbol = "WIF"
 		}
 		// amount_usd omitido/<=0 => tamanho de mão do perfil ativo (v2.3)
-		pos, err := engine.SimBuy(body.Symbol, body.AmountUSD)
+		pos, err := desk.SimBuy(body.Symbol, body.AmountUSD)
 		if err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "position": pos, "status": engine.Status()})
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "position": pos, "status": desk.Status()})
 	})
 
 	mux.HandleFunc("/api/sim-short", func(w http.ResponseWriter, r *http.Request) {
@@ -195,12 +195,12 @@ func startHTTPServer(engine *Engine, port int) (string, *http.Server, error) {
 		if body.Symbol == "" {
 			body.Symbol = "XAUUSD"
 		}
-		pos, err := engine.SimShort(body.Symbol, body.AmountUSD)
+		pos, err := desk.SimShort(body.Symbol, body.AmountUSD)
 		if err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "position": pos, "status": engine.Status()})
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "position": pos, "status": desk.Status()})
 	})
 
 	mux.HandleFunc("/api/sim-close", func(w http.ResponseWriter, r *http.Request) {
@@ -212,12 +212,12 @@ func startHTTPServer(engine *Engine, port int) (string, *http.Server, error) {
 			PositionID string `json:"position_id"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
-		tr, err := engine.SimClose(body.PositionID)
+		tr, err := desk.SimClose(body.PositionID)
 		if err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "trade": tr, "status": engine.Status()})
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "trade": tr, "status": desk.Status()})
 	})
 
 	mux.HandleFunc("/api/reset", func(w http.ResponseWriter, r *http.Request) {
@@ -235,19 +235,19 @@ func startHTTPServer(engine *Engine, port int) (string, *http.Server, error) {
 				return
 			}
 		}
-		if engine.balanceEditBlocked() {
+		if desk.balanceEditBlocked() {
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "em Operação Real o saldo da MEXC não pode ser alterado nem resetado"})
 			return
 		}
 		if body.StartingUSD != nil {
-			if err := engine.SetStartingBalance(*body.StartingUSD); err != nil {
+			if err := desk.SetStartingBalance(*body.StartingUSD); err != nil {
 				writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 				return
 			}
 		} else {
-			engine.Reset()
+			desk.Reset()
 		}
-		writeJSON(w, http.StatusOK, engine.Status())
+		writeJSON(w, http.StatusOK, desk.Status())
 	})
 
 	// v2.4: escolhe o saldo fictício inicial e reinicia a simulação com ele.
@@ -267,15 +267,15 @@ func startHTTPServer(engine *Engine, port int) (string, *http.Server, error) {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "informe starting_usd"})
 			return
 		}
-		if engine.balanceEditBlocked() {
+		if desk.balanceEditBlocked() {
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "em Operação Real o saldo da MEXC não pode ser alterado"})
 			return
 		}
-		if err := engine.SetStartingBalance(*body.StartingUSD); err != nil {
+		if err := desk.SetStartingBalance(*body.StartingUSD); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}
-		writeJSON(w, http.StatusOK, engine.Status())
+		writeJSON(w, http.StatusOK, desk.Status())
 	})
 
 	var ln net.Listener
@@ -293,7 +293,7 @@ func startHTTPServer(engine *Engine, port int) (string, *http.Server, error) {
 		return "", nil, err
 	}
 	baseURL := "http://" + ln.Addr().String() + "/"
-	engine.SetServerURL(baseURL)
+	desk.SetServerURL(baseURL)
 	srv := &http.Server{Handler: mux}
 	go func() {
 		_ = srv.Serve(ln)

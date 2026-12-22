@@ -67,7 +67,10 @@
   .pulse-dot.paused { background: var(--amber); box-shadow: 0 0 6px rgba(245, 158, 11, 0.6); }
   .brand-name { font-weight: 700; font-size: 14px; letter-spacing: -0.01em; white-space: nowrap; }
   .mode-row { justify-content: flex-start; }
-  .mode-row .seg-btn { flex: 1; }
+  .mode-row .seg-btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+  .run-dot { width: 8px; height: 8px; border-radius: 50%; background: #334155; box-shadow: none; flex: 0 0 auto; }
+  .run-dot.on { background: #00e676; box-shadow: 0 0 8px #00e676; animation: run-pulse 1.4s ease-in-out infinite; }
+  @keyframes run-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
   .pill-real { color: #86efac; background: rgba(34,197,94,.14); border: 1px solid rgba(34,197,94,.4); font-family: var(--mono); font-size: 9px; font-weight: 700; padding: 2px 6px; border-radius: 999px; }
   .pill-paper {
     font-family: var(--mono); font-size: 9px; font-weight: 700; letter-spacing: 0.05em;
@@ -591,7 +594,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85">v4.0.0</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85">v4.1.0</span>
       <span class="pill-paper" id="modePill">PAPER</span>
     </div>
     <div class="top-right">
@@ -603,8 +606,8 @@
 
   <section class="controls">
     <div class="ctrl-row mode-row" id="tradeModeGroup">
-      <button type="button" class="seg-btn active" data-mode="paper">Simulação</button>
-      <button type="button" class="seg-btn" data-mode="real">Operação Real</button>
+      <button type="button" class="seg-btn active" data-mode="paper"><span class="run-dot" id="simRunDot"></span>Simulação</button>
+      <button type="button" class="seg-btn" data-mode="real"><span class="run-dot" id="realRunDot"></span>Operação Real</button>
     </div>
     <div class="ctrl-row">
       <button id="btnToggle" class="btn-main start">▶ Iniciar bot</button>
@@ -1076,7 +1079,7 @@
     var eq = realMode ? Number(state.real_equity_usd || 0) : Number(state.equity_usd || 0);
     var pnl = realMode ? Number(state.real_pnl_usd || 0) : Number(state.total_pnl_usd || 0);
     var mult = realMode ? (Number(state.real_starting_usd) > 0 ? eq / Number(state.real_starting_usd) : 1) : Number(state.multiple || 1);
-    if ($("heroLabel")) $("heroLabel").textContent = realMode ? "SALDO REAL (MEXC)" : "SALDO DA SESSÃO";
+    if ($("heroLabel")) $("heroLabel").textContent = realMode ? "SALDO REAL (MEXC)" : "SALDO SIMULADO";
     if ($("btnEditBalance")) $("btnEditBalance").style.display = realMode ? "none" : "";
     if ($("heroStart")) $("heroStart").style.display = realMode ? "none" : "";
     if ($("btnReset")) $("btnReset").style.display = realMode ? "none" : "";
@@ -1091,6 +1094,8 @@
         modeBtns[mi].className = "seg-btn" + ((realMode ? "real" : "paper") === mv ? " active" : "");
       }
     }
+    if ($("simRunDot")) $("simRunDot").className = "run-dot" + (state.sim_running ? " on" : "");
+    if ($("realRunDot")) $("realRunDot").className = "run-dot" + (state.real_running ? " on" : "");
     var balEl = $("heroBalance");
     balEl.textContent = fmtUSD(eq, false);
     balEl.className = "hero-balance" + (pnl > 0.005 ? " pos" : (pnl < -0.005 ? " neg" : ""));
@@ -1615,7 +1620,7 @@
   if ($("btnUpdate")) $("btnUpdate").addEventListener("click", onUpdateClick);
 
   // ---------------- Botão ↻ Atualizar (auto-update do .exe via /api/update/*) ----------------
-  var APP_VERSION = "4.0.0";
+  var APP_VERSION = "4.1.0";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 
@@ -1892,7 +1897,7 @@
     try {
       state = await api("/api/trade-mode", "POST", { mode: btn.getAttribute("data-mode") });
       render();
-      showToast(state.trade_mode === "real" ? "Operação Real · saldo MEXC" : "Simulação PAPER");
+      showToast(state.trade_mode === "real" ? "Vendo Operação Real · o outro modo segue como estava" : "Vendo Simulação · o outro modo segue como estava");
     } catch (e) { showToast(e.message); }
     finally { busy = false; }
   });

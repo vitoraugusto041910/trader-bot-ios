@@ -171,7 +171,8 @@ func TestMEXCStatusMasksSecret(t *testing.T) {
 		mexcCfg:       normalizeMEXCConfig(MEXCConfig{}),
 		mexcClient:    NewMEXCClient("", ""),
 	}
-	baseURL, srv, err := startHTTPServer(e, 0)
+	desk := deskFromEngine(e)
+	baseURL, srv, err := startHTTPServer(desk, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -214,7 +215,7 @@ func TestMEXCStatusMasksSecret(t *testing.T) {
 		t.Fatal(err)
 	}
 	resp2.Body.Close()
-	st := e.MEXCStatus()
+	st := desk.real.MEXCStatus()
 	if !st.HasSecret || !st.LiveEnabled || st.MarginPct != 25 {
 		t.Fatalf("secret deveria permanecer salva: %+v", st)
 	}

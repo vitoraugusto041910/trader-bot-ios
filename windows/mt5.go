@@ -294,14 +294,14 @@ func (e *Engine) BuildMT5Status() MT5StatusPayload {
 	}
 }
 
-func registerMT5Routes(mux *http.ServeMux, engine *Engine) {
+func registerMT5Routes(mux *http.ServeMux, desk *Desk) {
 	mux.HandleFunc("/api/mt5/signal", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
-		writeJSON(w, http.StatusOK, engine.BuildMT5Signal())
+		writeJSON(w, http.StatusOK, desk.mt5Engine().BuildMT5Signal())
 	})
 	mux.HandleFunc("/api/mt5/status", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
@@ -309,6 +309,6 @@ func registerMT5Routes(mux *http.ServeMux, engine *Engine) {
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
-		writeJSON(w, http.StatusOK, engine.BuildMT5Status())
+		writeJSON(w, http.StatusOK, desk.mt5Engine().BuildMT5Status())
 	})
 }

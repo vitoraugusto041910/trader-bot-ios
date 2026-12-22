@@ -291,7 +291,7 @@ func (e *Engine) profitStatusLocked() (target, pnl float64, locked bool) {
 	return e.dailyProfitTarget, pnl, locked
 }
 
-func registerProfitRoutes(mux *http.ServeMux, engine *Engine) {
+func registerProfitRoutes(mux *http.ServeMux, desk *Desk) {
 	mux.HandleFunc("/api/profit-target", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -306,20 +306,20 @@ func registerProfitRoutes(mux *http.ServeMux, engine *Engine) {
 			return
 		}
 		if body.Smart != nil {
-			engine.SetDailyProfitSmart(*body.Smart)
+			desk.SetDailyProfitSmart(*body.Smart)
 		}
-		if err := engine.SetDailyProfitTarget(*body.Target); err != nil {
+		if err := desk.SetDailyProfitTarget(*body.Target); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}
-		writeJSON(w, http.StatusOK, engine.Status())
+		writeJSON(w, http.StatusOK, desk.Status())
 	})
 	mux.HandleFunc("/api/profit-target/resume", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		engine.ResumeProfitTargetToday()
-		writeJSON(w, http.StatusOK, engine.Status())
+		desk.ResumeProfitTargetToday()
+		writeJSON(w, http.StatusOK, desk.Status())
 	})
 }

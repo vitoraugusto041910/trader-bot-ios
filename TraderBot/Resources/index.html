@@ -70,7 +70,10 @@
   .pulse-dot.paused { background: var(--amber); box-shadow: 0 0 6px rgba(245, 158, 11, 0.6); }
   .brand-name { font-weight: 700; font-size: 14px; letter-spacing: -0.01em; white-space: nowrap; }
   .mode-row { justify-content: flex-start; }
-  .mode-row .seg-btn { flex: 1; }
+  .mode-row .seg-btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+  .run-dot { width: 8px; height: 8px; border-radius: 50%; background: #334155; box-shadow: none; flex: 0 0 auto; }
+  .run-dot.on { background: #00e676; box-shadow: 0 0 8px #00e676; animation: run-pulse 1.4s ease-in-out infinite; }
+  @keyframes run-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
   .pill-real { color: #86efac; background: rgba(34,197,94,.14); border: 1px solid rgba(34,197,94,.4); font-family: var(--mono); font-size: 9px; font-weight: 700; padding: 2px 6px; border-radius: 999px; }
   .pill-paper {
     font-family: var(--mono); font-size: 9px; font-weight: 700; letter-spacing: 0.05em;
@@ -648,7 +651,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v4.0.0</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v4.1.0</span>
       <span class="pill-paper" id="modePill">PAPER</span>
     </div>
     <div class="top-right">
@@ -660,8 +663,8 @@
 
   <section class="controls">
     <div class="ctrl-row mode-row" id="tradeModeGroup">
-      <button type="button" class="seg-btn active" data-mode="paper">Simulação</button>
-      <button type="button" class="seg-btn" data-mode="real">Operação Real</button>
+      <button type="button" class="seg-btn active" data-mode="paper"><span class="run-dot" id="simRunDot"></span>Simulação</button>
+      <button type="button" class="seg-btn" data-mode="real"><span class="run-dot" id="realRunDot"></span>Operação Real</button>
     </div>
     <div class="ctrl-row">
       <button id="btnToggle" class="btn-main start">▶ Iniciar bot</button>
@@ -2549,7 +2552,7 @@
 
   var cycleChain = Promise.resolve();
   var onChange = function () {};
-  function changed() { try { onChange(); } catch (e) { /* ignore */ } }
+  function changed() { if (swappingMode) return; try { onChange(); } catch (e) { /* ignore */ } }
 
   function pushFeed(badge, symbol, detail, value, tone) {
     E.feed.unshift({ id: nextID("ev"), ts: nowUnix(), badge: badge, symbol: symbol, detail: detail, value: value, tone: tone });
@@ -2559,32 +2562,24 @@
   function hasPosition(sym) { return E.positions.some(function (p) { return p.symbol === sym; }); }
 
   function saveState() {
+    slots[viewMode] = captureSlot();
     storeSave(STATE_KEY, JSON.stringify({
-      cash_usd: E.cashUSD, starting_usd: E.startingUSD, universe: E.universe, mode: CHART_MODE, profile: normalizeProfile(E.profile),
-      positions: E.positions, trades: E.trades, feed: E.feed, counters: E.counters, banner: E.banner,
-      cooldown_until: E.cooldownUntil, session_start_ts: E.sessionStartTS, forex_leverage: normalizeForexLeverageSetting(E.forexLeverage),
-      dex_watch: E.watchedTokens || [],
-      daily_profit_target_usd: Number(E.dailyProfitTarget || 0),
-      daily_profit_smart_trailing: E.profitSmart !== false,
-      daily_profit_peak_usd: Number(E.profitPeakUSD || 0),
-      daily_profit_peak_day: E.profitPeakDay || "",
-      profit_trail_day: E.profitTrailDay || "",
-      profit_floor_usd: Number(E.profitFloorUSD || 0),
-      profit_lock_day: E.profitLockDay || "",
-      profit_resume_day: E.profitResumeDay || "",
-      profit_notify_day: E.profitNotifyDay || "",
-      profit_hit_pnl: Number(E.profitHitPnL || 0),
-      news_mode: normalizeNewsMode(E.newsMode),
-      news_fired_key: E.newsFiredKey || "",
+      dual: true, view_mode: viewMode, sim: slots.paper, real: slots.real,
       version: STATE_VERSION
     }));
   }
-
   async function loadState() {
     var raw = await storeLoad(STATE_KEY);
     if (!raw) return;
     try {
       var ps = JSON.parse(raw);
+      if (ps && ps.dual) {
+        slots.paper = ps.sim || null;
+        slots.real = ps.real || null;
+        viewMode = ps.view_mode === "real" ? "real" : "paper";
+        if (slots[viewMode]) applySlot(slots[viewMode]);
+        return;
+      }
       if (validSavedStartingUSD(ps.starting_usd)) E.startingUSD = ps.starting_usd;
       if (typeof ps.cash_usd === "number" && ps.cash_usd >= 0) E.cashUSD = ps.cash_usd;
       if (ps.universe === "memecoins" || ps.universe === "majors" || ps.universe === "all" || ps.universe === "forex") E.universe = ps.universe;
@@ -3490,13 +3485,14 @@
   }
 
   function reset() {
+    if (viewMode === "real") throw new Error("em Operação Real o saldo da MEXC não pode ser alterado nem resetado");
     resetSession("Saldo resetado para " + formatUSDPlain(E.startingUSD) + " · pronto para simular");
     saveState(); changed();
   }
 
   function setStartingBalance(v) {
+    if (viewMode === "real") throw new Error("em Operação Real o saldo da MEXC não pode ser alterado");
     var val = validateStartingUSD(v);
-    E.startingUSD = val;
     resetSession("Saldo fictício definido: " + formatUSDPlain(val) + " · simulação reiniciada");
     saveState(); changed();
     return status();
@@ -3595,18 +3591,109 @@
       profit_resumed_today: E.profitResumeDay === localDayKey(),
       profit_trailing: E.profitTrailDay === localDayKey() && !profitLockedNow(),
       profit_floor_usd: Number(E.profitFloorUSD || 0),
-      news: newsStatusNow()
+      news: newsStatusNow(),
+      trade_mode: viewMode,
+      view_mode: viewMode,
+      sim_running: viewMode === "paper" ? !!E.running : !!(slots.paper && slots.paper.running),
+      real_running: viewMode === "real" ? !!E.running : !!(slots.real && slots.real.running)
     };
+  }
+
+  var viewMode = "paper";
+  var slots = { paper: null, real: null };
+  var swappingMode = false;
+  function captureSlot() {
+    return {
+      running: !!E.running, universe: E.universe, profile: E.profile, forexLeverage: E.forexLeverage,
+      cashUSD: E.cashUSD, startingUSD: E.startingUSD, positions: E.positions, trades: E.trades, feed: E.feed,
+      counters: E.counters, cooldownUntil: E.cooldownUntil, banner: E.banner, sessionStartTS: E.sessionStartTS,
+      lastCycleTS: E.lastCycleTS, cycleCount: E.cycleCount, activeStage: E.activeStage, pairs: E.pairs,
+      watchedTokens: E.watchedTokens, dexMeta: E.dexMeta,
+      dailyProfitTarget: E.dailyProfitTarget, profitSmart: E.profitSmart, profitLockDay: E.profitLockDay,
+      profitResumeDay: E.profitResumeDay, profitNotifyDay: E.profitNotifyDay, profitHitPnL: E.profitHitPnL,
+      profitPeakUSD: E.profitPeakUSD, profitPeakDay: E.profitPeakDay, profitTrailDay: E.profitTrailDay, profitFloorUSD: E.profitFloorUSD,
+      newsMode: E.newsMode, newsRefKey: E.newsRefKey, newsRefPrice: E.newsRefPrice, newsFiredKey: E.newsFiredKey, newsLastPrice: E.newsLastPrice
+    };
+  }
+  function applySlot(slot) {
+    if (!slot) return;
+    E.running = !!slot.running; E.universe = slot.universe || "all"; E.profile = normalizeProfile(slot.profile);
+    E.forexLeverage = normalizeForexLeverageSetting(slot.forexLeverage);
+    E.cashUSD = slot.cashUSD; E.startingUSD = slot.startingUSD;
+    E.positions = slot.positions || []; E.trades = slot.trades || []; E.feed = slot.feed || [];
+    E.counters = slot.counters || { analyzed: 0, skipped: 0, blocked: 0, trades: 0 };
+    E.cooldownUntil = slot.cooldownUntil || {}; E.banner = slot.banner || E.banner;
+    E.sessionStartTS = slot.sessionStartTS || nowUnix(); E.lastCycleTS = slot.lastCycleTS || 0;
+    E.cycleCount = slot.cycleCount || 0; E.activeStage = slot.activeStage || "Idle";
+    if (slot.pairs) E.pairs = slot.pairs;
+    E.watchedTokens = slot.watchedTokens || []; E.dexMeta = slot.dexMeta || {};
+    E.dailyProfitTarget = Number(slot.dailyProfitTarget || 0); E.profitSmart = slot.profitSmart !== false;
+    E.profitLockDay = slot.profitLockDay || ""; E.profitResumeDay = slot.profitResumeDay || "";
+    E.profitNotifyDay = slot.profitNotifyDay || ""; E.profitHitPnL = Number(slot.profitHitPnL || 0);
+    E.profitPeakUSD = Number(slot.profitPeakUSD || 0); E.profitPeakDay = slot.profitPeakDay || "";
+    E.profitTrailDay = slot.profitTrailDay || ""; E.profitFloorUSD = Number(slot.profitFloorUSD || 0);
+    E.newsMode = normalizeNewsMode(slot.newsMode); E.newsRefKey = slot.newsRefKey || "";
+    E.newsRefPrice = Number(slot.newsRefPrice || 0); E.newsFiredKey = slot.newsFiredKey || ""; E.newsLastPrice = Number(slot.newsLastPrice || 0);
+  }
+  function freshRealSlot() {
+    var pairs = {};
+    ALL_TOKENS.forEach(function (t) {
+      pairs[t.symbol] = { symbol: t.symbol, mint: t.mint, pool: t.pool, group: t.group, price: 0, change_pct: 0, spread_pct: 0, spread_blocked: false, regime: "Carregando", adx: 0, rsi: 0, signal_note: "buscando velas 1h/15m/5m...", readiness: 0, has_position: false, candles: [], analysis: null, updated_at: 0 };
+    });
+    return {
+      running: false, universe: "forex", profile: E.profile, forexLeverage: 0,
+      cashUSD: STARTING_BALANCE, startingUSD: STARTING_BALANCE, positions: [], trades: [], feed: [],
+      counters: { analyzed: 0, skipped: 0, blocked: 0, trades: 0 }, cooldownUntil: {},
+      banner: { kind: "scan", text: "Operação Real · livro separado · ordens MEXC no Trader Bot do Windows", ts: nowUnix() },
+      sessionStartTS: nowUnix(), lastCycleTS: 0, cycleCount: 0, activeStage: "Idle", pairs: pairs,
+      watchedTokens: [], dexMeta: {}, dailyProfitTarget: 0, profitSmart: true,
+      newsMode: "shield"
+    };
+  }
+  function switchViewMode(mode) {
+    mode = mode === "real" ? "real" : "paper";
+    if (mode === viewMode) return;
+    slots[viewMode] = captureSlot();
+    viewMode = mode;
+    if (!slots[viewMode]) slots[viewMode] = mode === "real" ? freshRealSlot() : captureSlot();
+    applySlot(slots[viewMode]);
+    saveState(); changed();
+  }
+  async function runModeTick(full) {
+    await refreshPricesOnly();
+    if (full) {
+      if (E.running) await runCycle();
+      else await refreshMarketOnly();
+    }
+  }
+  async function tickBoth(full) {
+    var shown = viewMode;
+    swappingMode = true;
+    try {
+      await runModeTick(full);
+      slots[shown] = captureSlot();
+      var other = shown === "paper" ? "real" : "paper";
+      if (!slots[other] && other === "real") slots[other] = freshRealSlot();
+      if (slots[other]) {
+        applySlot(slots[other]);
+        viewMode = other;
+        await runModeTick(full);
+        slots[other] = captureSlot();
+        applySlot(slots[shown]);
+        viewMode = shown;
+      }
+    } finally {
+      swappingMode = false;
+      saveState(); changed();
+    }
   }
 
   var lastTickCycle = 0;
   function tick() {
     var now = Date.now();
-    refreshPricesOnly();
-    if (now - lastTickCycle >= 35000) {
-      lastTickCycle = now;
-      if (E.running) runCycle(); else refreshMarketOnly();
-    }
+    var full = now - lastTickCycle >= 35000;
+    if (full) lastTickCycle = now;
+    tickBoth(full);
   }
 
   var Engine = {
@@ -3824,14 +3911,8 @@
 
   var backendTrade = null;
   function render() {
-    state = Engine.status();
+    state = backendTrade || Engine.status();
     if (!state) return;
-    if (backendTrade && backendTrade.trade_mode === "real") {
-      state.trade_mode = "real";
-      state.real_equity_usd = backendTrade.real_equity_usd;
-      state.real_starting_usd = backendTrade.real_starting_usd;
-      state.real_pnl_usd = backendTrade.real_pnl_usd;
-    }
 
     $("pulseDot").className = "pulse-dot" + (state.running ? "" : " paused");
     var conn = $("connPill");
@@ -3880,7 +3961,7 @@
     var eq = realMode ? Number(state.real_equity_usd || 0) : Number(state.equity_usd || 0);
     var pnl = realMode ? Number(state.real_pnl_usd || 0) : Number(state.total_pnl_usd || 0);
     var mult = realMode ? (Number(state.real_starting_usd) > 0 ? eq / Number(state.real_starting_usd) : 1) : Number(state.multiple || 1);
-    if ($("heroLabel")) $("heroLabel").textContent = realMode ? "SALDO REAL (MEXC)" : "SALDO DA SESSÃO";
+    if ($("heroLabel")) $("heroLabel").textContent = realMode ? "SALDO REAL (MEXC)" : "SALDO SIMULADO";
     if ($("btnEditBalance")) $("btnEditBalance").style.display = realMode ? "none" : "";
     if ($("heroStart")) $("heroStart").style.display = realMode ? "none" : "";
     if ($("btnReset")) $("btnReset").style.display = realMode ? "none" : "";
@@ -3895,6 +3976,8 @@
         modeBtns[mi].className = "seg-btn" + ((realMode ? "real" : "paper") === mv ? " active" : "");
       }
     }
+    if ($("simRunDot")) $("simRunDot").className = "run-dot" + (state.sim_running ? " on" : "");
+    if ($("realRunDot")) $("realRunDot").className = "run-dot" + (state.real_running ? " on" : "");
     var balEl = $("heroBalance");
     balEl.textContent = fmtUSD(eq, false);
     balEl.className = "hero-balance" + (pnl > 0.005 ? " pos" : (pnl < -0.005 ? " neg" : ""));
@@ -4096,9 +4179,22 @@
     setTimeout(function () { renderQueued = false; render(); }, 60);
   });
 
-  $("btnToggle").addEventListener("click", function () {
-    if (Engine.E.running) { Engine.stop(); showToast("Bot pausado"); }
-    else { Engine.start(); showToast("Bot iniciado · operando automaticamente"); }
+  $("btnToggle").addEventListener("click", async function () {
+    var backend = location.protocol === "http:" || location.protocol === "https:";
+    if (backend) {
+      try {
+        var running = !!(backendTrade && backendTrade.running);
+        var res = await fetch(running ? "/api/stop" : "/api/start", { method: "POST" });
+        var data = await res.json();
+        if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+        backendTrade = data;
+        render();
+        showToast(data.running ? "Bot iniciado · só este modo" : "Bot pausado · só este modo");
+      } catch (e) { showToast(e.message); }
+      return;
+    }
+    if (Engine.E.running) { Engine.stop(); showToast("Bot pausado · só este modo"); }
+    else { Engine.start(); showToast("Bot iniciado · só este modo"); }
     render();
   });
 
@@ -4292,7 +4388,7 @@
     runCycle();
   });
 
-  var APP_VERSION = "4.0.0";
+  var APP_VERSION = "4.1.0";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 
@@ -4595,25 +4691,28 @@
     if (!btn) return;
     var mode = btn.getAttribute("data-mode");
     var backend = location.protocol === "http:" || location.protocol === "https:";
-    if (!backend) {
-      showToast(mode === "real" ? "Operação Real via MEXC roda no Trader Bot do Windows. Neste iPhone a Simulação continua." : "Simulação PAPER");
+    if (backend) {
+      try {
+        var res = await fetch("/api/trade-mode", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode: mode }) });
+        var data = await res.json();
+        if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+        backendTrade = data;
+        state = data;
+        render();
+        showToast(data.trade_mode === "real" ? "Vendo Operação Real · o outro modo segue como estava" : "Vendo Simulação · o outro modo segue como estava");
+      } catch (e) { showToast(e.message); }
       return;
     }
-    try {
-      var res = await fetch("/api/trade-mode", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode: mode }) });
-      var data = await res.json();
-      if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
-      backendTrade = data.trade_mode === "real" ? data : null;
-      state = data;
-      render();
-      showToast(data.trade_mode === "real" ? "Operação Real · saldo MEXC" : "Simulação PAPER");
-    } catch (e) { showToast(e.message); }
+    switchViewMode(mode);
+    state = Engine.status();
+    render();
+    showToast(mode === "real" ? "Vendo Operação Real · a Simulação segue como estava" : "Vendo Simulação · a Operação Real segue como estava");
   });
   if (location.protocol === "http:" || location.protocol === "https:") {
     setInterval(function () {
       fetch("/api/state").then(function (r) { return r.json(); }).then(function (st) {
         if (!st) return;
-        backendTrade = st.trade_mode === "real" ? st : null;
+        backendTrade = st;
         render();
       }).catch(function () {});
     }, 20000);

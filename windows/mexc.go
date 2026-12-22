@@ -927,13 +927,13 @@ func (e *Engine) finishMEXCMirror(ok bool, avail, equity float64, openDelta int,
 	e.saveStateLocked()
 }
 
-func registerMEXCRoutes(mux *http.ServeMux, engine *Engine) {
+func registerMEXCRoutes(mux *http.ServeMux, desk *Desk) {
 	mux.HandleFunc("/api/mexc/status", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		writeJSON(w, http.StatusOK, engine.MEXCStatus())
+		writeJSON(w, http.StatusOK, desk.real.MEXCStatus())
 	})
 	mux.HandleFunc("/api/mexc/config", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
@@ -956,7 +956,7 @@ func registerMEXCRoutes(mux *http.ServeMux, engine *Engine) {
 		if body.LiveEnabled != nil {
 			cfg.LiveEnabled = *body.LiveEnabled
 		} else {
-			cfg.LiveEnabled = engine.MEXCStatus().LiveEnabled
+			cfg.LiveEnabled = desk.real.MEXCStatus().LiveEnabled
 		}
 		if body.MarginPct != nil {
 			cfg.MarginPct = *body.MarginPct
@@ -964,14 +964,14 @@ func registerMEXCRoutes(mux *http.ServeMux, engine *Engine) {
 		if body.MaxDailyLossPct != nil {
 			cfg.MaxDailyLossPct = *body.MaxDailyLossPct
 		}
-		writeJSON(w, http.StatusOK, engine.SaveMEXCConfig(cfg))
+		writeJSON(w, http.StatusOK, desk.SaveMEXCConfig(cfg))
 	})
 	mux.HandleFunc("/api/mexc/test", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		st, err := engine.TestMEXC(r.Context())
+		st, err := desk.real.TestMEXC(r.Context())
 		if err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error(), "mexc": st})
 			return
@@ -983,11 +983,11 @@ func registerMEXCRoutes(mux *http.ServeMux, engine *Engine) {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		n, err := engine.CloseMEXC(r.Context())
+		n, err := desk.real.CloseMEXC(r.Context())
 		if err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error(), "closed": n, "mexc": engine.MEXCStatus()})
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error(), "closed": n, "mexc": desk.real.MEXCStatus()})
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"closed": n, "mexc": engine.MEXCStatus()})
+		writeJSON(w, http.StatusOK, map[string]any{"closed": n, "mexc": desk.real.MEXCStatus()})
 	})
 }

@@ -80,7 +80,7 @@ func TestTradeModeSwitchAndRealBalance(t *testing.T) {
 
 func TestRealModeRejectsBalanceEdits(t *testing.T) {
 	e := newTradeModeEngine(t, 12)
-	baseURL, srv, err := startHTTPServer(e, 0)
+	baseURL, srv, err := startHTTPServer(deskFromEngine(e), 0)
 	if err != nil {
 		t.Fatal(err)
 	}

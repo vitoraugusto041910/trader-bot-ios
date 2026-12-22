@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -41,6 +42,7 @@ type NewsStatus struct {
 }
 
 type newsCache struct {
+	mu        sync.Mutex
 	url       string
 	client    *http.Client
 	fetchedAt time.Time
@@ -98,6 +100,8 @@ func (c *newsCache) refresh(force bool) []NewsEvent {
 	if c == nil {
 		return nil
 	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	ttl := newsCacheTTL
 	if c.lastErr != "" {
 		ttl = 2 * time.Minute
@@ -337,13 +341,14 @@ func (e *Engine) maybeFireNewsHunter(price float64) {
 	e.mu.Unlock()
 }
 
-func registerNewsRoutes(mux *http.ServeMux, engine *Engine) {
+func registerNewsRoutes(mux *http.ServeMux, desk *Desk) {
 	mux.HandleFunc("/api/news/calendar", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		engine.refreshNewsCalendar()
+		desk.refreshNewsCalendar()
+		engine := desk.Active()
 		engine.mu.Lock()
 		st := engine.newsStatusLocked(profitNow())
 		engine.mu.Unlock()
@@ -361,7 +366,7 @@ func registerNewsRoutes(mux *http.ServeMux, engine *Engine) {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "JSON inválido"})
 			return
 		}
-		engine.SetNewsMode(body.Mode)
-		writeJSON(w, http.StatusOK, engine.Status())
+		desk.SetNewsMode(body.Mode)
+		writeJSON(w, http.StatusOK, desk.Status())
 	})
 }

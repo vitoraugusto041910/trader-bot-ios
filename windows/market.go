@@ -37,6 +37,9 @@ type MarketClient struct {
 	cacheMu      sync.RWMutex
 	candleCache  map[string]candleCacheEntry
 	spreadCache  map[string]spreadCacheEntry
+	priceMu      sync.Mutex
+	priceAt      time.Time
+	priceCache   map[string]float64
 }
 
 func NewMarketClient() *MarketClient {
@@ -113,6 +116,41 @@ func (m *MarketClient) getJSON(rawURL string, gecko bool, out any) error {
 
 // GetPrices fetches USD prices via Jupiter Price v3 with DexScreener fallback.
 func (m *MarketClient) GetPrices(tokens []TokenConfig) (map[string]float64, error) {
+	m.priceMu.Lock()
+	if m.priceCache != nil && time.Since(m.priceAt) < 6*time.Second {
+		out := make(map[string]float64, len(tokens))
+		missing := false
+		for _, t := range tokens {
+			if px := m.priceCache[t.Symbol]; px > 0 {
+				out[t.Symbol] = px
+			} else {
+				missing = true
+				break
+			}
+		}
+		if !missing && len(out) > 0 {
+			m.priceMu.Unlock()
+			return out, nil
+		}
+	}
+	m.priceMu.Unlock()
+
+	prices, err := m.fetchPrices(tokens)
+	if err == nil && len(prices) > 0 {
+		m.priceMu.Lock()
+		if m.priceCache == nil {
+			m.priceCache = map[string]float64{}
+		}
+		for sym, px := range prices {
+			m.priceCache[sym] = px
+		}
+		m.priceAt = time.Now()
+		m.priceMu.Unlock()
+	}
+	return prices, err
+}
+
+func (m *MarketClient) fetchPrices(tokens []TokenConfig) (map[string]float64, error) {
 	prices := make(map[string]float64, len(tokens))
 	mints := make([]string, 0, len(tokens))
 	solTokens := make([]TokenConfig, 0, len(tokens))

@@ -110,7 +110,7 @@ func (e *Engine) realPnLLocked() float64 {
 	return e.realEquityUSD - e.realStartUSD
 }
 
-func registerTradeModeRoutes(mux *http.ServeMux, engine *Engine) {
+func registerTradeModeRoutes(mux *http.ServeMux, desk *Desk) {
 	mux.HandleFunc("/api/trade-mode", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -123,10 +123,10 @@ func registerTradeModeRoutes(mux *http.ServeMux, engine *Engine) {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "JSON inválido: " + err.Error()})
 			return
 		}
-		if err := engine.SetTradeMode(body.Mode); err != nil {
+		if err := desk.SetView(body.Mode); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}
-		writeJSON(w, http.StatusOK, engine.Status())
+		writeJSON(w, http.StatusOK, desk.Status())
 	})
 }

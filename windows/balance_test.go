@@ -149,7 +149,7 @@ func TestProfileSizingScalesWithCustomBalance(t *testing.T) {
 
 func TestBalanceHTTPEndpoints(t *testing.T) {
 	e := newTestEngine(t)
-	_, srv, err := startHTTPServer(e, 0)
+	_, srv, err := startHTTPServer(deskFromEngine(e), 0)
 	if err != nil {
 		t.Skip("cannot bind: " + err.Error())
 	}
@@ -200,9 +200,7 @@ func TestBalanceHTTPEndpoints(t *testing.T) {
 	if rec.Code != 405 {
 		t.Errorf("GET /api/balance: %d", rec.Code)
 	}
-	data, _ := os.ReadFile(e.statePath)
-	var ps PersistedState
-	_ = json.Unmarshal(data, &ps)
+	ps := readDeskSim(t, e.statePath)
 	if !approx(ps.StartingUSD, 1000) {
 		t.Errorf("persisted after HTTP: %v", ps.StartingUSD)
 	}

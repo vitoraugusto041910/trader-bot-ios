@@ -241,7 +241,7 @@ func TestForexProfileLeverageAndMT5Endpoints(t *testing.T) {
 		},
 	}
 
-	baseURL, srv, err := startHTTPServer(e, 0)
+	baseURL, srv, err := startHTTPServer(deskFromEngine(e), 0)
 	if err != nil {
 		t.Fatalf("startHTTPServer: %v", err)
 	}

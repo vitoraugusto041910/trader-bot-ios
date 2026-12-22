@@ -89,6 +89,8 @@ type Engine struct {
 	newsFiredKey     string
 	newsHunterBypass bool
 	newsLastPrice    float64
+
+	desk *Desk
 }
 
 func NewEngine() *Engine {
@@ -188,6 +190,10 @@ func (e *Engine) loadState() {
 	if err := json.Unmarshal(data, &ps); err != nil {
 		return
 	}
+	e.applyPersistedState(ps)
+}
+
+func (e *Engine) applyPersistedState(ps PersistedState) {
 	if validSavedStartingUSD(ps.StartingUSD) {
 		e.startingUSD = ps.StartingUSD
 	}
@@ -288,8 +294,8 @@ func (e *Engine) loadState() {
 	e.newsFiredKey = ps.NewsFiredKey
 }
 
-func (e *Engine) saveStateLocked() {
-	ps := PersistedState{
+func (e *Engine) persistedSnapshotLocked() PersistedState {
+	return PersistedState{
 		CashUSD:                  e.cashUSD,
 		StartingUSD:              e.startingUSD,
 		Universe:                 e.universe,
@@ -325,6 +331,14 @@ func (e *Engine) saveStateLocked() {
 		NewsFiredKey:             e.newsFiredKey,
 		Version:                  StateVersion,
 	}
+}
+
+func (e *Engine) saveStateLocked() {
+	if e.desk != nil {
+		e.desk.saveFromLocked(e)
+		return
+	}
+	ps := e.persistedSnapshotLocked()
 	data, err := json.MarshalIndent(ps, "", "  ")
 	if err != nil {
 		return

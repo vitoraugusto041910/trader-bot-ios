@@ -150,7 +150,7 @@ func TestForexStopLossFiresBeforeLiquidation(t *testing.T) {
 
 func TestForexLeverageHTTPAndPersistence(t *testing.T) {
 	e := newLevTestEngine(t, ProfileMedium)
-	baseURL, srv, err := startHTTPServer(e, 0)
+	baseURL, srv, err := startHTTPServer(deskFromEngine(e), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -201,15 +201,16 @@ func TestForexLeverageHTTPAndPersistence(t *testing.T) {
 		t.Fatalf("MT5 signal deve refletir 20x, got %.0f", sig.Leverage)
 	}
 	// Persistência
-	data, _ := os.ReadFile(e.statePath)
-	var ps PersistedState
-	_ = json.Unmarshal(data, &ps)
+	ps := readDeskSim(t, e.statePath)
 	if ps.ForexLeverage != 20 {
 		t.Fatalf("state.json deve salvar forex_leverage=20, got %v", ps.ForexLeverage)
 	}
 	e2 := newLevTestEngine(t, ProfileMedium)
 	e2.statePath = e.statePath
-	e2.loadState()
+	d2 := &Desk{view: TradeModePaper, paper: e2, real: newBlankEngine(e2.market, e.statePath, TradeModeReal), statePath: e.statePath}
+	e2.desk = d2
+	d2.real.desk = d2
+	d2.load()
 	if e2.forexLeverage != 20 {
 		t.Fatalf("reload deve manter 20x, got %v", e2.forexLeverage)
 	}
@@ -348,7 +349,7 @@ func TestForexLeverage1000StopBeforeLiquidationAndCap(t *testing.T) {
 
 func TestForexLeverage100And1000HTTP(t *testing.T) {
 	e := newLevTestEngine(t, ProfileMedium)
-	baseURL, srv, err := startHTTPServer(e, 0)
+	baseURL, srv, err := startHTTPServer(deskFromEngine(e), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -375,12 +376,13 @@ func TestForexLeverage100And1000HTTP(t *testing.T) {
 		if sig.Leverage != lv {
 			t.Fatalf("MT5 signal deve refletir %.0fx, got %.0f", lv, sig.Leverage)
 		}
-		data, _ := os.ReadFile(e.statePath)
-		var ps PersistedState
-		_ = json.Unmarshal(data, &ps)
+		ps := readDeskSim(t, e.statePath)
 		e2 := newLevTestEngine(t, ProfileMedium)
 		e2.statePath = e.statePath
-		e2.loadState()
+		d2 := &Desk{view: TradeModePaper, paper: e2, real: newBlankEngine(e2.market, e.statePath, TradeModeReal), statePath: e.statePath}
+		e2.desk = d2
+		d2.real.desk = d2
+		d2.load()
 		if ps.ForexLeverage != lv || e2.forexLeverage != lv {
 			t.Fatalf("%.0fx deve persistir e recarregar, state=%v reload=%v", lv, ps.ForexLeverage, e2.forexLeverage)
 		}

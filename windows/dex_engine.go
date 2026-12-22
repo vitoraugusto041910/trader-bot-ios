@@ -359,14 +359,14 @@ func (e *Engine) SearchDex(ctx context.Context, query string) ([]DexCandidate, e
 	return e.dexClient().Search(ctx, query)
 }
 
-func registerDexRoutes(mux *http.ServeMux, engine *Engine) {
+func registerDexRoutes(mux *http.ServeMux, desk *Desk) {
 	mux.HandleFunc("/api/dex/search", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
 		q := strings.TrimSpace(r.URL.Query().Get("q"))
-		found, err := engine.SearchDex(r.Context(), q)
+		found, err := desk.Active().SearchDex(r.Context(), q)
 		if err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
@@ -394,11 +394,11 @@ func registerDexRoutes(mux *http.ServeMux, engine *Engine) {
 		if q == "" {
 			q = strings.TrimSpace(body.Mint)
 		}
-		cand, err := engine.WatchDexQuery(r.Context(), q)
+		cand, err := desk.Active().WatchDexQuery(r.Context(), q)
 		if err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"token": cand, "state": engine.Status()})
+		writeJSON(w, http.StatusOK, map[string]any{"token": cand, "state": desk.Status()})
 	})
 }

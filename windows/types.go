@@ -263,6 +263,9 @@ type StatusResponse struct {
 	RealStartingUSD          float64        `json:"real_starting_usd"`
 	RealPnLUSD               float64        `json:"real_pnl_usd"`
 	News                     NewsStatus     `json:"news"`
+	SimRunning               bool           `json:"sim_running"`
+	RealRunning              bool           `json:"real_running"`
+	ViewMode                 string         `json:"view_mode,omitempty"`
 }
 
 const (
@@ -276,7 +279,7 @@ const (
 	ExtraSlipBps     = 5.0
 	ForexSlipBps     = 1.5
 	SolanaFeeUSD     = 0.0033
-	StateVersion     = 4
+	StateVersion     = 5
 	ChartMode        = "chart"
 	DefaultMT5Port   = 8787
 	AssetClassSolana = "solana"
