@@ -1,7 +1,7 @@
 {
-  "version": "3.3.2",
-  "notes": "v3.3.2: ponte MT5 — posição XAUUSD já aberta no PAPER (LONG/SHORT, manual ou automática) continua emitindo BUY/SELL com SignalID estável da posição, para o Expert Advisor receber a entrada mesmo se o bot abrir no mesmo tick. CLOSE quando o gráfico manda sair, e também por até 120s depois que o PAPER fecha a posição entre as consultas do MT5. Mercado Forex fechado continua em HOLD.",
+  "version": "3.4.0",
+  "notes": "v3.4.0: execução direta na MEXC Futuros (XAU_USDT / XAUT_USDT, até 1000x) a partir do Trader Bot Windows. A simulação PAPER e a ponte MT5 continuam. Execução real fica desligada até o interruptor ser ligado. O iPhone mostra o mesmo painel; as ordens saem do app Windows.",
   "ios_html_url": "https://raw.githubusercontent.com/vitoraugusto041910/trader-bot-ios/main/TraderBot/Resources/index.html",
   "windows_exe_url": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/SolanaTrader.exe",
-  "updated_at": "2026-12-22T02:01:00-03:00"
+  "updated_at": "2026-12-22T02:40:00-03:00"
 }

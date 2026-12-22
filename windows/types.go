@@ -34,12 +34,12 @@ type QuoteResult struct {
 }
 
 type ChartAnalysis struct {
-	Score        int     `json:"score"`         // 0..100
+	Score        int     `json:"score"` // 0..100
 	ShortScore   int     `json:"short_score,omitempty"`
 	Direction    string  `json:"direction,omitempty"` // "LONG", "SHORT", or ""
-	Verdict      string  `json:"verdict"`               // COMPRAR, SHORT, AGUARDAR, EVITAR, MANTER, VENDER, FECHAR
-	Trend1h      string  `json:"trend_1h"`              // Alta, Lateral, Baixa
-	Structure15m string  `json:"structure_15m"`         // Alta, Lateral, Baixa
+	Verdict      string  `json:"verdict"`             // COMPRAR, SHORT, AGUARDAR, EVITAR, MANTER, VENDER, FECHAR
+	Trend1h      string  `json:"trend_1h"`            // Alta, Lateral, Baixa
+	Structure15m string  `json:"structure_15m"`       // Alta, Lateral, Baixa
 	Support      float64 `json:"support"`
 	Resistance   float64 `json:"resistance"`
 	DistSuppPct  float64 `json:"dist_supp_pct"`
@@ -171,52 +171,56 @@ type Counters struct {
 }
 
 type PersistedState struct {
-	CashUSD        float64          `json:"cash_usd"`
-	StartingUSD    float64          `json:"starting_usd"`
-	Universe       string           `json:"universe"`                 // "memecoins", "majors", "all", "forex"
-	Mode           string           `json:"mode,omitempty"`           // "chart"
-	Strategy       string           `json:"strategy,omitempty"`       // legacy field ignored on load
-	Profile        string           `json:"profile,omitempty"`        // "conservative", "medium", "aggressive"
-	Positions      []Position       `json:"positions"`
-	Trades         []TradeRecord    `json:"trades"`
-	Feed           []FeedEvent      `json:"feed"`
-	Counters       Counters         `json:"counters"`
-	Banner         BannerState      `json:"banner"`
-	CooldownUntil  map[string]int64 `json:"cooldown_until,omitempty"`
-	SessionStartTS int64            `json:"session_start_ts"`
-	ForexLeverage  float64          `json:"forex_leverage,omitempty"` // v3.2: 0 = Auto (perfil), ou 5/10/20/50/100/1000
-	Version        int              `json:"version"` // 4 = v3.1 Análise Gráfica + XAUUSD Forex/MT5
+	CashUSD            float64          `json:"cash_usd"`
+	StartingUSD        float64          `json:"starting_usd"`
+	Universe           string           `json:"universe"`           // "memecoins", "majors", "all", "forex"
+	Mode               string           `json:"mode,omitempty"`     // "chart"
+	Strategy           string           `json:"strategy,omitempty"` // legacy field ignored on load
+	Profile            string           `json:"profile,omitempty"`  // "conservative", "medium", "aggressive"
+	Positions          []Position       `json:"positions"`
+	Trades             []TradeRecord    `json:"trades"`
+	Feed               []FeedEvent      `json:"feed"`
+	Counters           Counters         `json:"counters"`
+	Banner             BannerState      `json:"banner"`
+	CooldownUntil      map[string]int64 `json:"cooldown_until,omitempty"`
+	SessionStartTS     int64            `json:"session_start_ts"`
+	ForexLeverage      float64          `json:"forex_leverage,omitempty"` // v3.2: 0 = Auto (perfil), ou 5/10/20/50/100/1000
+	MEXC               MEXCConfig       `json:"mexc,omitempty"`           // v3.4: chaves ficam só no disco local
+	MEXCDayKey         string           `json:"mexc_day_key,omitempty"`
+	MEXCDayStartEquity float64          `json:"mexc_day_start_equity,omitempty"`
+	Version            int              `json:"version"` // 4 = v3.1 Análise Gráfica + XAUUSD Forex/MT5
 }
 
 type StatusResponse struct {
-	Running        bool           `json:"running"`
-	Universe       string         `json:"universe"`
-	Mode           string         `json:"mode"`
-	Profile        string         `json:"profile"`
-	SolGateOK      bool           `json:"sol_gate_ok"`
-	SolGateNote    string         `json:"sol_gate_note"`
-	ForexClosed    bool           `json:"forex_closed"`
-	MT5BridgeURL   string         `json:"mt5_bridge_url,omitempty"`
-	ForexLeverage  float64        `json:"forex_leverage"`            // v3.2: configuração (0 = Auto)
-	ForexLeverageEff float64      `json:"forex_leverage_effective"`  // v3.2: alavancagem das novas posições XAUUSD
-	CashUSD        float64        `json:"cash_usd"`
-	EquityUSD      float64        `json:"equity_usd"`
-	StartingUSD    float64        `json:"starting_usd"`
-	TotalPnLUSD    float64        `json:"total_pnl_usd"`
-	Multiple       float64        `json:"multiple"`
-	SessionStartTS int64          `json:"session_start_ts"`
-	ServerTimeTS   int64          `json:"server_time_ts"`
-	LastCycleTS    int64          `json:"last_cycle_ts"`
-	CycleCount     int            `json:"cycle_count"`
-	ActiveStage    string         `json:"active_stage"` // Scout, Filter, Analyst, Sniper, Exit, Idle
-	Connected      bool           `json:"connected"`
-	LastError      string         `json:"last_error"`
-	Banner         BannerState    `json:"banner"`
-	Counters       Counters       `json:"counters"`
-	Pairs          []PairSnapshot `json:"pairs"`
-	Positions      []Position     `json:"positions"`
-	Trades         []TradeRecord  `json:"trades"`
-	Feed           []FeedEvent    `json:"feed"`
+	Running          bool           `json:"running"`
+	Universe         string         `json:"universe"`
+	Mode             string         `json:"mode"`
+	Profile          string         `json:"profile"`
+	SolGateOK        bool           `json:"sol_gate_ok"`
+	SolGateNote      string         `json:"sol_gate_note"`
+	ForexClosed      bool           `json:"forex_closed"`
+	MT5BridgeURL     string         `json:"mt5_bridge_url,omitempty"`
+	ForexLeverage    float64        `json:"forex_leverage"`           // v3.2: configuração (0 = Auto)
+	ForexLeverageEff float64        `json:"forex_leverage_effective"` // v3.2: alavancagem das novas posições XAUUSD
+	CashUSD          float64        `json:"cash_usd"`
+	EquityUSD        float64        `json:"equity_usd"`
+	StartingUSD      float64        `json:"starting_usd"`
+	TotalPnLUSD      float64        `json:"total_pnl_usd"`
+	Multiple         float64        `json:"multiple"`
+	SessionStartTS   int64          `json:"session_start_ts"`
+	ServerTimeTS     int64          `json:"server_time_ts"`
+	LastCycleTS      int64          `json:"last_cycle_ts"`
+	CycleCount       int            `json:"cycle_count"`
+	ActiveStage      string         `json:"active_stage"` // Scout, Filter, Analyst, Sniper, Exit, Idle
+	Connected        bool           `json:"connected"`
+	LastError        string         `json:"last_error"`
+	Banner           BannerState    `json:"banner"`
+	Counters         Counters       `json:"counters"`
+	Pairs            []PairSnapshot `json:"pairs"`
+	Positions        []Position     `json:"positions"`
+	Trades           []TradeRecord  `json:"trades"`
+	Feed             []FeedEvent    `json:"feed"`
+	MEXC             MEXCStatus     `json:"mexc"`
 }
 
 const (

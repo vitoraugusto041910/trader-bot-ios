@@ -187,6 +187,38 @@
   .mt5-copy:hover { background: rgba(56, 189, 248, 0.25); }
   .mt5-url { margin-top: 4px; color: #38bdf8; font-size: 10px; word-break: break-all; }
 
+  /* v3.4.0: MEXC Futuros */
+  .mexc-card {
+    display: none; margin-top: 8px; padding: 8px 10px; border-radius: 8px;
+    background: rgba(15, 23, 42, 0.82); border: 1px solid rgba(52, 211, 153, 0.28);
+    font-family: var(--mono); font-size: 10px; color: #cbd5e1;
+  }
+  .mexc-card.show { display: block; }
+  .mexc-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .mexc-title { font-weight: 700; color: #e2e8f0; }
+  .mexc-pill { font-size: 9px; font-weight: 800; letter-spacing: .04em; padding: 2px 6px; border-radius: 999px; }
+  .mexc-pill.off { color: #fecaca; background: rgba(239, 68, 68, 0.16); border: 1px solid rgba(239, 68, 68, 0.4); }
+  .mexc-pill.paper { color: #fde68a; background: rgba(245, 158, 11, 0.16); border: 1px solid rgba(245, 158, 11, 0.4); }
+  .mexc-pill.live { color: #bbf7d0; background: rgba(34, 197, 94, 0.16); border: 1px solid rgba(34, 197, 94, 0.45); }
+  .mexc-bal { margin-top: 4px; color: #6ee7b7; }
+  .mexc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
+  .mexc-grid label { display: flex; flex-direction: column; gap: 2px; color: #94a3b8; font-size: 9px; }
+  .mexc-grid input, .mexc-grid select {
+    font-family: var(--mono); font-size: 10px; color: #e2e8f0; background: #0b1220;
+    border: 1px solid rgba(148, 163, 184, 0.28); border-radius: 6px; padding: 4px 6px;
+  }
+  .mexc-live { display: flex; align-items: center; gap: 6px; margin-top: 6px; color: #fde68a; }
+  .mexc-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .mexc-actions button {
+    font-family: var(--mono); font-size: 10px; font-weight: 700; color: #e2e8f0;
+    background: rgba(148, 163, 184, 0.14); border: 1px solid rgba(148, 163, 184, 0.3);
+    border-radius: 6px; padding: 4px 8px; cursor: pointer;
+  }
+  .mexc-actions button.danger { color: #fecaca; border-color: rgba(239, 68, 68, 0.45); }
+  .mexc-log { margin-top: 6px; max-height: 72px; overflow: auto; color: #94a3b8; font-size: 9px; line-height: 1.35; }
+  .mexc-log .err { color: #fca5a5; }
+  .mexc-note { margin-top: 4px; color: #94a3b8; font-size: 9px; }
+
 
   /* v3.2.0: seletor de alavancagem XAUUSD */
   .leverage-row { display: none; align-items: center; gap: 6px; min-width: 0; }
@@ -522,7 +554,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85">v3.3.2</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85">v3.4.0</span>
       <span class="pill-paper">PAPER</span>
     </div>
     <div class="top-right">
@@ -625,6 +657,31 @@
       <div id="analysisReason" class="analysis-reason">Carregando leitura do gráfico...</div>
     </div>
     <div id="fxClosedPill" class="fx-closed-pill">⏸ Mercado Forex fechado (fim de semana) · exibindo último gráfico</div>
+    <div id="mexcCard" class="mexc-card">
+      <div class="mexc-head">
+        <span class="mexc-title">MEXC Futuros · Ouro até 1000x</span>
+        <span id="mexcPill" class="mexc-pill off">DESCONECTADA</span>
+      </div>
+      <div id="mexcBal" class="mexc-bal">Saldo MEXC: --</div>
+      <div class="mexc-grid">
+        <label>API Key<input id="mexcApiKey" autocomplete="off" spellcheck="false"></label>
+        <label>Secret Key<input id="mexcSecret" type="password" autocomplete="off" placeholder="cole a secret"></label>
+        <label>Contrato
+          <select id="mexcSymbol"><option value="XAU_USDT">XAU_USDT</option><option value="XAUT_USDT">XAUT_USDT</option></select>
+        </label>
+        <label>Margem % por trade<input id="mexcMargin" type="number" min="1" max="100" step="1" value="30"></label>
+      </div>
+      <label class="mexc-live" title="Desligado por padrão. Ligado, cada abertura e fechamento de XAUUSD no PAPER é espelhado na MEXC com dinheiro real.">
+        <input id="mexcLive" type="checkbox"> Execução Real na MEXC
+      </label>
+      <div class="mexc-note">A simulação PAPER e a ponte MT5 continuam iguais. A ordem real só sai com este interruptor ligado.</div>
+      <div class="mexc-actions">
+        <button type="button" id="btnMexcSave">Salvar</button>
+        <button type="button" id="btnMexcTest">Testar Conexão</button>
+        <button type="button" id="btnMexcClose" class="danger" hidden>Fechar Posição MEXC</button>
+      </div>
+      <div id="mexcLog" class="mexc-log">Nenhum evento MEXC ainda.</div>
+    </div>
     <div id="mt5Strip" class="mt5-strip">
       <div class="mt5-row">
         <span class="mt5-title">🔌 Simulação PAPER ativa · Ponte MT5 pronta</span>
@@ -1070,6 +1127,7 @@
     if ($("fxClosedPill")) {
       $("fxClosedPill").className = "fx-closed-pill" + (isForexUniv && state.forex_closed ? " show" : "");
     }
+    renderMexcCard(isForexUniv, state.mexc);
 
     // Banner
     var bEl = $("statusBanner");
@@ -1275,6 +1333,86 @@
       }
     });
   }
+  var mexcFormDirty = false;
+  function renderMexcCard(show, mexc) {
+    var card = $("mexcCard");
+    if (!card) return;
+    card.className = "mexc-card" + (show ? " show" : "");
+    if (!show || !mexc) return;
+    var pill = $("mexcPill");
+    if (mexc.live_enabled && mexc.connected) {
+      pill.textContent = "AO VIVO NA MEXC";
+      pill.className = "mexc-pill live";
+    } else if (mexc.connected) {
+      pill.textContent = "TESTADA (PAPER)";
+      pill.className = "mexc-pill paper";
+    } else {
+      pill.textContent = "DESCONECTADA";
+      pill.className = "mexc-pill off";
+    }
+    $("mexcBal").textContent = mexc.connected ? ("Saldo MEXC: $" + Number(mexc.available_usdt || 0).toFixed(2) + " USDT") : "Saldo MEXC: --";
+    if (!mexcFormDirty) {
+      if (mexc.api_key_tail && !$("mexcApiKey").value) $("mexcApiKey").placeholder = "••••" + mexc.api_key_tail;
+      $("mexcSecret").placeholder = mexc.has_secret ? "•••• (salva)" : "cole a secret";
+      if (mexc.symbol) $("mexcSymbol").value = mexc.symbol;
+      if (mexc.margin_pct) $("mexcMargin").value = mexc.margin_pct;
+      $("mexcLive").checked = !!mexc.live_enabled;
+    }
+    $("btnMexcClose").hidden = !(mexc.live_enabled && mexc.connected);
+    var logs = mexc.logs || [];
+    if (!logs.length) {
+      $("mexcLog").textContent = mexc.last_error || "Nenhum evento MEXC ainda.";
+    } else {
+      $("mexcLog").innerHTML = logs.slice(-5).map(function (ev) {
+        var cls = ev.level === "error" ? "err" : "";
+        return '<div class="' + cls + '">' + esc(ev.message || "") + "</div>";
+      }).join("");
+    }
+  }
+  function mexcPayload() {
+    return {
+      api_key: $("mexcApiKey").value.trim(),
+      secret_key: $("mexcSecret").value.trim(),
+      symbol: $("mexcSymbol").value,
+      live_enabled: $("mexcLive").checked,
+      margin_pct: Number($("mexcMargin").value || 30),
+      max_daily_loss_pct: 5
+    };
+  }
+  ["mexcApiKey", "mexcSecret", "mexcSymbol", "mexcMargin", "mexcLive"].forEach(function (id) {
+    if ($(id)) $(id).addEventListener("input", function () { mexcFormDirty = true; });
+    if ($(id)) $(id).addEventListener("change", function () { mexcFormDirty = true; });
+  });
+  if ($("btnMexcSave")) $("btnMexcSave").addEventListener("click", async function () {
+    try {
+      var st = await api("/api/mexc/config", "POST", mexcPayload());
+      $("mexcSecret").value = "";
+      mexcFormDirty = false;
+      if (state) state.mexc = st;
+      renderMexcCard(true, st);
+      showToast(st.live_enabled ? "MEXC salva · execução real ligada" : "MEXC salva · continua em PAPER");
+    } catch (e) { showToast("MEXC: " + e.message); }
+  });
+  if ($("btnMexcTest")) $("btnMexcTest").addEventListener("click", async function () {
+    try {
+      await api("/api/mexc/config", "POST", mexcPayload());
+      $("mexcSecret").value = "";
+      var st = await api("/api/mexc/test", "POST");
+      mexcFormDirty = false;
+      if (state) state.mexc = st;
+      renderMexcCard(true, st);
+      showToast("MEXC conectada · $" + Number(st.available_usdt || 0).toFixed(2) + " USDT");
+    } catch (e) { showToast("MEXC: " + e.message); }
+  });
+  if ($("btnMexcClose")) $("btnMexcClose").addEventListener("click", async function () {
+    try {
+      var out = await api("/api/mexc/close", "POST");
+      if (state) state.mexc = out.mexc;
+      renderMexcCard(true, out.mexc);
+      showToast("Posições MEXC fechadas: " + (out.closed || 0));
+    } catch (e) { showToast("MEXC: " + e.message); }
+  });
+
   if ($("btnCopyMT5")) {
     $("btnCopyMT5").addEventListener("click", function () {
       var u = $("mt5UrlText") ? $("mt5UrlText").textContent : "http://127.0.0.1:8787/api/mt5/signal";
@@ -1288,7 +1426,7 @@
   if ($("btnUpdate")) $("btnUpdate").addEventListener("click", onUpdateClick);
 
   // ---------------- Botão ↻ Atualizar (auto-update do .exe via /api/update/*) ----------------
-  var APP_VERSION = "3.3.2";
+  var APP_VERSION = "3.4.0";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 

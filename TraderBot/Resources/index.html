@@ -180,6 +180,36 @@
     font-family: var(--mono); font-size: 10px; color: #cbd5e1;
   }
   .mt5-strip.show { display: block; }
+  .mexc-card {
+    display: none; margin-top: 8px; padding: 8px 10px; border-radius: 8px;
+    background: rgba(15, 23, 42, 0.82); border: 1px solid rgba(52, 211, 153, 0.28);
+    font-family: var(--mono); font-size: 10px; color: #cbd5e1;
+  }
+  .mexc-card.show { display: block; }
+  .mexc-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .mexc-title { font-weight: 700; color: #e2e8f0; }
+  .mexc-pill { font-size: 9px; font-weight: 800; letter-spacing: .04em; padding: 2px 6px; border-radius: 999px; }
+  .mexc-pill.off { color: #fecaca; background: rgba(239, 68, 68, 0.16); border: 1px solid rgba(239, 68, 68, 0.4); }
+  .mexc-pill.paper { color: #fde68a; background: rgba(245, 158, 11, 0.16); border: 1px solid rgba(245, 158, 11, 0.4); }
+  .mexc-pill.live { color: #bbf7d0; background: rgba(34, 197, 94, 0.16); border: 1px solid rgba(34, 197, 94, 0.45); }
+  .mexc-bal { margin-top: 4px; color: #6ee7b7; }
+  .mexc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
+  .mexc-grid label { display: flex; flex-direction: column; gap: 2px; color: #94a3b8; font-size: 9px; }
+  .mexc-grid input, .mexc-grid select {
+    font-family: var(--mono); font-size: 10px; color: #e2e8f0; background: #0b1220;
+    border: 1px solid rgba(148, 163, 184, 0.28); border-radius: 6px; padding: 4px 6px;
+  }
+  .mexc-live { display: flex; align-items: center; gap: 6px; margin-top: 6px; color: #fde68a; }
+  .mexc-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .mexc-actions button {
+    font-family: var(--mono); font-size: 10px; font-weight: 700; color: #e2e8f0;
+    background: rgba(148, 163, 184, 0.14); border: 1px solid rgba(148, 163, 184, 0.3);
+    border-radius: 6px; padding: 4px 8px; cursor: pointer;
+  }
+  .mexc-actions button.danger { color: #fecaca; border-color: rgba(239, 68, 68, 0.45); }
+  .mexc-log { margin-top: 6px; max-height: 72px; overflow: auto; color: #94a3b8; font-size: 9px; line-height: 1.35; }
+  .mexc-log .err { color: #fca5a5; }
+  .mexc-note { margin-top: 4px; color: #94a3b8; font-size: 9px; }
   .mt5-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .mt5-title { font-weight: 700; color: #e2e8f0; }
   .mt5-copy {
@@ -583,7 +613,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v3.3.2</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v3.4.0</span>
       <span class="pill-paper">PAPER</span>
     </div>
     <div class="top-right">
@@ -687,6 +717,31 @@
       <div id="analysisReason" class="analysis-reason">Carregando leitura do gráfico...</div>
     </div>
     <div id="fxClosedPill" class="fx-closed-pill">⏸ Mercado Forex fechado (fim de semana) · exibindo último gráfico</div>
+    <div id="mexcCard" class="mexc-card">
+      <div class="mexc-head">
+        <span class="mexc-title">MEXC Futuros · Ouro até 1000x</span>
+        <span id="mexcPill" class="mexc-pill off">DESCONECTADA</span>
+      </div>
+      <div id="mexcBal" class="mexc-bal">Saldo MEXC: --</div>
+      <div class="mexc-grid">
+        <label>API Key<input id="mexcApiKey" autocomplete="off" spellcheck="false"></label>
+        <label>Secret Key<input id="mexcSecret" type="password" autocomplete="off" placeholder="cole a secret"></label>
+        <label>Contrato
+          <select id="mexcSymbol"><option value="XAU_USDT">XAU_USDT</option><option value="XAUT_USDT">XAUT_USDT</option></select>
+        </label>
+        <label>Margem % por trade<input id="mexcMargin" type="number" min="1" max="100" step="1" value="30"></label>
+      </div>
+      <label class="mexc-live" title="A execução real na MEXC roda no Trader Bot do Windows.">
+        <input id="mexcLive" type="checkbox"> Execução Real na MEXC
+      </label>
+      <div class="mexc-note">A execução real na MEXC roda no Trader Bot do Windows. Este iPhone permanece em PAPER e não envia ordens, salvo se estiver ligado ao backend local.</div>
+      <div class="mexc-actions">
+        <button type="button" id="btnMexcSave">Salvar</button>
+        <button type="button" id="btnMexcTest">Testar Conexão</button>
+        <button type="button" id="btnMexcClose" class="danger" hidden>Fechar Posição MEXC</button>
+      </div>
+      <div id="mexcLog" class="mexc-log">Ordens MEXC ficam no app Windows.</div>
+    </div>
     <div id="mt5Strip" class="mt5-strip">
       <div class="mt5-title">🔌 Simulação PAPER ativa · XAUUSD (LONG + SHORT)</div>
       <div style="margin-top:3px;color:#94a3b8;font-size:10px;">Ponte MetaTrader 5 disponível no app Windows (<b>mt5/TraderBotXAUUSD.mq5</b>).</div>
@@ -3289,6 +3344,7 @@
     var isForexUniv = state.universe === "forex" || (activePair && activePair.symbol === "XAUUSD");
     if ($("mt5Strip")) $("mt5Strip").className = "mt5-strip" + (isForexUniv ? " show" : "");
     if ($("fxClosedPill")) $("fxClosedPill").className = "fx-closed-pill" + (isForexUniv && state.forex_closed ? " show" : "");
+    if ($("mexcCard")) $("mexcCard").className = "mexc-card" + (isForexUniv ? " show" : "");
     var bEl = $("statusBanner");
     var ban = state.banner || { kind: "scan", text: "Scout · pronto" };
     bEl.textContent = ban.text || "Scout · pronto";
@@ -3449,8 +3505,83 @@
   }
   if ($("btnUpdate")) $("btnUpdate").addEventListener("click", onUpdateClick);
 
+  // v3.4.0: painel MEXC. No iPhone só fala com o backend se a página estiver servida por ele.
+  (function bindMexcIOS() {
+    function backendReady() {
+      return location.protocol === "http:" || location.protocol === "https:";
+    }
+    async function mexcApi(path, method, body) {
+      var opts = { method: method || "GET", headers: {} };
+      if (body !== undefined) {
+        opts.headers["Content-Type"] = "application/json";
+        opts.body = JSON.stringify(body);
+      }
+      var res = await fetch(path, opts);
+      var data = await res.json();
+      if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+      return data;
+    }
+    function payload() {
+      return {
+        api_key: ($("mexcApiKey") && $("mexcApiKey").value.trim()) || "",
+        secret_key: ($("mexcSecret") && $("mexcSecret").value.trim()) || "",
+        symbol: ($("mexcSymbol") && $("mexcSymbol").value) || "XAU_USDT",
+        live_enabled: !!($("mexcLive") && $("mexcLive").checked),
+        margin_pct: Number(($("mexcMargin") && $("mexcMargin").value) || 30),
+        max_daily_loss_pct: 5
+      };
+    }
+    function paint(st) {
+      if (!st || !$("mexcPill")) return;
+      if (st.live_enabled && st.connected) { $("mexcPill").textContent = "AO VIVO NA MEXC"; $("mexcPill").className = "mexc-pill live"; }
+      else if (st.connected) { $("mexcPill").textContent = "TESTADA (PAPER)"; $("mexcPill").className = "mexc-pill paper"; }
+      else { $("mexcPill").textContent = "DESCONECTADA"; $("mexcPill").className = "mexc-pill off"; }
+      if ($("mexcBal")) $("mexcBal").textContent = st.connected ? ("Saldo MEXC: $" + Number(st.available_usdt || 0).toFixed(2) + " USDT") : "Saldo MEXC: --";
+      if ($("mexcSecret") && st.has_secret) $("mexcSecret").placeholder = "•••• (salva)";
+      if ($("btnMexcClose")) $("btnMexcClose").hidden = !(st.live_enabled && st.connected);
+      var logs = st.logs || [];
+      if ($("mexcLog") && logs.length) {
+        $("mexcLog").innerHTML = logs.slice(-5).map(function (ev) {
+          return '<div class="' + (ev.level === "error" ? "err" : "") + '">' + esc(ev.message || "") + "</div>";
+        }).join("");
+      }
+    }
+    function offlineNote() {
+      showToast("MEXC ao vivo roda no Trader Bot do Windows.");
+    }
+    if ($("btnMexcSave")) $("btnMexcSave").addEventListener("click", async function () {
+      if (!backendReady()) { offlineNote(); return; }
+      try {
+        var st = await mexcApi("/api/mexc/config", "POST", payload());
+        if ($("mexcSecret")) $("mexcSecret").value = "";
+        paint(st);
+        showToast("MEXC salva no backend local");
+      } catch (e) { showToast("MEXC: " + e.message); }
+    });
+    if ($("btnMexcTest")) $("btnMexcTest").addEventListener("click", async function () {
+      if (!backendReady()) { offlineNote(); return; }
+      try {
+        await mexcApi("/api/mexc/config", "POST", payload());
+        var st = await mexcApi("/api/mexc/test", "POST");
+        paint(st);
+        showToast("MEXC conectada");
+      } catch (e) { showToast("MEXC: " + e.message); }
+    });
+    if ($("btnMexcClose")) $("btnMexcClose").addEventListener("click", async function () {
+      if (!backendReady()) { offlineNote(); return; }
+      try {
+        var out = await mexcApi("/api/mexc/close", "POST");
+        paint(out.mexc);
+        showToast("Posições MEXC fechadas: " + (out.closed || 0));
+      } catch (e) { showToast("MEXC: " + e.message); }
+    });
+    if (backendReady()) {
+      mexcApi("/api/mexc/status").then(paint).catch(function () {});
+    }
+  })();
+
   // ---------------- Botão ↻ Atualizar (OTA via ponte Swift "checkAndApplyUpdate") ----------------
-  var APP_VERSION = "3.3.2";
+  var APP_VERSION = "3.4.0";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 

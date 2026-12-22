@@ -17,9 +17,9 @@ type Engine struct {
 	statePath      string
 	serverURL      string
 	running        bool
-	universe       string // "memecoins", "majors", "all"
-	mode           string // "chart" (v3.0 Análise Gráfica)
-	profile        string // "conservative", "medium", "aggressive"
+	universe       string  // "memecoins", "majors", "all"
+	mode           string  // "chart" (v3.0 Análise Gráfica)
+	profile        string  // "conservative", "medium", "aggressive"
 	forexLeverage  float64 // v3.2: 0 = Auto (perfil), ou 5/10/20/50/100/1000
 	solGateOK      bool
 	solGateNote    string
@@ -42,6 +42,18 @@ type Engine struct {
 	stopCh         chan struct{}
 	wakeCh         chan struct{}
 	idSeq          int64
+
+	mexcCfg            MEXCConfig
+	mexcClient         *MEXCClient
+	mexcConnected      bool
+	mexcAvailable      float64
+	mexcEquity         float64
+	mexcOpenCount      int
+	mexcLastError      string
+	mexcLastSyncAt     int64
+	mexcLogs           []MEXCLogEntry
+	mexcDayKey         string
+	mexcDayStartEquity float64
 }
 
 func NewEngine() *Engine {
@@ -79,6 +91,8 @@ func NewEngine() *Engine {
 			Readiness:  0,
 		}
 	}
+	e.mexcCfg = normalizeMEXCConfig(MEXCConfig{})
+	e.mexcClient = NewMEXCClient("", "")
 	e.loadState()
 	go e.backgroundLoop()
 	go e.RefreshMarketOnly()
@@ -181,31 +195,44 @@ func (e *Engine) loadState() {
 	if ps.SessionStartTS > 0 {
 		e.sessionStartTS = ps.SessionStartTS
 	}
+	e.mexcCfg = normalizeMEXCConfig(ps.MEXC)
+	e.mexcDayKey = ps.MEXCDayKey
+	e.mexcDayStartEquity = ps.MEXCDayStartEquity
+	if e.mexcClient == nil {
+		e.mexcClient = NewMEXCClient(e.mexcCfg.APIKey, e.mexcCfg.SecretKey)
+	} else {
+		e.mexcClient.APIKey = e.mexcCfg.APIKey
+		e.mexcClient.SecretKey = e.mexcCfg.SecretKey
+	}
 }
 
 func (e *Engine) saveStateLocked() {
 	ps := PersistedState{
-		CashUSD:        e.cashUSD,
-		StartingUSD:    e.startingUSD,
-		Universe:       e.universe,
-		Mode:           ChartMode,
-		Profile:        normalizeProfile(e.profile),
-		Positions:      e.positions,
-		Trades:         e.trades,
-		Feed:           e.feed,
-		Counters:       e.counters,
-		Banner:         e.banner,
-		CooldownUntil:  e.cooldownUntil,
-		SessionStartTS: e.sessionStartTS,
-		ForexLeverage:  normalizeForexLeverageSetting(e.forexLeverage),
-		Version:        StateVersion,
+		CashUSD:            e.cashUSD,
+		StartingUSD:        e.startingUSD,
+		Universe:           e.universe,
+		Mode:               ChartMode,
+		Profile:            normalizeProfile(e.profile),
+		Positions:          e.positions,
+		Trades:             e.trades,
+		Feed:               e.feed,
+		Counters:           e.counters,
+		Banner:             e.banner,
+		CooldownUntil:      e.cooldownUntil,
+		SessionStartTS:     e.sessionStartTS,
+		ForexLeverage:      normalizeForexLeverageSetting(e.forexLeverage),
+		MEXC:               e.mexcCfg,
+		MEXCDayKey:         e.mexcDayKey,
+		MEXCDayStartEquity: e.mexcDayStartEquity,
+		Version:            StateVersion,
 	}
 	data, err := json.MarshalIndent(ps, "", "  ")
 	if err != nil {
 		return
 	}
 	tmp := e.statePath + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err == nil {
+	// 0600: o arquivo passa a guardar a Secret Key da MEXC.
+	if err := os.WriteFile(tmp, data, 0o600); err == nil {
 		_ = os.Rename(tmp, e.statePath)
 	}
 }
@@ -665,7 +692,7 @@ func (e *Engine) RunCycle() {
 
 		// Cooldown guard after stop-out on same token
 		if cdUntil > now {
-			remMin := int((cdUntil-now+59)/60)
+			remMin := int((cdUntil - now + 59) / 60)
 			e.mu.Lock()
 			e.counters.Blocked++
 			e.pushFeedLocked("FILTER", "$"+tok.Symbol, fmt.Sprintf("Cooldown pós-stop ativo (%d min restantes)", remMin), "BLOQ", "red")
@@ -1002,6 +1029,9 @@ func (e *Engine) executeOpen(tok TokenConfig, side string, amountUSD float64, st
 	e.pushFeedLocked(badge, displaySymbol(tok.Symbol), fmt.Sprintf("%s%s · %s", reason, levTag, q.Route), fmt.Sprintf("$%.2f", amountUSD), tone)
 	e.saveStateLocked()
 	e.mu.Unlock()
+	if tok.IsForex() {
+		e.mirrorMEXCOpen(pos)
+	}
 	return &pos, nil
 }
 
@@ -1163,6 +1193,9 @@ func (e *Engine) executeClose(posID, exitReason string, fallbackSpot float64) (*
 	e.pushFeedLocked(badge, "$"+pos.Symbol, fmt.Sprintf("%s · %s (%+.2f%%)", exitReason, q.Route, pnlPct), pnlStr, tone)
 	e.saveStateLocked()
 	e.mu.Unlock()
+	if pos.IsForex() {
+		e.mirrorMEXCClose()
+	}
 	return &tr, nil
 }
 
@@ -1296,34 +1329,35 @@ func (e *Engine) Status() StatusResponse {
 	}
 
 	return StatusResponse{
-		Running:        e.running,
-		Universe:       e.universe,
-		Mode:           ChartMode,
-		Profile:        normalizeProfile(e.profile),
-		SolGateOK:      e.solGateOK,
-		SolGateNote:    e.solGateNote,
-		ForexClosed:    isForexMarketClosed(nowUnix()),
-		MT5BridgeURL:   e.mt5BridgeURL(),
-		ForexLeverage:  normalizeForexLeverageSetting(e.forexLeverage),
+		Running:          e.running,
+		Universe:         e.universe,
+		Mode:             ChartMode,
+		Profile:          normalizeProfile(e.profile),
+		SolGateOK:        e.solGateOK,
+		SolGateNote:      e.solGateNote,
+		ForexClosed:      isForexMarketClosed(nowUnix()),
+		MT5BridgeURL:     e.mt5BridgeURL(),
+		ForexLeverage:    normalizeForexLeverageSetting(e.forexLeverage),
 		ForexLeverageEff: e.effectiveForexLeverageLocked(),
-		CashUSD:        e.cashUSD,
-		EquityUSD:      eq,
-		StartingUSD:    e.startingUSD,
-		TotalPnLUSD:    pnl,
-		Multiple:       mult,
-		SessionStartTS: e.sessionStartTS,
-		ServerTimeTS:   nowUnix(),
-		LastCycleTS:    e.lastCycleTS,
-		CycleCount:     e.cycleCount,
-		ActiveStage:    e.activeStage,
-		Connected:      e.connected,
-		LastError:      e.lastError,
-		Banner:         e.banner,
-		Counters:       e.counters,
-		Pairs:          pairs,
-		Positions:      posCopy,
-		Trades:         tradesCopy,
-		Feed:           feedCopy,
+		CashUSD:          e.cashUSD,
+		EquityUSD:        eq,
+		StartingUSD:      e.startingUSD,
+		TotalPnLUSD:      pnl,
+		Multiple:         mult,
+		SessionStartTS:   e.sessionStartTS,
+		ServerTimeTS:     nowUnix(),
+		LastCycleTS:      e.lastCycleTS,
+		CycleCount:       e.cycleCount,
+		ActiveStage:      e.activeStage,
+		Connected:        e.connected,
+		LastError:        e.lastError,
+		Banner:           e.banner,
+		Counters:         e.counters,
+		Pairs:            pairs,
+		Positions:        posCopy,
+		Trades:           tradesCopy,
+		Feed:             feedCopy,
+		MEXC:             e.mexcStatusLocked(),
 	}
 }
 
