@@ -577,7 +577,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85">v3.7.1</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85">v3.8.0</span>
       <span class="pill-paper">PAPER</span>
     </div>
     <div class="top-right">
@@ -605,8 +605,8 @@
       <button id="btnTestShort" class="btn-test-short" title="Simular venda (SHORT) em XAUUSD com a mão do perfil ativo">⚡ Vender XAU (Short)</button>
     </div>
     <div class="ctrl-row leverage-row" id="leverageRow">
-      <span class="lev-label">Alavancagem XAU:</span>
-      <div class="seg-group lev-group" id="leverageGroup" role="group" aria-label="Alavancagem XAUUSD">
+      <span class="lev-label">Alavancagem:</span>
+      <div class="seg-group lev-group" id="leverageGroup" role="group" aria-label="Alavancagem">
         <button type="button" class="seg-btn" data-lev="0" title="Auto: usa a alavancagem do perfil (2x/3x/5x)">Auto</button>
         <button type="button" class="seg-btn" data-lev="5">5x</button>
         <button type="button" class="seg-btn" data-lev="10">10x</button>
@@ -973,7 +973,7 @@
   }
   function posLiqText(pos) {
     var lev = Number(pos.leverage) || 0;
-    if (pos.symbol !== "XAUUSD" || !(lev > 1)) return "";
+    if (!(lev > 1)) return "";
     var liq = Number(pos.liq_price) || 0;
     if (!(liq > 0) && pos.entry_price > 0) liq = pos.side === "SHORT" ? pos.entry_price * (1 + 0.90 / lev) : pos.entry_price * (1 - 0.90 / lev);
     return liq > 0 ? ' · <span class="liq-tag">LIQ ' + fmtPrice(liq) + '</span>' : "";
@@ -981,15 +981,14 @@
   function renderLeverageRow() {
     var row = $("leverageRow");
     if (!row) return;
-    var show = !!state && state.universe === "forex";
-    row.className = "ctrl-row leverage-row" + (show ? " show" : "");
+    row.className = "ctrl-row leverage-row show";
     var set = state ? Number(state.forex_leverage || 0) : 0;
     var btns = $("leverageGroup").querySelectorAll("button[data-lev]");
     for (var i = 0; i < btns.length; i++) {
       var lv = Number(btns[i].getAttribute("data-lev"));
       var on = lv === set;
       btns[i].className = "seg-btn" + (on ? (lv >= 50 ? " lev-red" : (lv >= 20 ? " lev-amber" : " lev-on")) : "");
-      if (lv === 0) btns[i].title = "Auto: usa a alavancagem do perfil (" + (PROFILES[state && PROFILES[state.profile] ? state.profile : "medium"].xauLev) + "x)";
+      if (lv === 0) btns[i].title = "Auto: XAU usa o perfil (" + (PROFILES[state && PROFILES[state.profile] ? state.profile : "medium"].xauLev) + "x) · moedas ficam em 1x";
     }
   }
 
@@ -1329,7 +1328,7 @@
       try {
         state = await api("/api/leverage", "POST", { leverage: lv });
         render();
-        showToast("Alavancagem XAU: " + (lv > 0 ? lv + "x" : "Auto (perfil)") + " · vale para novas posições");
+        showToast("Alavancagem: " + (lv > 0 ? lv + "x" : "Auto") + " · vale para novas posições");
       } catch (e) {
         showToast("Erro: " + e.message);
       } finally {
@@ -1567,7 +1566,7 @@
   if ($("btnUpdate")) $("btnUpdate").addEventListener("click", onUpdateClick);
 
   // ---------------- Botão ↻ Atualizar (auto-update do .exe via /api/update/*) ----------------
-  var APP_VERSION = "3.7.1";
+  var APP_VERSION = "3.8.0";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 

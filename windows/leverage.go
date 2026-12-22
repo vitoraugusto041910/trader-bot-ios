@@ -63,7 +63,7 @@ func clampForexSLPct(slPct, leverage float64) float64 {
 }
 
 func isLiquidated(pos Position, px float64) bool {
-	if !pos.IsForex() || pos.Leverage <= 1.0 || px <= 0 {
+	if pos.Leverage <= 1.0 || px <= 0 {
 		return false
 	}
 	liq := liquidationPrice(pos.EntryPrice, pos.NormalizedSide(), pos.Leverage)
@@ -77,10 +77,27 @@ func isLiquidated(pos Position, px float64) bool {
 }
 
 func (p Position) liqPrice() float64 {
-	if !p.IsForex() {
-		return 0
-	}
 	return liquidationPrice(p.EntryPrice, p.NormalizedSide(), p.Leverage)
+}
+
+// effectiveSpotLeverage: Auto (0) mantém 1x nas moedas; um preset manual vale para majors, memecoins e radar DEX.
+func effectiveSpotLeverage(setting float64) float64 {
+	setting = normalizeForexLeverageSetting(setting)
+	if setting > 1 {
+		return setting
+	}
+	return 1
+}
+
+func leveragedMarginPnL(pos Position, exitPx float64) float64 {
+	pnl := (exitPx - pos.EntryPrice) * pos.Qty
+	if pos.NormalizedSide() == SideShort {
+		pnl = (pos.EntryPrice - exitPx) * pos.Qty
+	}
+	if pnl < -pos.CostUSD {
+		return -pos.CostUSD
+	}
+	return pnl
 }
 
 func formatLev(v float64) string {
@@ -107,12 +124,13 @@ func (e *Engine) SetForexLeverage(v float64) error {
 	if v > 0 {
 		label = formatLev(v)
 	}
+	spot := formatLev(effectiveSpotLeverage(v))
 	e.banner = BannerState{
 		Kind: "scan",
-		Text: "Alavancagem XAUUSD: " + label + " · novas posições a " + formatLev(eff) + " · posições abertas mantidas",
+		Text: "Alavancagem: " + label + " · XAU " + formatLev(eff) + " · moedas " + spot + " · posições abertas mantidas",
 		TS:   nowUnix(),
 	}
-	e.pushFeedLocked("SCAN", "XAUUSD", "Alavancagem XAU: "+label+" · novas posições a "+formatLev(eff), formatLev(eff), "blue")
+	e.pushFeedLocked("SCAN", "PARES", "Alavancagem: "+label+" · XAU "+formatLev(eff)+" · moedas "+spot, spot, "blue")
 	e.saveStateLocked()
 	e.mu.Unlock()
 	return nil

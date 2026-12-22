@@ -1,7 +1,7 @@
 {
-  "version": "3.7.1",
-  "notes": "v3.7.1: depois da meta diária, Iniciar bot e Retomar hoje despausam de verdade e o bot continua operando no mesmo dia. A meta volta a valer no dia seguinte, ou se uma meta nova ficar acima do PnL de hoje.",
+  "version": "3.8.0",
+  "notes": "v3.8.0: o seletor de alavancagem vale para Majors, Memecoins, Todos e Ouro. Auto mantém 1x nas moedas e o padrão do perfil no XAU. Um preset manual escala a posição, o PnL, o stop e a liquidação, com a perda limitada à margem.",
   "ios_html_url": "https://raw.githubusercontent.com/vitoraugusto041910/trader-bot-ios/main/TraderBot/Resources/index.html",
   "windows_exe_url": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/SolanaTrader.exe",
-  "updated_at": "2026-12-22T16:55:00-03:00"
+  "updated_at": "2026-12-22T17:15:00-03:00"
 }

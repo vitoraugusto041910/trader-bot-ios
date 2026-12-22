@@ -1037,6 +1037,11 @@ func (e *Engine) executeOpen(tok TokenConfig, side string, amountUSD float64, st
 		slPct = clampForexSLPct(slPct, leverage)
 		entryFee = 0.0
 		assetClass = AssetClassForex
+	} else {
+		e.mu.RLock()
+		leverage = effectiveSpotLeverage(e.forexLeverage)
+		e.mu.RUnlock()
+		slPct = clampForexSLPct(slPct, leverage)
 	}
 	notionalUSD := amountUSD * leverage
 	qty := notionalUSD / q.Price
@@ -1193,6 +1198,13 @@ func (e *Engine) executeClose(posID, exitReason string, fallbackSpot float64) (*
 			pnlUSD = -pos.CostUSD
 		}
 		netProceeds = math.Max(0, pos.CostUSD+pnlUSD)
+	} else if pos.Leverage > 1.0 {
+		feeUSD = SolanaFeeUSD
+		pnlUSD = leveragedMarginPnL(*pos, exitPx)
+		if exitReason == ExitReasonLiquidation || pnlUSD < -pos.CostUSD {
+			pnlUSD = -pos.CostUSD
+		}
+		netProceeds = math.Max(0, pos.CostUSD+pnlUSD-SolanaFeeUSD)
 	} else {
 		grossProceeds := pos.Qty * exitPx
 		netProceeds = math.Max(0, grossProceeds-SolanaFeeUSD)
@@ -1315,14 +1327,8 @@ func (e *Engine) equityLocked() float64 {
 		if px <= 0 {
 			px = pos.EntryPrice
 		}
-		if pos.IsForex() {
-			var gross float64
-			if pos.NormalizedSide() == SideShort {
-				gross = (pos.EntryPrice - px) * pos.Qty
-			} else {
-				gross = (px - pos.EntryPrice) * pos.Qty
-			}
-			eq += math.Max(0, pos.CostUSD+gross)
+		if pos.IsForex() || pos.Leverage > 1.0 {
+			eq += math.Max(0, pos.CostUSD+leveragedMarginPnL(pos, px))
 		} else {
 			eq += pos.Qty * px
 		}
@@ -1375,8 +1381,8 @@ func (e *Engine) updatePositionsMarkLocked(prices map[string]float64) {
 					}
 				}
 			}
-			if pos.IsForex() {
-				pos.UnrealizedUSD = (px - pos.EntryPrice) * pos.Qty
+			if pos.IsForex() || pos.Leverage > 1.0 {
+				pos.UnrealizedUSD = leveragedMarginPnL(*pos, px)
 			} else {
 				val := pos.Qty * px
 				pos.UnrealizedUSD = val - pos.CostUSD - SolanaFeeUSD*2
