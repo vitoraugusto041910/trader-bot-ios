@@ -1,7 +1,7 @@
 {
-  "version": "3.5.0",
-  "notes": "v3.5.0: radar DEX Screener de memecoins Solana, filtro RugCheck e links DEX/GMGN. O bot analisa e pode operar as melhores moedas ao vivo, sem soltar um token enquanto houver posição aberta. XAUUSD, majors, MEXC e MT5 seguem iguais.",
+  "version": "3.6.0",
+  "notes": "v3.6.0: limitador de ganhos com meta diária em USD. Ao bater a meta, o bot fecha as posições, pausa até o dia seguinte e avisa. Retomar hoje libera a operação se você quiser continuar.",
   "ios_html_url": "https://raw.githubusercontent.com/vitoraugusto041910/trader-bot-ios/main/TraderBot/Resources/index.html",
   "windows_exe_url": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/SolanaTrader.exe",
-  "updated_at": "2026-12-22T05:40:00-03:00"
+  "updated_at": "2026-12-22T14:50:00-03:00"
 }

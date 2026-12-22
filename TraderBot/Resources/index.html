@@ -225,6 +225,12 @@
   .rug-pill.warn { color: #fde68a; background: rgba(245,158,11,.16); border: 1px solid rgba(245,158,11,.4); }
   .rug-pill.danger { color: #fecaca; background: rgba(239,68,68,.16); border: 1px solid rgba(239,68,68,.4); }
   .dex-link { color: #e2e8f0; background: rgba(148,163,184,.14); border: 1px solid rgba(148,163,184,.3); }
+  .profit-row { align-items: center; }
+  .profit-label { font-family: var(--mono); font-size: 10px; color: #fde68a; white-space: nowrap; }
+  .profit-row input { width: 72px; font-family: var(--mono); font-size: 11px; color: #e2e8f0; background: #0b1220; border: 1px solid rgba(148,163,184,.3); border-radius: 6px; padding: 4px 6px; }
+  .profit-row button { font-family: var(--mono); font-size: 10px; font-weight: 700; color: #e2e8f0; background: rgba(148,163,184,.14); border: 1px solid rgba(148,163,184,.3); border-radius: 6px; padding: 4px 8px; cursor: pointer; }
+  .profit-progress { font-family: var(--mono); font-size: 10px; color: #94a3b8; margin-top: 4px; }
+  .profit-progress.hit { color: #86efac; font-weight: 700; }
   .mt5-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .mt5-title { font-weight: 700; color: #e2e8f0; }
   .mt5-copy {
@@ -628,7 +634,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v3.5.0</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v3.6.0</span>
       <span class="pill-paper">PAPER</span>
     </div>
     <div class="top-right">
@@ -676,6 +682,13 @@
       </div>
     </div>
     <div id="profileSummary" class="profile-summary prof-medium">Mediano · mão 20% · máx 2 pos · nota ≥65 · spread ≤0.30%</div>
+    <div class="ctrl-row profit-row">
+      <label class="profit-label" for="profitTarget">Limitador de ganhos (meta diária USD)</label>
+      <input id="profitTarget" type="number" min="0" step="1" value="0" title="0 desliga o limitador">
+      <button type="button" id="btnProfitSave">Salvar meta</button>
+      <button type="button" id="btnProfitResume" hidden>Retomar hoje</button>
+    </div>
+    <div id="profitProgress" class="profit-progress">Meta diária desligada</div>
   </section>
 
   <section class="hero">
@@ -2479,7 +2492,8 @@
     banner: { kind: "scan", text: "Análise Gráfica v3.1 (Solana + Ouro XAUUSD) · pronto · clique em Iniciar bot", ts: nowUnix() },
     sessionStartTS: nowUnix(), lastCycleTS: 0, cycleCount: 0, activeStage: "Idle",
     connected: false, lastError: "", pairs: {},
-    dynTokens: [], watchedTokens: [], dexMeta: {}, dexRadar: { active: false, count: 0, last_scan_at: 0 }
+    dynTokens: [], watchedTokens: [], dexMeta: {}, dexRadar: { active: false, count: 0, last_scan_at: 0 },
+    dailyProfitTarget: 0, profitLockDay: "", profitResumeDay: "", profitNotifyDay: "", profitHitPnL: 0
   };
   ALL_TOKENS.forEach(function (t) {
     E.pairs[t.symbol] = {
@@ -2505,7 +2519,13 @@
       cash_usd: E.cashUSD, starting_usd: E.startingUSD, universe: E.universe, mode: CHART_MODE, profile: normalizeProfile(E.profile),
       positions: E.positions, trades: E.trades, feed: E.feed, counters: E.counters, banner: E.banner,
       cooldown_until: E.cooldownUntil, session_start_ts: E.sessionStartTS, forex_leverage: normalizeForexLeverageSetting(E.forexLeverage),
-      dex_watch: E.watchedTokens || [], version: STATE_VERSION
+      dex_watch: E.watchedTokens || [],
+      daily_profit_target_usd: Number(E.dailyProfitTarget || 0),
+      profit_lock_day: E.profitLockDay || "",
+      profit_resume_day: E.profitResumeDay || "",
+      profit_notify_day: E.profitNotifyDay || "",
+      profit_hit_pnl: Number(E.profitHitPnL || 0),
+      version: STATE_VERSION
     }));
   }
 
@@ -2535,6 +2555,13 @@
       if (ps.cooldown_until && typeof ps.cooldown_until === "object") E.cooldownUntil = ps.cooldown_until;
       if (ps.banner && ps.banner.text && ps.version >= STATE_VERSION) E.banner = ps.banner;
       if (ps.session_start_ts > 0) E.sessionStartTS = ps.session_start_ts;
+      E.dailyProfitTarget = Number(ps.daily_profit_target_usd || 0);
+      E.profitLockDay = ps.profit_lock_day || "";
+      E.profitResumeDay = ps.profit_resume_day || "";
+      E.profitNotifyDay = ps.profit_notify_day || "";
+      E.profitHitPnL = Number(ps.profit_hit_pnl || 0);
+      refreshProfitDay();
+      if (profitLockedNow()) E.running = false;
       if (Array.isArray(ps.dex_watch)) {
         E.watchedTokens = ps.dex_watch;
         E.watchedTokens.forEach(function (t) { if (t && t.symbol && !E.pairs[t.symbol]) E.pairs[t.symbol] = { symbol: t.symbol, mint: t.mint, group: "memecoins", price: 0, dynamic: true, candles: [] }; });
@@ -2634,6 +2661,7 @@
       updatePositionsMark(prices);
       changed();
       if (E.running) await checkExits(prices);
+      await enforceProfitTarget();
     } catch (e) {
       E.connected = false; E.lastError = String(e.message || e); changed();
     }
@@ -2671,7 +2699,76 @@
 
 
   // v3.2.0 (restaura o motor LONG/SHORT do XAUUSD da v3.1 e aplica a alavancagem escolhida)
+  function localDayKey(d) {
+    d = d || new Date();
+    var m = String(d.getMonth() + 1).padStart(2, "0");
+    var day = String(d.getDate()).padStart(2, "0");
+    return d.getFullYear() + "-" + m + "-" + day;
+  }
+  function refreshProfitDay() {
+    var today = localDayKey();
+    if (E.profitLockDay && E.profitLockDay !== today) { E.profitLockDay = ""; E.profitHitPnL = 0; }
+    if (E.profitResumeDay && E.profitResumeDay !== today) E.profitResumeDay = "";
+  }
+  function profitLockedNow() {
+    refreshProfitDay();
+    var today = localDayKey();
+    return E.profitLockDay === today && E.profitResumeDay !== today;
+  }
+  function dailyPnLNow() {
+    var today = localDayKey();
+    var realized = 0, unreal = 0;
+    (E.trades || []).forEach(function (tr) {
+      if (tr.closed_at && localDayKey(new Date(tr.closed_at * 1000)) === today) realized += Number(tr.pnl_usd || 0);
+    });
+    (E.positions || []).forEach(function (p) { unreal += Number(p.unrealized_usd || 0); });
+    return realized + unreal;
+  }
+  function profitBannerText(pnl, target) {
+    return "Meta diária batida (+$" + Number(pnl || 0).toFixed(2) + " / $" + Number(target || 0).toFixed(2) + ") — Bot pausado";
+  }
+  function playProfitChime() {
+    try {
+      var ctx = new (window.AudioContext || window.webkitAudioContext)();
+      var osc = ctx.createOscillator();
+      var gain = ctx.createGain();
+      osc.type = "sine"; osc.frequency.value = 880; gain.gain.value = 0.04;
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.start();
+      setTimeout(function () { try { osc.stop(); ctx.close(); } catch (e) {} }, 280);
+    } catch (e) { /* ignore */ }
+  }
+  async function enforceProfitTarget() {
+    refreshProfitDay();
+    var target = Number(E.dailyProfitTarget || 0);
+    var today = localDayKey();
+    if (!(target > 0) || E.profitResumeDay === today) return;
+    var total = dailyPnLNow();
+    if (total + 1e-9 < target) return;
+    var already = profitLockedNow();
+    var ids = (E.positions || []).map(function (p) { return { id: p.id, px: p.current_price || p.entry_price }; });
+    E.profitLockDay = today;
+    E.running = false;
+    E.activeStage = "Idle";
+    for (var i = 0; i < ids.length; i++) {
+      try { await executeClose(ids[i].id, "META DIÁRIA", ids[i].px); } catch (e) { /* ignore */ }
+    }
+    var lockedPnL = dailyPnLNow();
+    if (lockedPnL < total) lockedPnL = total;
+    E.profitHitPnL = lockedPnL;
+    E.banner = { kind: "buy", text: profitBannerText(lockedPnL, target), ts: nowUnix() };
+    pushFeed("META", "DIA", E.banner.text, "+$" + lockedPnL.toFixed(2), "green");
+    if (!already && E.profitNotifyDay !== today) {
+      E.profitNotifyDay = today;
+      playProfitChime();
+      notifyTradeEvent("Trader Bot — Meta diária batida!", "Meta de $" + target.toFixed(2) + " atingida (+$" + lockedPnL.toFixed(2) + " hoje). O bot foi pausado automaticamente.");
+    }
+    saveState(); changed();
+  }
+
   async function executeOpen(tok, side, amountUSD, strategy, reason, slPct, tpPct, trailAct, trailDist, maxHoldMin, fallbackSpot) {
+    refreshProfitDay();
+    if (profitLockedNow()) throw new Error("meta diária batida · novas entradas bloqueadas até amanhã ou Retomar hoje");
     if (side !== "SHORT") side = "LONG";
     var isFx = isForexToken(tok);
     if (!isFx) side = "LONG";
@@ -2846,6 +2943,7 @@
 
     setStage("Exit");
     await checkExits(prices);
+    await enforceProfitTarget();
 
     var profID = normalizeProfile(E.profile);
     var prof = profileFor(profID);
@@ -2938,6 +3036,13 @@
   }
 
   function start() {
+    refreshProfitDay();
+    if (profitLockedNow()) {
+      E.running = false;
+      E.banner = { kind: "buy", text: profitBannerText(E.profitHitPnL || 0, E.dailyProfitTarget || 0), ts: nowUnix() };
+      saveState(); changed();
+      return;
+    }
     if (!E.running) {
       E.running = true;
       var p = profileFor(E.profile);
@@ -3200,7 +3305,10 @@
       cycle_count: E.cycleCount, active_stage: E.activeStage, connected: E.connected, last_error: E.lastError,
       banner: E.banner, counters: E.counters, pairs: pairs, positions: E.positions.slice(),
       trades: E.trades.slice(), feed: E.feed.slice(),
-      dex_radar: E.dexRadar || { active: false, count: 0, last_scan_at: 0 }
+      dex_radar: E.dexRadar || { active: false, count: 0, last_scan_at: 0 },
+      daily_profit_target_usd: Number(E.dailyProfitTarget || 0),
+      daily_pnl_usd: dailyPnLNow(),
+      profit_locked: profitLockedNow()
     };
   }
 
@@ -3595,6 +3703,7 @@
     var ban = state.banner || { kind: "scan", text: "Scout · pronto" };
     bEl.textContent = ban.text || "Scout · pronto";
     bEl.className = "banner " + (ban.kind || "scan");
+    renderProfitTargetIOS(state);
 
     var posHtml = "";
     var positions = state.positions || [];
@@ -3827,7 +3936,45 @@
   })();
 
   // ---------------- Botão ↻ Atualizar (OTA via ponte Swift "checkAndApplyUpdate") ----------------
-  var APP_VERSION = "3.5.0";
+  var profitChimedIOS = false;
+  var profitInputDirtyIOS = false;
+  function renderProfitTargetIOS(st) {
+    if (!$("profitProgress") || !st) return;
+    var target = Number(st.daily_profit_target_usd || 0);
+    var pnl = Number(st.daily_pnl_usd || 0);
+    if ($("profitTarget") && !profitInputDirtyIOS) $("profitTarget").value = target > 0 ? String(target) : "0";
+    $("profitProgress").textContent = target > 0
+      ? ("Meta hoje: " + (pnl >= 0 ? "+" : "-") + "$" + Math.abs(pnl).toFixed(2) + " / $" + target.toFixed(2))
+      : "Meta diária desligada";
+    $("profitProgress").className = "profit-progress" + (st.profit_locked ? " hit" : "");
+    if ($("btnProfitResume")) $("btnProfitResume").hidden = !st.profit_locked;
+    if (st.profit_locked && !profitChimedIOS) profitChimedIOS = true;
+    if (!st.profit_locked) profitChimedIOS = false;
+  }
+  if ($("profitTarget")) $("profitTarget").addEventListener("input", function () { profitInputDirtyIOS = true; });
+  if ($("btnProfitSave")) $("btnProfitSave").addEventListener("click", async function () {
+    var v = Number(($("profitTarget") && $("profitTarget").value) || 0);
+    if (!isFinite(v) || v < 0) { showToast("Meta inválida"); return; }
+    E.dailyProfitTarget = v;
+    profitInputDirtyIOS = false;
+    saveState();
+    await enforceProfitTarget();
+    state = Engine.status(); render();
+    showToast(v > 0 ? "Meta diária salva" : "Limitador de ganhos desligado");
+  });
+  if ($("btnProfitResume")) $("btnProfitResume").addEventListener("click", function () {
+    E.profitResumeDay = localDayKey();
+    E.profitLockDay = "";
+    E.running = true;
+    E.banner = { kind: "scan", text: "Limitador liberado para hoje · o bot voltou a operar", ts: nowUnix() };
+    pushFeed("META", "DIA", "Retomada manual do limitador de ganhos", "LIVE", "blue");
+    saveState();
+    state = Engine.status(); render();
+    showToast("Limitador liberado para hoje");
+    runCycle();
+  });
+
+  var APP_VERSION = "3.6.0";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 

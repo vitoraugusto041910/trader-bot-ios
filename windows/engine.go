@@ -61,6 +61,13 @@ type Engine struct {
 	dexMeta       map[string]DexCandidate
 	dexRadar      DexRadarStatus
 	dexScanAt     time.Time
+
+	dailyProfitTarget float64
+	profitLockDay     string
+	profitResumeDay   string
+	profitNotifyDay   string
+	profitHitPnL      float64
+	profitClosing     bool
 }
 
 func NewEngine() *Engine {
@@ -223,28 +230,42 @@ func (e *Engine) loadState() {
 		e.dexMeta[tok.Symbol] = c
 		e.ensurePairLocked(tok, c, true)
 	}
+	e.dailyProfitTarget = ps.DailyProfitTargetUSD
+	e.profitLockDay = ps.ProfitLockDay
+	e.profitResumeDay = ps.ProfitResumeDay
+	e.profitNotifyDay = ps.ProfitNotifyDay
+	e.profitHitPnL = ps.ProfitHitPnL
+	e.refreshProfitDayLocked(profitNow())
+	if e.profitLockedLocked(profitNow()) {
+		e.running = false
+	}
 }
 
 func (e *Engine) saveStateLocked() {
 	ps := PersistedState{
-		CashUSD:            e.cashUSD,
-		StartingUSD:        e.startingUSD,
-		Universe:           e.universe,
-		Mode:               ChartMode,
-		Profile:            normalizeProfile(e.profile),
-		Positions:          e.positions,
-		Trades:             e.trades,
-		Feed:               e.feed,
-		Counters:           e.counters,
-		Banner:             e.banner,
-		CooldownUntil:      e.cooldownUntil,
-		SessionStartTS:     e.sessionStartTS,
-		ForexLeverage:      normalizeForexLeverageSetting(e.forexLeverage),
-		MEXC:               e.mexcCfg,
-		MEXCDayKey:         e.mexcDayKey,
-		MEXCDayStartEquity: e.mexcDayStartEquity,
-		DexWatch:           e.watchedCandidatesLocked(),
-		Version:            StateVersion,
+		CashUSD:              e.cashUSD,
+		StartingUSD:          e.startingUSD,
+		Universe:             e.universe,
+		Mode:                 ChartMode,
+		Profile:              normalizeProfile(e.profile),
+		Positions:            e.positions,
+		Trades:               e.trades,
+		Feed:                 e.feed,
+		Counters:             e.counters,
+		Banner:               e.banner,
+		CooldownUntil:        e.cooldownUntil,
+		SessionStartTS:       e.sessionStartTS,
+		ForexLeverage:        normalizeForexLeverageSetting(e.forexLeverage),
+		MEXC:                 e.mexcCfg,
+		MEXCDayKey:           e.mexcDayKey,
+		MEXCDayStartEquity:   e.mexcDayStartEquity,
+		DexWatch:             e.watchedCandidatesLocked(),
+		DailyProfitTargetUSD: e.dailyProfitTarget,
+		ProfitLockDay:        e.profitLockDay,
+		ProfitResumeDay:      e.profitResumeDay,
+		ProfitNotifyDay:      e.profitNotifyDay,
+		ProfitHitPnL:         e.profitHitPnL,
+		Version:              StateVersion,
 	}
 	data, err := json.MarshalIndent(ps, "", "  ")
 	if err != nil {
@@ -335,6 +356,14 @@ func (e *Engine) isRunning() bool {
 
 func (e *Engine) Start() {
 	e.mu.Lock()
+	e.refreshProfitDayLocked(profitNow())
+	if e.profitLockedLocked(profitNow()) {
+		e.running = false
+		e.banner = BannerState{Kind: "buy", Text: profitBanner(e.profitHitPnL, e.dailyProfitTarget), TS: nowUnix()}
+		e.saveStateLocked()
+		e.mu.Unlock()
+		return
+	}
 	if !e.running {
 		e.running = true
 		p := profileFor(e.profile)
@@ -452,6 +481,7 @@ func (e *Engine) RefreshPricesOnly() {
 	if e.isRunning() {
 		e.checkExits(prices)
 	}
+	e.enforceProfitTarget()
 }
 
 type chartFetchResult struct {
@@ -645,6 +675,7 @@ func (e *Engine) RunCycle() {
 	// Stage 1: Hard safety exits (SL, Trailing Stop, TP, MaxHold)
 	e.setStage("Exit")
 	e.checkExits(prices)
+	e.enforceProfitTarget()
 
 	now := nowUnix()
 	for _, tok := range scanTokens {
@@ -948,6 +979,13 @@ func (e *Engine) executeBuy(tok TokenConfig, amountUSD float64, strategy, reason
 }
 
 func (e *Engine) executeOpen(tok TokenConfig, side string, amountUSD float64, strategy, reason string, slPct, tpPct, trailAct, trailDist float64, maxHoldMin int, fallbackSpot float64) (*Position, error) {
+	e.mu.Lock()
+	e.refreshProfitDayLocked(profitNow())
+	locked := e.profitLockedLocked(profitNow())
+	e.mu.Unlock()
+	if locked {
+		return nil, fmt.Errorf("meta diária batida · novas entradas bloqueadas até amanhã ou Retomar hoje")
+	}
 	if side != SideShort {
 		side = SideLong
 	}
@@ -1365,7 +1403,7 @@ func (e *Engine) Status() StatusResponse {
 		mult = eq / e.startingUSD
 	}
 
-	return StatusResponse{
+	st := StatusResponse{
 		Running:          e.running,
 		Universe:         e.universe,
 		Mode:             ChartMode,
@@ -1397,6 +1435,8 @@ func (e *Engine) Status() StatusResponse {
 		MEXC:             e.mexcStatusLocked(),
 		DexRadar:         e.dexRadar,
 	}
+	st.DailyProfitTargetUSD, st.DailyPnLUSD, st.ProfitLocked = e.profitStatusLocked()
+	return st
 }
 
 func validMode(m string) bool {

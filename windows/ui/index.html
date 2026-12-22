@@ -235,6 +235,12 @@
   .rug-pill.warn { color: #fde68a; background: rgba(245,158,11,.16); border: 1px solid rgba(245,158,11,.4); }
   .rug-pill.danger { color: #fecaca; background: rgba(239,68,68,.16); border: 1px solid rgba(239,68,68,.4); }
   .dex-link { color: #e2e8f0; background: rgba(148,163,184,.14); border: 1px solid rgba(148,163,184,.3); }
+  .profit-row { align-items: center; }
+  .profit-label { font-family: var(--mono); font-size: 10px; color: #fde68a; white-space: nowrap; }
+  .profit-row input { width: 72px; font-family: var(--mono); font-size: 11px; color: #e2e8f0; background: #0b1220; border: 1px solid rgba(148,163,184,.3); border-radius: 6px; padding: 4px 6px; }
+  .profit-row button { font-family: var(--mono); font-size: 10px; font-weight: 700; color: #e2e8f0; background: rgba(148,163,184,.14); border: 1px solid rgba(148,163,184,.3); border-radius: 6px; padding: 4px 8px; cursor: pointer; }
+  .profit-progress { font-family: var(--mono); font-size: 10px; color: #94a3b8; margin-top: 4px; }
+  .profit-progress.hit { color: #86efac; font-weight: 700; }
 
 
   /* v3.2.0: seletor de alavancagem XAUUSD */
@@ -571,7 +577,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85">v3.5.0</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85">v3.6.0</span>
       <span class="pill-paper">PAPER</span>
     </div>
     <div class="top-right">
@@ -618,6 +624,13 @@
       </div>
     </div>
     <div id="profileSummary" class="profile-summary prof-medium">Mediano · mão 20% · máx 2 pos · nota ≥65 · XAU 3x</div>
+    <div class="ctrl-row profit-row">
+      <label class="profit-label" for="profitTarget">Limitador de ganhos (meta diária USD)</label>
+      <input id="profitTarget" type="number" min="0" step="1" value="0" title="0 desliga o limitador">
+      <button type="button" id="btnProfitSave">Salvar meta</button>
+      <button type="button" id="btnProfitResume" hidden>Retomar hoje</button>
+    </div>
+    <div id="profitProgress" class="profit-progress">Meta diária desligada</div>
   </section>
 
   <section class="hero">
@@ -1161,6 +1174,7 @@
     var ban = state.banner || { kind: "scan", text: "Scout · pronto" };
     bEl.textContent = ban.text || "Scout · pronto";
     bEl.className = "banner " + (ban.kind || "scan");
+    renderProfitTarget(state);
 
     // Open Positions Strip
     var posHtml = "";
@@ -1366,6 +1380,53 @@
     if (n >= 1e3) return "$" + (n / 1e3).toFixed(0) + "k";
     return "$" + n.toFixed(0);
   }
+  var profitChimed = false;
+  var profitInputDirty = false;
+  function playProfitChime() {
+    try {
+      var ctx = new (window.AudioContext || window.webkitAudioContext)();
+      var osc = ctx.createOscillator();
+      var gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = 880;
+      gain.gain.value = 0.04;
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.start();
+      setTimeout(function () { osc.stop(); ctx.close(); }, 280);
+    } catch (e) { /* áudio opcional */ }
+  }
+  function renderProfitTarget(st) {
+    if (!$("profitProgress") || !st) return;
+    var target = Number(st.daily_profit_target_usd || 0);
+    var pnl = Number(st.daily_pnl_usd || 0);
+    if ($("profitTarget") && !profitInputDirty) $("profitTarget").value = target > 0 ? String(target) : "0";
+    if (target > 0) {
+      $("profitProgress").textContent = "Meta hoje: " + (pnl >= 0 ? "+" : "-") + "$" + Math.abs(pnl).toFixed(2) + " / $" + target.toFixed(2);
+    } else {
+      $("profitProgress").textContent = "Meta diária desligada";
+    }
+    $("profitProgress").className = "profit-progress" + (st.profit_locked ? " hit" : "");
+    if ($("btnProfitResume")) $("btnProfitResume").hidden = !st.profit_locked;
+    if (st.profit_locked && !profitChimed) { profitChimed = true; playProfitChime(); }
+    if (!st.profit_locked) profitChimed = false;
+  }
+  if ($("profitTarget")) $("profitTarget").addEventListener("input", function () { profitInputDirty = true; });
+  if ($("btnProfitSave")) $("btnProfitSave").addEventListener("click", async function () {
+    try {
+      state = await api("/api/profit-target", "POST", { daily_profit_target_usd: Number($("profitTarget").value || 0) });
+      profitInputDirty = false;
+      render();
+      showToast(Number(state.daily_profit_target_usd || 0) > 0 ? "Meta diária salva" : "Limitador de ganhos desligado");
+    } catch (e) { showToast("Meta: " + e.message); }
+  });
+  if ($("btnProfitResume")) $("btnProfitResume").addEventListener("click", async function () {
+    try {
+      state = await api("/api/profit-target/resume", "POST");
+      render();
+      showToast("Limitador liberado para hoje");
+    } catch (e) { showToast("Meta: " + e.message); }
+  });
+
   function renderDexRadar(st, pair) {
     var radar = $("dexRadar");
     if (!radar) return;
@@ -1499,7 +1560,7 @@
   if ($("btnUpdate")) $("btnUpdate").addEventListener("click", onUpdateClick);
 
   // ---------------- Botão ↻ Atualizar (auto-update do .exe via /api/update/*) ----------------
-  var APP_VERSION = "3.5.0";
+  var APP_VERSION = "3.6.0";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 
