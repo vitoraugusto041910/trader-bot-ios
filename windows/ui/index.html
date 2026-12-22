@@ -219,6 +219,23 @@
   .mexc-log .err { color: #fca5a5; }
   .mexc-note { margin-top: 4px; color: #94a3b8; font-size: 9px; }
 
+  /* v3.5.0: radar DEX Screener */
+  .dex-radar { display: none; margin: 0 0 8px; padding: 7px 8px; border-radius: 8px; background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(56, 189, 248, 0.25); }
+  .dex-radar.show { display: block; }
+  .dex-radar-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .dex-radar-title { font-family: var(--mono); font-size: 10px; font-weight: 800; color: #e0f2fe; }
+  .dex-radar-count { font-family: var(--mono); font-size: 10px; color: #7dd3fc; }
+  .dex-radar input { flex: 1 1 160px; min-width: 140px; font-family: var(--mono); font-size: 10px; color: #e2e8f0; background: #0b1220; border: 1px solid rgba(148,163,184,.3); border-radius: 6px; padding: 4px 6px; }
+  .dex-radar button { font-family: var(--mono); font-size: 10px; font-weight: 700; color: #e0f2fe; background: rgba(56,189,248,.14); border: 1px solid rgba(56,189,248,.35); border-radius: 6px; padding: 4px 8px; cursor: pointer; }
+  .dex-meta { display: none; margin-top: 6px; gap: 6px; flex-wrap: wrap; align-items: center; font-family: var(--mono); font-size: 10px; color: #cbd5e1; }
+  .dex-meta.show { display: flex; }
+  .dex-badge, .rug-pill, .dex-link { font-size: 9px; font-weight: 800; padding: 2px 6px; border-radius: 999px; text-decoration: none; }
+  .dex-badge { color: #bae6fd; background: rgba(56,189,248,.16); border: 1px solid rgba(56,189,248,.35); }
+  .rug-pill.safe { color: #bbf7d0; background: rgba(34,197,94,.16); border: 1px solid rgba(34,197,94,.4); }
+  .rug-pill.warn { color: #fde68a; background: rgba(245,158,11,.16); border: 1px solid rgba(245,158,11,.4); }
+  .rug-pill.danger { color: #fecaca; background: rgba(239,68,68,.16); border: 1px solid rgba(239,68,68,.4); }
+  .dex-link { color: #e2e8f0; background: rgba(148,163,184,.14); border: 1px solid rgba(148,163,184,.3); }
+
 
   /* v3.2.0: seletor de alavancagem XAUUSD */
   .leverage-row { display: none; align-items: center; gap: 6px; min-width: 0; }
@@ -554,7 +571,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85">v3.4.0</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85">v3.5.0</span>
       <span class="pill-paper">PAPER</span>
     </div>
     <div class="top-right">
@@ -620,6 +637,14 @@
   </section>
 
   <section class="chart-card">
+    <div id="dexRadar" class="dex-radar">
+      <div class="dex-radar-row">
+        <span class="dex-radar-title">Radar DEX Screener · Solana</span>
+        <span id="dexRadarCount" class="dex-radar-count">Radar DEX: 0 moedas ativas</span>
+        <input id="dexSearch" placeholder="Buscar token ou contrato (CA)..." autocomplete="off" spellcheck="false">
+        <button type="button" id="btnDexWatch">Adicionar</button>
+      </div>
+    </div>
     <div class="pair-header">
       <div id="pairTabs" class="pair-tabs"></div>
       <div class="pair-price-box">
@@ -631,6 +656,7 @@
       <span id="pairRegime">Carregando...</span>
       <span id="pairRightMeta">--</span>
     </div>
+    <div id="dexMeta" class="dex-meta"></div>
     <div class="svg-wrap" id="chartWrap"></div>
     <div class="analysis-card" id="analysisCard">
       <div class="analysis-head">
@@ -1042,6 +1068,7 @@
         (p.has_position ? '<span class="hold-dot"></span>' : '') + '$' + esc(p.symbol) + '</button>';
     }
     $("pairTabs").innerHTML = tabsHtml;
+    renderDexRadar(state, activePair);
 
     var openPosForPair = null;
     if (state.positions && activePair) {
@@ -1333,6 +1360,52 @@
       }
     });
   }
+  function fmtCompactUSD(n) {
+    n = Number(n || 0);
+    if (n >= 1e6) return "$" + (n / 1e6).toFixed(1) + "M";
+    if (n >= 1e3) return "$" + (n / 1e3).toFixed(0) + "k";
+    return "$" + n.toFixed(0);
+  }
+  function renderDexRadar(st, pair) {
+    var radar = $("dexRadar");
+    if (!radar) return;
+    var show = st && (st.universe === "memecoins" || st.universe === "all");
+    radar.className = "dex-radar" + (show ? " show" : "");
+    var meta = $("dexMeta");
+    if (!show) { if (meta) meta.className = "dex-meta"; return; }
+    var info = st.dex_radar || {};
+    var n = Number(info.count || 0);
+    var when = info.last_scan_at ? " · atualizado" : "";
+    $("dexRadarCount").textContent = "Radar DEX: " + n + " moedas ativas" + when;
+    if (!meta) return;
+    var isMeme = pair && pair.asset_class !== "forex" && pair.symbol !== "XAUUSD" && pair.group !== "majors";
+    if (!isMeme) { meta.className = "dex-meta"; meta.innerHTML = ""; return; }
+    var bits = [];
+    if (pair.dynamic) bits.push('<span class="dex-badge">DEX</span>');
+    if (pair.rug_label) bits.push('<span class="rug-pill ' + esc(pair.rug_status || "") + '">' + esc(pair.rug_label) + "</span>");
+    if (pair.liquidity_usd) bits.push("Liq " + fmtCompactUSD(pair.liquidity_usd));
+    if (pair.market_cap_usd) bits.push("MCap " + fmtCompactUSD(pair.market_cap_usd));
+    if (pair.buys_1h || pair.sells_1h) bits.push("Compras/Vendas 1h " + (pair.buys_1h || 0) + "/" + (pair.sells_1h || 0));
+    if (pair.dex_url) bits.push('<a class="dex-link" href="' + esc(pair.dex_url) + '" target="_blank" rel="noopener">DEX</a>');
+    if (pair.gmgn_url) bits.push('<a class="dex-link" href="' + esc(pair.gmgn_url) + '" target="_blank" rel="noopener">GMGN</a>');
+    meta.innerHTML = bits.join(" ");
+    meta.className = "dex-meta" + (bits.length ? " show" : "");
+  }
+  async function watchDexToken() {
+    var q = ($("dexSearch") && $("dexSearch").value || "").trim();
+    if (!q) return;
+    try {
+      var out = await api("/api/dex/watch", "POST", { q: q });
+      state = out.state || state;
+      if (out.token && out.token.symbol) { selectedSymbol = out.token.symbol; userPinnedSymbol = true; }
+      $("dexSearch").value = "";
+      render();
+      showToast("Radar: " + ((out.token && out.token.symbol) || q) + " adicionado");
+    } catch (e) { showToast("Radar: " + e.message); }
+  }
+  if ($("btnDexWatch")) $("btnDexWatch").addEventListener("click", watchDexToken);
+  if ($("dexSearch")) $("dexSearch").addEventListener("keydown", function (ev) { if (ev.key === "Enter") watchDexToken(); });
+
   var mexcFormDirty = false;
   function renderMexcCard(show, mexc) {
     var card = $("mexcCard");
@@ -1426,7 +1499,7 @@
   if ($("btnUpdate")) $("btnUpdate").addEventListener("click", onUpdateClick);
 
   // ---------------- Botão ↻ Atualizar (auto-update do .exe via /api/update/*) ----------------
-  var APP_VERSION = "3.4.0";
+  var APP_VERSION = "3.5.0";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 

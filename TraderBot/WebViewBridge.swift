@@ -28,6 +28,7 @@ final class TraderBotViewController: UIViewController, WKNavigationDelegate, WKU
         "quote-api.jup.ag",
         "api.geckoterminal.com",
         "api.dexscreener.com",
+        "api.rugcheck.xyz",
         "www.okx.com",
         "api.kraken.com",
         "forex-data-feed.swissquote.com"

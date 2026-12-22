@@ -1,7 +1,7 @@
 {
-  "version": "3.4.0",
-  "notes": "v3.4.0: execução direta na MEXC Futuros (XAU_USDT / XAUT_USDT, até 1000x) a partir do Trader Bot Windows. A simulação PAPER e a ponte MT5 continuam. Execução real fica desligada até o interruptor ser ligado. O iPhone mostra o mesmo painel; as ordens saem do app Windows.",
+  "version": "3.5.0",
+  "notes": "v3.5.0: radar DEX Screener de memecoins Solana, filtro RugCheck e links DEX/GMGN. O bot analisa e pode operar as melhores moedas ao vivo, sem soltar um token enquanto houver posição aberta. XAUUSD, majors, MEXC e MT5 seguem iguais.",
   "ios_html_url": "https://raw.githubusercontent.com/vitoraugusto041910/trader-bot-ios/main/TraderBot/Resources/index.html",
   "windows_exe_url": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/SolanaTrader.exe",
-  "updated_at": "2026-12-22T02:40:00-03:00"
+  "updated_at": "2026-12-22T05:40:00-03:00"
 }

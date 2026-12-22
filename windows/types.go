@@ -161,6 +161,17 @@ type PairSnapshot struct {
 	Candles       []Candle       `json:"candles"`
 	Analysis      *ChartAnalysis `json:"analysis,omitempty"`
 	UpdatedAt     int64          `json:"updated_at"`
+	Dynamic       bool           `json:"dynamic,omitempty"`
+	Pool          string         `json:"pool,omitempty"`
+	LiquidityUSD  float64        `json:"liquidity_usd,omitempty"`
+	Volume24hUSD  float64        `json:"volume_24h_usd,omitempty"`
+	MarketCapUSD  float64        `json:"market_cap_usd,omitempty"`
+	Buys1h        int            `json:"buys_1h,omitempty"`
+	Sells1h       int            `json:"sells_1h,omitempty"`
+	RugStatus     string         `json:"rug_status,omitempty"`
+	RugLabel      string         `json:"rug_label,omitempty"`
+	DexURL        string         `json:"dex_url,omitempty"`
+	GmgnURL       string         `json:"gmgn_url,omitempty"`
 }
 
 type Counters struct {
@@ -188,6 +199,7 @@ type PersistedState struct {
 	MEXC               MEXCConfig       `json:"mexc,omitempty"`           // v3.4: chaves ficam só no disco local
 	MEXCDayKey         string           `json:"mexc_day_key,omitempty"`
 	MEXCDayStartEquity float64          `json:"mexc_day_start_equity,omitempty"`
+	DexWatch           []DexCandidate   `json:"dex_watch,omitempty"`
 	Version            int              `json:"version"` // 4 = v3.1 Análise Gráfica + XAUUSD Forex/MT5
 }
 
@@ -221,6 +233,7 @@ type StatusResponse struct {
 	Trades           []TradeRecord  `json:"trades"`
 	Feed             []FeedEvent    `json:"feed"`
 	MEXC             MEXCStatus     `json:"mexc"`
+	DexRadar         DexRadarStatus `json:"dex_radar"`
 }
 
 const (

@@ -210,6 +210,21 @@
   .mexc-log { margin-top: 6px; max-height: 72px; overflow: auto; color: #94a3b8; font-size: 9px; line-height: 1.35; }
   .mexc-log .err { color: #fca5a5; }
   .mexc-note { margin-top: 4px; color: #94a3b8; font-size: 9px; }
+  .dex-radar { display: none; margin: 0 0 8px; padding: 7px 8px; border-radius: 8px; background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(56, 189, 248, 0.25); }
+  .dex-radar.show { display: block; }
+  .dex-radar-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .dex-radar-title { font-family: var(--mono); font-size: 10px; font-weight: 800; color: #e0f2fe; }
+  .dex-radar-count { font-family: var(--mono); font-size: 10px; color: #7dd3fc; }
+  .dex-radar input { flex: 1 1 160px; min-width: 140px; font-family: var(--mono); font-size: 10px; color: #e2e8f0; background: #0b1220; border: 1px solid rgba(148,163,184,.3); border-radius: 6px; padding: 4px 6px; }
+  .dex-radar button { font-family: var(--mono); font-size: 10px; font-weight: 700; color: #e0f2fe; background: rgba(56,189,248,.14); border: 1px solid rgba(56,189,248,.35); border-radius: 6px; padding: 4px 8px; cursor: pointer; }
+  .dex-meta { display: none; margin-top: 6px; gap: 6px; flex-wrap: wrap; align-items: center; font-family: var(--mono); font-size: 10px; color: #cbd5e1; }
+  .dex-meta.show { display: flex; }
+  .dex-badge, .rug-pill, .dex-link { font-size: 9px; font-weight: 800; padding: 2px 6px; border-radius: 999px; text-decoration: none; }
+  .dex-badge { color: #bae6fd; background: rgba(56,189,248,.16); border: 1px solid rgba(56,189,248,.35); }
+  .rug-pill.safe { color: #bbf7d0; background: rgba(34,197,94,.16); border: 1px solid rgba(34,197,94,.4); }
+  .rug-pill.warn { color: #fde68a; background: rgba(245,158,11,.16); border: 1px solid rgba(245,158,11,.4); }
+  .rug-pill.danger { color: #fecaca; background: rgba(239,68,68,.16); border: 1px solid rgba(239,68,68,.4); }
+  .dex-link { color: #e2e8f0; background: rgba(148,163,184,.14); border: 1px solid rgba(148,163,184,.3); }
   .mt5-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .mt5-title { font-weight: 700; color: #e2e8f0; }
   .mt5-copy {
@@ -613,7 +628,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v3.4.0</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v3.5.0</span>
       <span class="pill-paper">PAPER</span>
     </div>
     <div class="top-right">
@@ -680,6 +695,14 @@
   </section>
 
   <section class="chart-card">
+    <div id="dexRadar" class="dex-radar">
+      <div class="dex-radar-row">
+        <span class="dex-radar-title">Radar DEX Screener · Solana</span>
+        <span id="dexRadarCount" class="dex-radar-count">Radar DEX: 0 moedas ativas</span>
+        <input id="dexSearch" placeholder="Buscar token ou contrato (CA)..." autocomplete="off" spellcheck="false">
+        <button type="button" id="btnDexWatch">Adicionar</button>
+      </div>
+    </div>
     <div class="pair-header">
       <div id="pairTabs" class="pair-tabs"></div>
       <div class="pair-price-box">
@@ -691,6 +714,7 @@
       <span id="pairRegime">Carregando...</span>
       <span id="pairRightMeta">--</span>
     </div>
+    <div id="dexMeta" class="dex-meta"></div>
     <div class="svg-wrap" id="chartWrap"></div>
     <div class="analysis-card" id="analysisCard">
       <div class="analysis-head">
@@ -924,19 +948,231 @@
   }
 
   function tokensForUniverse(univ) {
-    return ALL_TOKENS.filter(function (t) {
+    var base = ALL_TOKENS.filter(function (t) {
       if (univ === "forex") return isForexToken(t);
       if (isForexToken(t)) return false;
       if (univ === "majors") return t.group === "majors" || t.group === "both";
       if (univ === "all") return true;
       return t.group === "memecoins" || t.group === "both";
     });
+    if (typeof E === "undefined" || !E) return base;
+    var seen = {};
+    base.forEach(function (t) { seen[t.symbol] = true; });
+    var held = {};
+    (E.positions || []).forEach(function (p) { held[p.symbol] = true; });
+    function add(t) { if (t && !seen[t.symbol]) { seen[t.symbol] = true; base.push(t); } }
+    if (univ === "memecoins" || univ === "all") {
+      (E.dynTokens || []).forEach(add);
+      (E.watchedTokens || []).forEach(add);
+    } else {
+      (E.dynTokens || []).forEach(function (t) { if (held[t.symbol]) add(t); });
+      (E.watchedTokens || []).forEach(function (t) { if (held[t.symbol]) add(t); });
+    }
+    return base;
+  }
+  function trackedTokens() {
+    var seen = {}, out = [];
+    function add(t) { if (t && !seen[t.symbol]) { seen[t.symbol] = true; out.push(t); } }
+    ALL_TOKENS.forEach(add);
+    if (typeof E !== "undefined" && E) {
+      (E.dynTokens || []).forEach(add);
+      (E.watchedTokens || []).forEach(add);
+    }
+    return out;
   }
   function findToken(sym) {
     for (var i = 0; i < ALL_TOKENS.length; i++) if (ALL_TOKENS[i].symbol === sym) return ALL_TOKENS[i];
+    var extra = (typeof E !== "undefined" && E && E.dynTokens) ? E.dynTokens.concat(E.watchedTokens || []) : [];
+    for (var j = 0; j < extra.length; j++) if (extra[j].symbol === sym) return extra[j];
     return null;
   }
   function nowUnix() { return Math.floor(Date.now() / 1000); }
+
+  // v3.5.0: radar DEX Screener + RugCheck no iPhone (APIs públicas).
+  var DEX_SKIP = {
+    "So11111111111111111111111111111111111111112": true,
+    "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v": true,
+    "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB": true
+  };
+  var dexScanAt = 0;
+  var rugCache = {};
+  function coreMint(mint) {
+    for (var i = 0; i < ALL_TOKENS.length; i++) if (ALL_TOKENS[i].mint === mint) return true;
+    return false;
+  }
+  function cleanSym(sym, mint) {
+    var s = String(sym || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (!s) s = String(mint || "MEME").slice(0, 6).toUpperCase();
+    return s.slice(0, 12);
+  }
+  function bestPair(pairs, mint) {
+    var best = null;
+    (pairs || []).forEach(function (p) {
+      if (!p || p.chainId !== "solana") return;
+      if (mint && p.baseToken && p.baseToken.address && p.baseToken.address !== mint) return;
+      if (!best || Number((p.liquidity && p.liquidity.usd) || 0) > Number((best.liquidity && best.liquidity.usd) || 0)) best = p;
+    });
+    return best;
+  }
+  function candFromPair(p) {
+    var mint = p.baseToken && p.baseToken.address;
+    var buys = p.txns && p.txns.h1 ? Number(p.txns.h1.buys || 0) : 0;
+    var sells = p.txns && p.txns.h1 ? Number(p.txns.h1.sells || 0) : 0;
+    var vol = Number((p.volume && p.volume.h24) || 0);
+    var liq = Number((p.liquidity && p.liquidity.usd) || 0);
+    var chg = Number((p.priceChange && p.priceChange.h1) || 0);
+    var bp = (buys + sells) > 0 ? buys / (buys + sells) : 0.5;
+    var mom = Math.max(-40, Math.min(40, chg));
+    return {
+      symbol: cleanSym(p.baseToken && p.baseToken.symbol, mint),
+      mint: mint, pool: p.pairAddress, decimals: 6, group: "memecoins", dynamic: true,
+      price: parseFloat(p.priceUsd) || 0,
+      liquidity_usd: liq, volume_24h_usd: vol, market_cap_usd: Number(p.marketCap || p.fdv || 0),
+      buys_1h: buys, sells_1h: sells, change_h1: chg,
+      score: Math.log10(Math.max(vol, 1)) * 12 + Math.log10(Math.max(liq, 1)) * 8 + mom * 0.4 + bp * 20,
+      dex_url: "https://dexscreener.com/solana/" + p.pairAddress,
+      gmgn_url: "https://gmgn.ai/sol/token/" + mint
+    };
+  }
+  function qualityPair(p) {
+    if (!p || p.chainId !== "solana" || !p.pairAddress) return false;
+    var px = parseFloat(p.priceUsd);
+    var liq = Number((p.liquidity && p.liquidity.usd) || 0);
+    var vol = Number((p.volume && p.volume.h24) || 0);
+    var buys = p.txns && p.txns.h1 ? Number(p.txns.h1.buys || 0) : 0;
+    var sells = p.txns && p.txns.h1 ? Number(p.txns.h1.sells || 0) : 0;
+    return px > 0 && liq >= 50000 && vol >= 100000 && (buys + sells) >= 20;
+  }
+  async function rugSummary(mint) {
+    var hit = rugCache[mint];
+    if (hit && (Date.now() - hit.at) < 30 * 60 * 1000) return hit.v;
+    var v = { level: "unknown", label: "" };
+    try {
+      var raw = await httpGetJSON("https://api.rugcheck.xyz/v1/tokens/" + encodeURIComponent(mint) + "/report/summary", false);
+      var danger = !!(raw && (raw.rugged || Number(raw.score) >= 2000));
+      var warn = false;
+      ((raw && raw.risks) || []).forEach(function (r) {
+        var lv = String((r && r.level) || "").toLowerCase();
+        if (lv === "danger" || lv === "critical") danger = true;
+        if (lv === "warn" || lv === "warning") warn = true;
+      });
+      if (danger) v = { level: "danger", label: "Risco" };
+      else if (warn) v = { level: "warn", label: "Atenção" };
+      else v = { level: "safe", label: "Seguro" };
+    } catch (e) { /* RugCheck fora do ar: segue como unknown */ }
+    rugCache[mint] = { at: Date.now(), v: v };
+    return v;
+  }
+  function ensureDynPair(c) {
+    if (!E.pairs[c.symbol]) {
+      E.pairs[c.symbol] = { symbol: c.symbol, mint: c.mint, group: "memecoins", price: c.price || 0, change_pct: 0, spread_pct: 0, spread_blocked: false, regime: "Carregando", rsi: 0, signal_note: "buscando velas 1h/15m/5m...", readiness: 0, has_position: false, candles: [], analysis: null, updated_at: 0 };
+    }
+    var ps = E.pairs[c.symbol];
+    ps.mint = c.mint; ps.pool = c.pool; ps.dynamic = true;
+    ps.liquidity_usd = c.liquidity_usd; ps.volume_24h_usd = c.volume_24h_usd; ps.market_cap_usd = c.market_cap_usd;
+    ps.buys_1h = c.buys_1h; ps.sells_1h = c.sells_1h; ps.rug_status = c.rug_status; ps.rug_label = c.rug_label;
+    ps.dex_url = c.dex_url; ps.gmgn_url = c.gmgn_url;
+  }
+  function tokenFromCand(c) {
+    return { symbol: c.symbol, mint: c.mint, decimals: 6, pool: c.pool, group: "memecoins", dynamic: true };
+  }
+  async function refreshDexRadar(force) {
+    if (!force && dexScanAt && (Date.now() - dexScanAt) < 3 * 60 * 1000) return;
+    try {
+      var boosts = [], profiles = [];
+      try { boosts = await httpGetJSON(DEX_BASE + "/token-boosts/top/v1", false); } catch (e1) { boosts = []; }
+      try { profiles = await httpGetJSON(DEX_BASE + "/token-profiles/latest/v1", false); } catch (e2) { profiles = []; }
+      var mints = [], seen = {};
+      (boosts || []).concat(profiles || []).forEach(function (it) {
+        if (!it || it.chainId !== "solana" || !it.tokenAddress || seen[it.tokenAddress] || DEX_SKIP[it.tokenAddress] || coreMint(it.tokenAddress)) return;
+        seen[it.tokenAddress] = true;
+        mints.push(it.tokenAddress);
+      });
+      if (mints.length > 60) mints = mints.slice(0, 60);
+      var pairs = [];
+      for (var i = 0; i < mints.length; i += 30) {
+        var chunk = mints.slice(i, i + 30).join(",");
+        var resp = await httpGetJSON(DEX_BASE + "/latest/dex/tokens/" + chunk, false);
+        pairs = pairs.concat((resp && resp.pairs) || []);
+      }
+      var cands = [];
+      for (var m = 0; m < mints.length; m++) {
+        var bp = bestPair(pairs, mints[m]);
+        if (!qualityPair(bp)) continue;
+        var cand = candFromPair(bp);
+        var rug = await rugSummary(cand.mint);
+        cand.rug_status = rug.level; cand.rug_label = rug.label;
+        if (rug.level === "danger") continue;
+        cands.push(cand);
+      }
+      cands.sort(function (a, b) { return b.score - a.score; });
+      cands = cands.slice(0, 8);
+      var held = {};
+      (E.positions || []).forEach(function (p) { held[p.symbol] = true; });
+      var next = [], used = {};
+      cands.forEach(function (c) {
+        if (findToken(c.symbol) && (!E.pairs[c.symbol] || E.pairs[c.symbol].mint !== c.mint)) c.symbol = cleanSym(c.symbol + c.mint.slice(-4), c.mint);
+        next.push(tokenFromCand(c));
+        used[c.mint] = true;
+        E.dexMeta[c.symbol] = c;
+        ensureDynPair(c);
+      });
+      (E.dynTokens || []).forEach(function (t) {
+        if (held[t.symbol] && !used[t.mint]) { next.push(t); used[t.mint] = true; }
+      });
+      E.dynTokens = next;
+      E.dexRadar = { active: true, count: cands.length, last_scan_at: nowUnix() };
+      dexScanAt = Date.now();
+      changed();
+    } catch (e) {
+      E.dexRadar = { active: false, count: (E.dexRadar && E.dexRadar.count) || 0, last_scan_at: (E.dexRadar && E.dexRadar.last_scan_at) || 0, last_error: String(e.message || e) };
+      dexScanAt = Date.now();
+    }
+  }
+  function applyBuyPressureJS(tok, an, prof) {
+    if (!tok || isForexToken(tok) || tok.group === "majors" || !E.dexMeta || !E.dexMeta[tok.symbol]) return an;
+    var meta = E.dexMeta[tok.symbol];
+    var buys = Number(meta.buys_1h || 0), sells = Number(meta.sells_1h || 0), tot = buys + sells;
+    if (tot >= 8) {
+      var ratio = buys / tot, delta = 0;
+      if (ratio >= 0.62) delta = 3; else if (ratio >= 0.55) delta = 1; else if (ratio <= 0.38) delta = -3; else if (ratio <= 0.45) delta = -1;
+      an.score = Math.max(0, Math.min(100, an.score + delta));
+      if (an.should_buy && an.score < prof.min_buy_score) { an.should_buy = false; an.verdict = "AGUARDAR"; }
+    }
+    if (meta.rug_status === "danger") { an.should_buy = false; an.verdict = "EVITAR"; an.reason = "RugCheck marcou risco alto · compra automática bloqueada"; }
+    return an;
+  }
+  async function watchDexIOS(query) {
+    query = String(query || "").trim();
+    if (!query) throw new Error("informe um nome ou contrato");
+    var cand = null;
+    if (query.length >= 32 && query.length <= 48 && query.indexOf(" ") < 0) {
+      var resp = await httpGetJSON(DEX_BASE + "/latest/dex/tokens/" + encodeURIComponent(query), false);
+      var bp = bestPair((resp && resp.pairs) || [], query);
+      if (!bp) throw new Error("nenhum pool Solana encontrado");
+      cand = candFromPair(bp);
+    } else {
+      var sr = await httpGetJSON(DEX_BASE + "/latest/dex/search?q=" + encodeURIComponent(query), false);
+      var best = null;
+      ((sr && sr.pairs) || []).forEach(function (p) {
+        if (!p || p.chainId !== "solana" || !p.baseToken || DEX_SKIP[p.baseToken.address]) return;
+        if (!best || Number((p.liquidity && p.liquidity.usd) || 0) > Number((best.liquidity && best.liquidity.usd) || 0)) best = p;
+      });
+      if (!best) throw new Error("nenhum token Solana encontrado");
+      cand = candFromPair(best);
+    }
+    if (coreMint(cand.mint)) throw new Error(cand.symbol + " já está na lista principal");
+    var rug = await rugSummary(cand.mint);
+    cand.rug_status = rug.level; cand.rug_label = rug.label;
+    if (findToken(cand.symbol) && E.pairs[cand.symbol] && E.pairs[cand.symbol].mint !== cand.mint) cand.symbol = cleanSym(cand.symbol + cand.mint.slice(-4), cand.mint);
+    E.watchedTokens = (E.watchedTokens || []).filter(function (t) { return t.mint !== cand.mint; });
+    E.watchedTokens.push(tokenFromCand(cand));
+    E.dexMeta[cand.symbol] = cand;
+    ensureDynPair(cand);
+    pushFeed("SCAN", "$" + cand.symbol, "Radar DEX: observando " + cand.symbol, "OK", "blue");
+    saveState(); changed();
+    return cand;
+  }
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   function pow10(n) { return Math.pow(10, n); }
 
@@ -2242,11 +2478,12 @@
     cooldownUntil: {},
     banner: { kind: "scan", text: "Análise Gráfica v3.1 (Solana + Ouro XAUUSD) · pronto · clique em Iniciar bot", ts: nowUnix() },
     sessionStartTS: nowUnix(), lastCycleTS: 0, cycleCount: 0, activeStage: "Idle",
-    connected: false, lastError: "", pairs: {}
+    connected: false, lastError: "", pairs: {},
+    dynTokens: [], watchedTokens: [], dexMeta: {}, dexRadar: { active: false, count: 0, last_scan_at: 0 }
   };
   ALL_TOKENS.forEach(function (t) {
     E.pairs[t.symbol] = {
-      symbol: t.symbol, mint: t.mint, group: t.group, price: 0, change_pct: 0,
+      symbol: t.symbol, mint: t.mint, pool: t.pool, group: t.group, price: 0, change_pct: 0,
       spread_pct: 0, spread_blocked: false, regime: "Carregando", adx: 0, rsi: 0,
       signal_note: "buscando velas 1h/15m/5m...", readiness: 0, has_position: false, candles: [], analysis: null, updated_at: 0
     };
@@ -2267,7 +2504,8 @@
     storeSave(STATE_KEY, JSON.stringify({
       cash_usd: E.cashUSD, starting_usd: E.startingUSD, universe: E.universe, mode: CHART_MODE, profile: normalizeProfile(E.profile),
       positions: E.positions, trades: E.trades, feed: E.feed, counters: E.counters, banner: E.banner,
-      cooldown_until: E.cooldownUntil, session_start_ts: E.sessionStartTS, forex_leverage: normalizeForexLeverageSetting(E.forexLeverage), version: STATE_VERSION
+      cooldown_until: E.cooldownUntil, session_start_ts: E.sessionStartTS, forex_leverage: normalizeForexLeverageSetting(E.forexLeverage),
+      dex_watch: E.watchedTokens || [], version: STATE_VERSION
     }));
   }
 
@@ -2297,6 +2535,10 @@
       if (ps.cooldown_until && typeof ps.cooldown_until === "object") E.cooldownUntil = ps.cooldown_until;
       if (ps.banner && ps.banner.text && ps.version >= STATE_VERSION) E.banner = ps.banner;
       if (ps.session_start_ts > 0) E.sessionStartTS = ps.session_start_ts;
+      if (Array.isArray(ps.dex_watch)) {
+        E.watchedTokens = ps.dex_watch;
+        E.watchedTokens.forEach(function (t) { if (t && t.symbol && !E.pairs[t.symbol]) E.pairs[t.symbol] = { symbol: t.symbol, mint: t.mint, group: "memecoins", price: 0, dynamic: true, candles: [] }; });
+      }
     } catch (e) { /* ignore */ }
   }
 
@@ -2346,7 +2588,7 @@
       var side = pi.hasPos ? (pi.posSide || "LONG") : "";
       return analyzeForexChart(data.c1h, data.c15m, data.c5m, now, data.spreadPct, data.spreadOK, prof, side, pi.unrealizedPct, isForexMarketClosed(now));
     }
-    return analyzeChart(data.c1h, data.c15m, data.c5m, now, data.spreadPct, data.spreadOK, prof, pi.hasPos, pi.unrealizedPct);
+    return applyBuyPressureJS(tok, analyzeChart(data.c1h, data.c15m, data.c5m, now, data.spreadPct, data.spreadOK, prof, pi.hasPos, pi.unrealizedPct), prof);
   }
 
   async function fetchTokenChartData(tok) {
@@ -2386,7 +2628,7 @@
 
   async function refreshPricesOnly() {
     try {
-      var prices = await getPrices(ALL_TOKENS);
+      var prices = await getPrices(trackedTokens());
       E.connected = true; E.lastError = "";
       Object.keys(prices).forEach(function (sym) { if (E.pairs[sym]) E.pairs[sym].price = prices[sym]; });
       updatePositionsMark(prices);
@@ -2406,7 +2648,8 @@
   function refreshMarketOnly() { return enqueue(refreshMarketOnlyInner); }
   async function refreshMarketOnlyInner() {
     var prices;
-    try { prices = await getPrices(ALL_TOKENS); }
+    await refreshDexRadar(false);
+    try { prices = await getPrices(trackedTokens()); }
     catch (e) { E.connected = false; E.lastError = String(e.message || e); changed(); return; }
     E.connected = true; E.lastError = "";
     Object.keys(prices).forEach(function (sym) { if (E.pairs[sym]) E.pairs[sym].price = prices[sym]; });
@@ -2589,8 +2832,9 @@
   function runCycle() { return enqueue(runCycleInner); }
   async function runCycleInner() {
     setStage("Scout");
+    await refreshDexRadar(false);
     var prices;
-    try { prices = await getPrices(ALL_TOKENS); }
+    try { prices = await getPrices(trackedTokens()); }
     catch (e) {
       E.lastError = String(e.message || e); E.connected = false; E.activeStage = "Idle";
       pushFeed("FILTER", "REDE", "Falha ao buscar preços: " + E.lastError, "ERRO", "red");
@@ -2955,7 +3199,8 @@
       session_start_ts: E.sessionStartTS, server_time_ts: nowUnix(), last_cycle_ts: E.lastCycleTS,
       cycle_count: E.cycleCount, active_stage: E.activeStage, connected: E.connected, last_error: E.lastError,
       banner: E.banner, counters: E.counters, pairs: pairs, positions: E.positions.slice(),
-      trades: E.trades.slice(), feed: E.feed.slice()
+      trades: E.trades.slice(), feed: E.feed.slice(),
+      dex_radar: E.dexRadar || { active: false, count: 0, last_scan_at: 0 }
     };
   }
 
@@ -3268,6 +3513,7 @@
         (p.has_position ? '<span class="hold-dot"></span>' : '') + '$' + esc(p.symbol) + '</button>';
     }
     $("pairTabs").innerHTML = tabsHtml;
+    renderDexRadarIOS(state, activePair);
 
     var openPosForPair = null;
     if (state.positions && activePair) {
@@ -3581,7 +3827,7 @@
   })();
 
   // ---------------- Botão ↻ Atualizar (OTA via ponte Swift "checkAndApplyUpdate") ----------------
-  var APP_VERSION = "3.4.0";
+  var APP_VERSION = "3.5.0";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 
@@ -3615,8 +3861,58 @@
     } catch (e) { /* silencioso: sem internet, mantém o botão normal */ }
   }
 
+  function fmtCompactUSD(n) {
+    n = Number(n || 0);
+    if (n >= 1e6) return "$" + (n / 1e6).toFixed(1) + "M";
+    if (n >= 1e3) return "$" + (n / 1e3).toFixed(0) + "k";
+    return "$" + n.toFixed(0);
+  }
+  function renderDexRadarIOS(st, pair) {
+    var radar = $("dexRadar");
+    if (!radar) return;
+    var show = st && (st.universe === "memecoins" || st.universe === "all");
+    radar.className = "dex-radar" + (show ? " show" : "");
+    var meta = $("dexMeta");
+    if (!show) { if (meta) meta.className = "dex-meta"; return; }
+    var info = st.dex_radar || {};
+    $("dexRadarCount").textContent = "Radar DEX: " + Number(info.count || 0) + " moedas ativas" + (info.last_scan_at ? " · atualizado" : "");
+    if (!meta) return;
+    var isMeme = pair && pair.symbol !== "XAUUSD" && pair.group !== "majors";
+    if (!isMeme && pair) {
+      var tok = findToken(pair.symbol);
+      isMeme = tok && (tok.group === "memecoins" || tok.group === "both" || tok.dynamic);
+    }
+    if (!pair || pair.symbol === "XAUUSD") { meta.className = "dex-meta"; meta.innerHTML = ""; return; }
+    var bits = [];
+    if (pair.dynamic) bits.push('<span class="dex-badge">DEX</span>');
+    if (pair.rug_label) bits.push('<span class="rug-pill ' + esc(pair.rug_status || "") + '">' + esc(pair.rug_label) + "</span>");
+    if (pair.liquidity_usd) bits.push("Liq " + fmtCompactUSD(pair.liquidity_usd));
+    if (pair.market_cap_usd) bits.push("MCap " + fmtCompactUSD(pair.market_cap_usd));
+    if (pair.buys_1h || pair.sells_1h) bits.push("Compras/Vendas 1h " + (pair.buys_1h || 0) + "/" + (pair.sells_1h || 0));
+    var dexUrl = pair.dex_url || (pair.pool ? ("https://dexscreener.com/solana/" + pair.pool) : "");
+    var gmgn = pair.gmgn_url || (pair.mint && pair.symbol !== "XAUUSD" ? ("https://gmgn.ai/sol/token/" + pair.mint) : "");
+    if (dexUrl && pair.symbol !== "XAUUSD") bits.push('<a class="dex-link" href="' + esc(dexUrl) + '" target="_blank" rel="noopener">DEX</a>');
+    if (gmgn && pair.symbol !== "XAUUSD") bits.push('<a class="dex-link" href="' + esc(gmgn) + '" target="_blank" rel="noopener">GMGN</a>');
+    meta.innerHTML = bits.join(" ");
+    meta.className = "dex-meta" + (bits.length ? " show" : "");
+  }
+  async function watchDexClick() {
+    var q = ($("dexSearch") && $("dexSearch").value || "").trim();
+    if (!q) return;
+    try {
+      var cand = await watchDexIOS(q);
+      selectedSymbol = cand.symbol; userPinnedSymbol = true;
+      $("dexSearch").value = "";
+      state = Engine.status(); render();
+      showToast("Radar: " + cand.symbol + " adicionado");
+    } catch (e) { showToast("Radar: " + e.message); }
+  }
+  if ($("btnDexWatch")) $("btnDexWatch").addEventListener("click", watchDexClick);
+  if ($("dexSearch")) $("dexSearch").addEventListener("keydown", function (ev) { if (ev.key === "Enter") watchDexClick(); });
+
   async function onUpdateClick() {
     if (updateBusy) return;
+    try { await refreshDexRadar(true); state = Engine.status(); render(); } catch (e) { /* radar opcional */ }
     var b = $("btnUpdate");
     if (!Native.has("checkAndApplyUpdate")) {
       showToast("Esta versão do app ainda não tem o atualizador. Instale o novo TraderBot.ipa pelo Sideloadly uma vez.");

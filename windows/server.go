@@ -33,6 +33,7 @@ func startHTTPServer(engine *Engine, port int) (string, *http.Server, error) {
 	registerUpdateRoutes(mux, engine)
 	registerMT5Routes(mux, engine)
 	registerMEXCRoutes(mux, engine)
+	registerDexRoutes(mux, engine)
 
 	mux.HandleFunc("/api/status", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, engine.Status())

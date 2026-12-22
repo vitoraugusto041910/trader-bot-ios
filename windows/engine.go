@@ -54,6 +54,13 @@ type Engine struct {
 	mexcLogs           []MEXCLogEntry
 	mexcDayKey         string
 	mexcDayStartEquity float64
+
+	dex           *DexScreenerClient
+	dynTokens     []TokenConfig
+	watchedTokens []TokenConfig
+	dexMeta       map[string]DexCandidate
+	dexRadar      DexRadarStatus
+	dexScanAt     time.Time
 }
 
 func NewEngine() *Engine {
@@ -93,6 +100,8 @@ func NewEngine() *Engine {
 	}
 	e.mexcCfg = normalizeMEXCConfig(MEXCConfig{})
 	e.mexcClient = NewMEXCClient("", "")
+	e.dex = NewDexScreenerClient()
+	e.dexMeta = map[string]DexCandidate{}
 	e.loadState()
 	go e.backgroundLoop()
 	go e.RefreshMarketOnly()
@@ -204,6 +213,16 @@ func (e *Engine) loadState() {
 		e.mexcClient.APIKey = e.mexcCfg.APIKey
 		e.mexcClient.SecretKey = e.mexcCfg.SecretKey
 	}
+	e.watchedTokens = nil
+	if e.dexMeta == nil {
+		e.dexMeta = map[string]DexCandidate{}
+	}
+	for _, c := range ps.DexWatch {
+		tok := candidateToken(c)
+		e.watchedTokens = append(e.watchedTokens, tok)
+		e.dexMeta[tok.Symbol] = c
+		e.ensurePairLocked(tok, c, true)
+	}
 }
 
 func (e *Engine) saveStateLocked() {
@@ -224,6 +243,7 @@ func (e *Engine) saveStateLocked() {
 		MEXC:               e.mexcCfg,
 		MEXCDayKey:         e.mexcDayKey,
 		MEXCDayStartEquity: e.mexcDayStartEquity,
+		DexWatch:           e.watchedCandidatesLocked(),
 		Version:            StateVersion,
 	}
 	data, err := json.MarshalIndent(ps, "", "  ")
@@ -410,7 +430,7 @@ func (e *Engine) resetSessionLocked(bannerText string) {
 }
 
 func (e *Engine) RefreshPricesOnly() {
-	prices, err := e.market.GetPrices(AllTokens)
+	prices, err := e.market.GetPrices(e.priceTokens())
 	if err != nil {
 		e.mu.Lock()
 		e.lastError = err.Error()
@@ -539,7 +559,8 @@ func (e *Engine) RefreshMarketOnly() {
 	e.cycleMu.Lock()
 	defer e.cycleMu.Unlock()
 
-	prices, err := e.market.GetPrices(AllTokens)
+	e.maybeRefreshDexRadar(false)
+	prices, err := e.market.GetPrices(e.priceTokens())
 	if err != nil {
 		e.mu.Lock()
 		e.lastError = err.Error()
@@ -550,7 +571,6 @@ func (e *Engine) RefreshMarketOnly() {
 	e.mu.Lock()
 	e.connected = true
 	e.lastError = ""
-	univ := e.universe
 	prof := profileFor(e.profile)
 	for sym, px := range prices {
 		if ps, ok := e.pairs[sym]; ok {
@@ -558,9 +578,8 @@ func (e *Engine) RefreshMarketOnly() {
 		}
 	}
 	e.updatePositionsMarkLocked(prices)
+	tokens := e.universeTokensLocked()
 	e.mu.Unlock()
-
-	tokens := tokensForUniverse(univ)
 	now := nowUnix()
 	for _, tok := range tokens {
 		data := e.fetchTokenChartData(tok)
@@ -570,6 +589,9 @@ func (e *Engine) RefreshMarketOnly() {
 		e.mu.Lock()
 		hasPos, _, unPct, posSide := e.positionInfoLocked(tok.Symbol)
 		an := analyzeTokenChart(tok, data, now, prof, hasPos, posSide, unPct)
+		e.mu.Unlock()
+		an = e.applyBuyPressure(tok, an, prof)
+		e.mu.Lock()
 		e.applyAnalysisToPairLocked(tok.Symbol, prices, data.c15m, data, an)
 		e.mu.Unlock()
 	}
@@ -580,7 +602,8 @@ func (e *Engine) RunCycle() {
 	defer e.cycleMu.Unlock()
 
 	e.setStage("Scout")
-	prices, err := e.market.GetPrices(AllTokens)
+	e.maybeRefreshDexRadar(false)
+	prices, err := e.market.GetPrices(e.priceTokens())
 	if err != nil {
 		e.mu.Lock()
 		e.lastError = err.Error()
@@ -594,7 +617,6 @@ func (e *Engine) RunCycle() {
 	e.mu.Lock()
 	e.connected = true
 	e.lastError = ""
-	univ := e.universe
 	profID := normalizeProfile(e.profile)
 	prof := profileFor(profID)
 	for sym, px := range prices {
@@ -606,13 +628,13 @@ func (e *Engine) RunCycle() {
 	// Build scan list: active universe + any open position symbol not in active universe
 	seen := make(map[string]bool)
 	scanTokens := make([]TokenConfig, 0, len(AllTokens))
-	for _, t := range tokensForUniverse(univ) {
+	for _, t := range e.universeTokensLocked() {
 		seen[t.Symbol] = true
 		scanTokens = append(scanTokens, t)
 	}
 	for _, pos := range e.positions {
 		if !seen[pos.Symbol] {
-			if tok, ok := findToken(pos.Symbol); ok {
+			if tok, ok := e.lookupTokenLocked(pos.Symbol); ok {
 				seen[tok.Symbol] = true
 				scanTokens = append(scanTokens, tok)
 			}
@@ -645,6 +667,9 @@ func (e *Engine) RunCycle() {
 		e.counters.Analyzed++
 		hasPos, autoPos, unPct, posSide := e.positionInfoLocked(tok.Symbol)
 		an := analyzeTokenChart(tok, data, now, prof, hasPos, posSide, unPct)
+		e.mu.Unlock()
+		an = e.applyBuyPressure(tok, an, prof)
+		e.mu.Lock()
 		e.applyAnalysisToPairLocked(tok.Symbol, prices, data.c15m, data, an)
 
 		openCount := len(e.positions)
@@ -801,7 +826,7 @@ func (e *Engine) checkExits(prices map[string]float64) {
 // SimBuy: amountUSD <= 0 => tamanho de mão do perfil ativo (% do patrimônio).
 func (e *Engine) SimBuy(symbol string, amountUSD float64) (*Position, error) {
 	symbol = strings.ToUpper(strings.TrimSpace(symbol))
-	tok, ok := findToken(symbol)
+	tok, ok := e.lookupToken(symbol)
 	if !ok {
 		return nil, fmt.Errorf("par desconhecido: %s", symbol)
 	}
@@ -813,7 +838,10 @@ func (e *Engine) SimBuy(symbol string, amountUSD float64) (*Position, error) {
 		amountUSD = positionSizeUSD(e.equityLocked(), cash, prof)
 	}
 	ps := e.pairs[tok.Symbol]
-	spot := ps.Price
+	spot := 0.0
+	if ps != nil {
+		spot = ps.Price
+	}
 	slPct := (prof.SLMinPct + prof.SLMaxPct) / 2.0
 	trailAct := prof.TrailActPct
 	trailDist := prof.TrailDistPct
@@ -824,7 +852,7 @@ func (e *Engine) SimBuy(symbol string, amountUSD float64) (*Position, error) {
 		trailDist = prof.ForexTrailDistPct
 		maxSp = prof.ForexMaxSpreadPct
 	}
-	if ps.Analysis != nil && ps.Analysis.SLPct > 0 {
+	if ps != nil && ps.Analysis != nil && ps.Analysis.SLPct > 0 {
 		slPct = ps.Analysis.SLPct
 	}
 	e.mu.RUnlock()
@@ -1051,7 +1079,7 @@ func (e *Engine) SimClose(posID string) (*TradeRecord, error) {
 	}
 
 	spot := target.CurrentPrice
-	if tok, ok := findToken(target.Symbol); ok {
+	if tok, ok := e.lookupToken(target.Symbol); ok {
 		prices, err := e.market.GetPrices([]TokenConfig{tok})
 		if err == nil && prices[target.Symbol] > 0 {
 			spot = prices[target.Symbol]
@@ -1079,7 +1107,7 @@ func (e *Engine) executeClose(posID, exitReason string, fallbackSpot float64) (*
 		return nil, fmt.Errorf("posição já encerrada")
 	}
 
-	tok, _ := findToken(pos.Symbol)
+	tok, _ := e.lookupToken(pos.Symbol)
 	var q QuoteResult
 	if pos.NormalizedSide() == SideShort {
 		q = e.market.GetBuyQuote(tok, pos.CostUSD, fallbackSpot)
@@ -1305,12 +1333,21 @@ func (e *Engine) Status() StatusResponse {
 	e.mu.RLock()
 	defer e.mu.RUnlock()
 
-	tokens := tokensForUniverse(e.universe)
+	tokens := e.universeTokensLocked()
 	pairs := make([]PairSnapshot, 0, len(tokens))
 	for _, t := range tokens {
 		if ps, ok := e.pairs[t.Symbol]; ok {
 			cp := *ps
 			cp.HasPosition = e.hasPositionLocked(t.Symbol)
+			if cp.DexURL == "" && t.Pool != "" && !t.IsForex() {
+				cp.DexURL = "https://dexscreener.com/solana/" + t.Pool
+			}
+			if cp.GmgnURL == "" && t.Mint != "" && !t.IsForex() {
+				cp.GmgnURL = "https://gmgn.ai/sol/token/" + t.Mint
+			}
+			if cp.Pool == "" {
+				cp.Pool = t.Pool
+			}
 			pairs = append(pairs, cp)
 		}
 	}
@@ -1358,6 +1395,7 @@ func (e *Engine) Status() StatusResponse {
 		Trades:           tradesCopy,
 		Feed:             feedCopy,
 		MEXC:             e.mexcStatusLocked(),
+		DexRadar:         e.dexRadar,
 	}
 }
 
