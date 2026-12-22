@@ -20,7 +20,7 @@ func TestParityLeverageExport(t *testing.T) {
 	}
 	var rows []row
 	entries := []float64{3600, 3575.09, 4321.55, 1999.99}
-	levs := []float64{2, 3, 5, 10, 20, 50}
+	levs := []float64{2, 3, 5, 10, 20, 50, 100, 1000}
 	for _, en := range entries {
 		for _, lv := range levs {
 			for _, side := range []string{SideLong, SideShort} {
@@ -34,7 +34,7 @@ func TestParityLeverageExport(t *testing.T) {
 	}
 	tok, _ := findToken("XAUUSD")
 	for _, prof := range []string{ProfileConservative, ProfileMedium, ProfileAggressive} {
-		for _, setting := range []float64{0, 5, 10, 20, 50} {
+		for _, setting := range []float64{0, 5, 10, 20, 50, 100, 1000} {
 			for _, side := range []string{SideLong, SideShort} {
 				for _, sl := range []float64{0.5, 1.2, 1.8, 3.0} {
 					e := newLevTestEngine(t, prof)

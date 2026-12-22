@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -51,12 +52,12 @@ func TestForexLeverageMath(t *testing.T) {
 	if got := clampForexSLPct(1.8, 5); got != 1.8 {
 		t.Fatalf("1.8%% a 5x não deve mudar, got %.4f", got)
 	}
-	for _, v := range []float64{0, 5, 10, 20, 50} {
+	for _, v := range []float64{0, 5, 10, 20, 50, 100, 1000} {
 		if !validForexLeverageSetting(v) {
 			t.Fatalf("%v deveria ser válido", v)
 		}
 	}
-	for _, v := range []float64{1, 2, 3, 25, 100, -5} {
+	for _, v := range []float64{1, 2, 3, 25, 75, 200, 500, 1001, -5} {
 		if validForexLeverageSetting(v) {
 			t.Fatalf("%v deveria ser inválido", v)
 		}
@@ -228,5 +229,165 @@ func TestForexLeverageLegacyStateDefaultsAuto(t *testing.T) {
 	st := e.Status()
 	if st.ForexLeverage != 0 || st.ForexLeverageEff != 2 || st.CashUSD != 900 {
 		t.Fatalf("estado antigo deve carregar Auto (2x no Conservador), got lev=%v eff=%v cash=%v", st.ForexLeverage, st.ForexLeverageEff, st.CashUSD)
+	}
+}
+
+// ---------------- v3.3.1: 100x e 1000x ----------------
+
+func TestForexLeverage100And1000Math(t *testing.T) {
+	// Liq: 100x -> 0,90%; 1000x -> 0,09%
+	for _, c := range []struct {
+		lev, frac float64
+	}{{100, 0.0090}, {1000, 0.0009}} {
+		if got := liquidationPrice(3600, SideLong, c.lev); math.Abs(got-3600*(1-c.frac)) > 1e-9 {
+			t.Fatalf("LONG %.0fx liq esperado %.4f, got %.4f", c.lev, 3600*(1-c.frac), got)
+		}
+		if got := liquidationPrice(3600, SideShort, c.lev); math.Abs(got-3600*(1+c.frac)) > 1e-9 {
+			t.Fatalf("SHORT %.0fx liq esperado %.4f, got %.4f", c.lev, 3600*(1+c.frac), got)
+		}
+	}
+	// SL clamp: 100x -> limite 0,80%, aperta para 0,75%; 1000x -> limite 0,08%, aperta para 0,075%
+	if got := clampForexSLPct(1.2, 100); math.Abs(got-0.75) > 1e-9 {
+		t.Fatalf("clamp 100x: esperado 0.75, got %.5f", got)
+	}
+	if got := clampForexSLPct(0.7, 100); got != 0.7 {
+		t.Fatalf("0.7%% a 100x não deve mudar, got %.5f", got)
+	}
+	for _, sl := range []float64{0.35, 0.6, 1.2, 1.8} { // inclui o SL mínimo do perfil Forex (0,35%)
+		if got := clampForexSLPct(sl, 1000); math.Abs(got-0.075) > 1e-9 {
+			t.Fatalf("clamp 1000x de %.2f%%: esperado 0.075, got %.5f", sl, got)
+		}
+		if clampForexSLPct(sl, 1000) >= LiqMarginFrac/1000*100 {
+			t.Fatalf("SL a 1000x precisa ficar antes da liquidação (0.09%%)")
+		}
+	}
+	if got := clampForexSLPct(0.05, 1000); got != 0.05 {
+		t.Fatalf("0.05%% a 1000x não deve mudar, got %.5f", got)
+	}
+	for _, v := range []float64{100, 1000} {
+		if normalizeForexLeverageSetting(v) != v {
+			t.Fatalf("normalize(%.0f) não deve voltar para Auto", v)
+		}
+		if got := effectiveForexLeverage(v, profileFor(ProfileConservative)); got != v {
+			t.Fatalf("effective %.0f: got %.0f", v, got)
+		}
+	}
+}
+
+func TestForexLeverage100And1000Open(t *testing.T) {
+	tok, _ := findToken("XAUUSD")
+	for _, c := range []struct {
+		lev, slWant, liqFrac float64
+	}{{100, 0.75, 0.0090}, {1000, 0.075, 0.0009}} {
+		for _, prof := range []string{ProfileConservative, ProfileMedium, ProfileAggressive} {
+			for _, side := range []string{SideLong, SideShort} {
+				e := newLevTestEngine(t, prof)
+				if err := e.SetForexLeverage(c.lev); err != nil {
+					t.Fatal(err)
+				}
+				// SL do perfil (mínimo 0,35%+) maior que o limite -> deve ser apertado pelo clamp
+				pos, err := e.executeOpen(tok, side, 300, "Manual · X", "t", 1.2, 2.4, 0.9, 0.45, 60, 3600)
+				if err != nil || pos.Leverage != c.lev {
+					t.Fatalf("%.0fx %s %s: abrir falhou %+v err=%v", c.lev, prof, side, pos, err)
+				}
+				slDist := math.Abs(pos.StopLoss/pos.EntryPrice-1) * 100
+				if math.Abs(slDist-c.slWant) > 0.002 {
+					t.Fatalf("%.0fx %s %s: SL deveria estar a %.3f%%, got %.4f%%", c.lev, prof, side, c.slWant, slDist)
+				}
+				liqDist := math.Abs(pos.LiqPrice/pos.EntryPrice-1) * 100
+				if math.Abs(pos.LiqPrice-liquidationPrice(pos.EntryPrice, side, c.lev)) > 1e-9 || math.Abs(liqDist-c.liqFrac*100) > 1e-6 {
+					t.Fatalf("%.0fx %s %s: LIQ incorreta sl=%.4f liq=%.4f (%.4f%%)", c.lev, prof, side, pos.StopLoss, pos.LiqPrice, liqDist)
+				}
+				if side == SideShort && !(pos.StopLoss < pos.LiqPrice) || side == SideLong && !(pos.StopLoss > pos.LiqPrice) {
+					t.Fatalf("%.0fx %s %s: SL deve ficar antes da liquidação: sl=%.4f liq=%.4f", c.lev, prof, side, pos.StopLoss, pos.LiqPrice)
+				}
+				if math.Abs(pos.NotionalUSD-300*c.lev) > 1e-6 {
+					t.Fatalf("%.0fx: notional esperado %.0f, got %.2f", c.lev, 300*c.lev, pos.NotionalUSD)
+				}
+				st := e.Status()
+				if st.ForexLeverage != c.lev || st.ForexLeverageEff != c.lev {
+					t.Fatalf("status leverage %.0f: %v / %v", c.lev, st.ForexLeverage, st.ForexLeverageEff)
+				}
+			}
+		}
+	}
+}
+
+func TestForexLeverage1000StopBeforeLiquidationAndCap(t *testing.T) {
+	tok, _ := findToken("XAUUSD")
+	for _, side := range []string{SideLong, SideShort} {
+		dir := 1.0
+		if side == SideShort {
+			dir = -1.0
+		}
+		// Entre SL (0,075%) e LIQ (0,09%): sai por STOP
+		e := newLevTestEngine(t, ProfileAggressive)
+		_ = e.SetForexLeverage(1000)
+		pos, _ := e.executeOpen(tok, side, 300, "Gráfico · Arrisc.", "t", 1.2, 0, 0.9, 0.45, 600, 3600)
+		e.checkExits(map[string]float64{"XAUUSD": pos.EntryPrice * (1 - dir*0.00082)})
+		if len(e.trades) != 1 || e.trades[0].ExitReason != "STOP" {
+			t.Fatalf("%s 1000x: esperado STOP antes da liquidação, trades=%+v", side, e.trades)
+		}
+		// Gap grande além da liquidação: liquida e a perda fica limitada à margem (300)
+		e = newLevTestEngine(t, ProfileAggressive)
+		_ = e.SetForexLeverage(1000)
+		pos, _ = e.executeOpen(tok, side, 300, "Gráfico · Arrisc.", "t", 1.2, 0, 0.9, 0.45, 600, 3600)
+		cashAfterOpen := e.cashUSD
+		e.checkExits(map[string]float64{"XAUUSD": pos.EntryPrice * (1 - dir*0.01)})
+		if len(e.positions) != 0 || len(e.trades) != 1 || e.trades[0].ExitReason != ExitReasonLiquidation {
+			t.Fatalf("%s 1000x: esperava liquidação, pos=%d trades=%+v", side, len(e.positions), e.trades)
+		}
+		if tr := e.trades[0]; math.Abs(tr.PnLUSD+300) > 1e-9 || tr.ProceedsUSD != 0 {
+			t.Fatalf("%s 1000x: perda deve ser limitada a -300, got pnl=%.4f proceeds=%.4f", side, tr.PnLUSD, tr.ProceedsUSD)
+		}
+		if math.Abs(e.cashUSD-cashAfterOpen) > 1e-9 {
+			t.Fatalf("%s 1000x: caixa restante não pode ser drenado", side)
+		}
+	}
+}
+
+func TestForexLeverage100And1000HTTP(t *testing.T) {
+	e := newLevTestEngine(t, ProfileMedium)
+	baseURL, srv, err := startHTTPServer(e, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+	post := func(body string) (int, map[string]any) {
+		resp, err := http.Post(baseURL+"api/leverage", "application/json", bytes.NewBufferString(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var m map[string]any
+		_ = json.NewDecoder(resp.Body).Decode(&m)
+		return resp.StatusCode, m
+	}
+	for _, lv := range []float64{100, 1000} {
+		body := fmt.Sprintf(`{"leverage": %.0f}`, lv)
+		if code, m := post(body); code != 200 || m["forex_leverage"] != lv || m["forex_leverage_effective"] != lv {
+			t.Fatalf("POST %.0f: code=%d body=%v", lv, code, m)
+		}
+		resp, _ := http.Get(baseURL + "api/mt5/signal")
+		var sig MT5SignalPayload
+		_ = json.NewDecoder(resp.Body).Decode(&sig)
+		resp.Body.Close()
+		if sig.Leverage != lv {
+			t.Fatalf("MT5 signal deve refletir %.0fx, got %.0f", lv, sig.Leverage)
+		}
+		data, _ := os.ReadFile(e.statePath)
+		var ps PersistedState
+		_ = json.Unmarshal(data, &ps)
+		e2 := newLevTestEngine(t, ProfileMedium)
+		e2.statePath = e.statePath
+		e2.loadState()
+		if ps.ForexLeverage != lv || e2.forexLeverage != lv {
+			t.Fatalf("%.0fx deve persistir e recarregar, state=%v reload=%v", lv, ps.ForexLeverage, e2.forexLeverage)
+		}
+	}
+	for _, bad := range []string{`{"leverage": 200}`, `{"leverage": 500}`, `{"leverage": 1001}`} {
+		if code, _ := post(bad); code != 400 {
+			t.Fatalf("POST %s deveria dar 400, got %d", bad, code)
+		}
 	}
 }

@@ -20,7 +20,7 @@ type Engine struct {
 	universe       string // "memecoins", "majors", "all"
 	mode           string // "chart" (v3.0 Análise Gráfica)
 	profile        string // "conservative", "medium", "aggressive"
-	forexLeverage  float64 // v3.2: 0 = Auto (perfil), ou 5/10/20/50
+	forexLeverage  float64 // v3.2: 0 = Auto (perfil), ou 5/10/20/50/100/1000
 	solGateOK      bool
 	solGateNote    string
 	cashUSD        float64

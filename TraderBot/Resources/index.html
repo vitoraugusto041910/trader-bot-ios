@@ -216,8 +216,9 @@
   .leverage-row { display: none; align-items: center; gap: 6px; min-width: 0; }
   .leverage-row.show { display: flex; }
   .lev-label { font-family: var(--mono); font-size: 9.5px; font-weight: 700; color: #fcd34d; white-space: nowrap; flex: 0 0 auto; }
-  .lev-group { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); flex: 1 1 auto; min-width: 0; }
-  .lev-group .seg-btn { padding: 5px 2px; font-size: 10px; white-space: nowrap; }
+  /* v3.3.1: 7 opções (Auto..1000x) — colunas proporcionais (1000x um pouco mais larga), fonte/padding compactos */
+  .lev-group { display: grid; grid-template-columns: 1.15fr 0.8fr 0.9fr 0.9fr 0.9fr 1fr 1.3fr; flex: 1 1 auto; min-width: 0; }
+  .lev-group .seg-btn { padding: 5px 1px; font-size: 10px; white-space: nowrap; min-width: 0; overflow: hidden; letter-spacing: -0.02em; }
   .lev-group .seg-btn.lev-on { background: rgba(250, 204, 21, 0.16); color: #fde047; box-shadow: inset 0 0 0 1px rgba(250, 204, 21, 0.45); }
   .lev-group .seg-btn.lev-amber { background: rgba(245, 158, 11, 0.22); color: #fbbf24; box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.6); }
   .lev-group .seg-btn.lev-red { background: rgba(239, 68, 68, 0.22); color: #f87171; box-shadow: inset 0 0 0 1px rgba(239, 68, 68, 0.6); }
@@ -228,7 +229,8 @@
   .lev-pill.lev-amber { background: rgba(245, 158, 11, 0.24); color: #fbbf24; }
   .lev-pill.lev-red { background: rgba(239, 68, 68, 0.24); color: #f87171; }
   .liq-tag { color: #fca5a5; font-weight: 700; }
-  @media (max-width: 400px) { .lev-label { font-size: 9px; } .lev-group .seg-btn { font-size: 9.5px; } }
+  @media (max-width: 400px) { .lev-label { font-size: 8.5px; } .lev-group .seg-btn { font-size: 9px; padding: 5px 0; } }
+  @media (max-width: 340px) { .leverage-row { flex-wrap: wrap; } .leverage-row .lev-group { flex: 1 1 100%; } }
 
   /* Hero Balance */
   .hero { display: flex; align-items: flex-start; justify-content: space-between; padding: 2px 4px; gap: 8px; }
@@ -581,7 +583,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v3.3.0</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v3.3.1</span>
       <span class="pill-paper">PAPER</span>
     </div>
     <div class="top-right">
@@ -617,6 +619,8 @@
         <button type="button" class="seg-btn" data-lev="10">10x</button>
         <button type="button" class="seg-btn" data-lev="20" title="Risco alto">20x</button>
         <button type="button" class="seg-btn" data-lev="50" title="Risco muito alto">50x</button>
+        <button type="button" class="seg-btn" data-lev="100" title="Risco extremo: liquida com ~0,90% contra">100x</button>
+        <button type="button" class="seg-btn" data-lev="1000" title="Risco extremo: liquida com ~0,09% contra">1000x</button>
       </div>
     </div>
     <div class="ctrl-row">
@@ -2143,10 +2147,10 @@
   var SL_MAX_LIQ_FRAC = 0.80;
   var SL_TIGHT_LIQ_FRAC = 0.75;
   var EXIT_REASON_LIQUIDATION = "LIQUIDAÇÃO (margem esgotada)";
-  function validForexLeverageSetting(v) { return v === 0 || v === 5 || v === 10 || v === 20 || v === 50; }
+  function validForexLeverageSetting(v) { return v === 0 || v === 5 || v === 10 || v === 20 || v === 50 || v === 100 || v === 1000; }
   function normalizeForexLeverageSetting(v) { v = Number(v); return validForexLeverageSetting(v) ? v : 0; }
   function effectiveForexLeverage(setting, prof) {
-    if (setting === 5 || setting === 10 || setting === 20 || setting === 50) return setting;
+    if (setting === 5 || setting === 10 || setting === 20 || setting === 50 || setting === 100 || setting === 1000) return setting;
     var lev = prof.forex_leverage;
     if (!(lev > 0)) lev = 3.0;
     return lev;
@@ -2659,10 +2663,10 @@
     saveState(); changed();
   }
 
-  // v3.2: alavancagem das NOVAS posições XAUUSD (0 = Auto/perfil, 5, 10, 20, 50). Posições abertas mantêm a sua.
+  // v3.2: alavancagem das NOVAS posições XAUUSD (0 = Auto/perfil, 5, 10, 20, 50, 100, 1000). Posições abertas mantêm a sua.
   function setForexLeverage(v) {
     v = Number(v);
-    if (!validForexLeverageSetting(v)) throw new Error("alavancagem inválida: " + v + "x (use Auto, 5x, 10x, 20x ou 50x)");
+    if (!validForexLeverageSetting(v)) throw new Error("alavancagem inválida: " + v + "x (use Auto, 5x, 10x, 20x, 50x, 100x ou 1000x)");
     E.forexLeverage = v;
     var eff = effectiveForexLeverage(v, profileFor(E.profile));
     var label = v > 0 ? (v.toFixed(0) + "x") : ("Auto (perfil " + profileFor(E.profile).forex_leverage.toFixed(0) + "x)");
@@ -3087,7 +3091,7 @@
   // v3.2: "Mediano · mão 20% · máx 2 pos · nota ≥65 · XAU 20x" (XAU = alavancagem ativa)
   function activeXauLeverage() {
     var set = state ? Number(state.forex_leverage || 0) : 0;
-    if (set === 5 || set === 10 || set === 20 || set === 50) return set;
+    if (set === 5 || set === 10 || set === 20 || set === 50 || set === 100 || set === 1000) return set;
     if (state && Number(state.forex_leverage_effective) > 0) return Number(state.forex_leverage_effective);
     var prof = state && PROFILES[state.profile] ? state.profile : "medium";
     return PROFILES[prof].xauLev;
@@ -3446,7 +3450,7 @@
   if ($("btnUpdate")) $("btnUpdate").addEventListener("click", onUpdateClick);
 
   // ---------------- Botão ↻ Atualizar (OTA via ponte Swift "checkAndApplyUpdate") ----------------
-  var APP_VERSION = "3.3.0";
+  var APP_VERSION = "3.3.1";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 

@@ -184,7 +184,7 @@ type PersistedState struct {
 	Banner         BannerState      `json:"banner"`
 	CooldownUntil  map[string]int64 `json:"cooldown_until,omitempty"`
 	SessionStartTS int64            `json:"session_start_ts"`
-	ForexLeverage  float64          `json:"forex_leverage,omitempty"` // v3.2: 0 = Auto (perfil), ou 5/10/20/50
+	ForexLeverage  float64          `json:"forex_leverage,omitempty"` // v3.2: 0 = Auto (perfil), ou 5/10/20/50/100/1000
 	Version        int              `json:"version"` // 4 = v3.1 Análise Gráfica + XAUUSD Forex/MT5
 }
 

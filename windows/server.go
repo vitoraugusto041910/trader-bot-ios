@@ -97,7 +97,7 @@ func startHTTPServer(engine *Engine, port int) (string, *http.Server, error) {
 		writeJSON(w, http.StatusOK, engine.Status())
 	})
 
-	// v3.2: alavancagem configurável do XAUUSD {"leverage": 0|5|10|20|50}
+	// v3.2: alavancagem configurável do XAUUSD {"leverage": 0|5|10|20|50|100|1000}
 	mux.HandleFunc("/api/leverage", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -111,7 +111,7 @@ func startHTTPServer(engine *Engine, port int) (string, *http.Server, error) {
 			return
 		}
 		if body.Leverage == nil {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "informe leverage (0 = Auto, 5, 10, 20 ou 50)"})
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "informe leverage (0 = Auto, 5, 10, 20, 50, 100 ou 1000)"})
 			return
 		}
 		if err := engine.SetForexLeverage(*body.Leverage); err != nil {
