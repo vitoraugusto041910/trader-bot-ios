@@ -110,6 +110,10 @@ func (e *Engine) allTrendsFavorableLocked() bool {
 }
 
 func (e *Engine) dailyPnLLocked(now time.Time) (realized, unrealized, total float64) {
+	if e.realModeLocked() {
+		pnl := e.realPnLLocked()
+		return pnl, 0, pnl
+	}
 	today := localDayKey(now)
 	for _, tr := range e.trades {
 		if tr.ClosedAt > 0 && localDayKey(time.Unix(tr.ClosedAt, 0)) == today {
@@ -128,6 +132,7 @@ func profitBanner(pnl, target float64) string {
 
 // enforceProfitTarget fecha as posições e pausa o bot quando o PnL do dia atinge a meta.
 func (e *Engine) enforceProfitTarget() {
+	e.refreshRealBalance(false)
 	now := profitNow()
 	e.mu.Lock()
 	e.refreshProfitDayLocked(now)

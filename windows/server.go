@@ -35,6 +35,7 @@ func startHTTPServer(engine *Engine, port int) (string, *http.Server, error) {
 	registerMEXCRoutes(mux, engine)
 	registerDexRoutes(mux, engine)
 	registerProfitRoutes(mux, engine)
+	registerTradeModeRoutes(mux, engine)
 
 	mux.HandleFunc("/api/status", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, engine.Status())
@@ -233,6 +234,10 @@ func startHTTPServer(engine *Engine, port int) (string, *http.Server, error) {
 				return
 			}
 		}
+		if engine.balanceEditBlocked() {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "em Operação Real o saldo da MEXC não pode ser alterado nem resetado"})
+			return
+		}
 		if body.StartingUSD != nil {
 			if err := engine.SetStartingBalance(*body.StartingUSD); err != nil {
 				writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
@@ -259,6 +264,10 @@ func startHTTPServer(engine *Engine, port int) (string, *http.Server, error) {
 		}
 		if body.StartingUSD == nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "informe starting_usd"})
+			return
+		}
+		if engine.balanceEditBlocked() {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "em Operação Real o saldo da MEXC não pode ser alterado"})
 			return
 		}
 		if err := engine.SetStartingBalance(*body.StartingUSD); err != nil {

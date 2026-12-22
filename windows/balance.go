@@ -31,6 +31,10 @@ func (e *Engine) SetStartingBalance(v float64) error {
 		return err
 	}
 	e.mu.Lock()
+	if e.realModeLocked() {
+		e.mu.Unlock()
+		return fmt.Errorf("em Operação Real o saldo da MEXC não pode ser alterado")
+	}
 	e.startingUSD = v
 	e.resetSessionLocked(fmt.Sprintf("Saldo fictício definido: %s · simulação reiniciada", formatUSD(v)))
 	e.saveStateLocked()

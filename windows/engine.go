@@ -73,6 +73,12 @@ type Engine struct {
 	profitPeakDay     string
 	profitTrailDay    string
 	profitFloorUSD    float64
+
+	tradeMode     string
+	realStartUSD  float64
+	realDayKey    string
+	realEquityUSD float64
+	realBalanceAt time.Time
 }
 
 func NewEngine() *Engine {
@@ -115,6 +121,7 @@ func NewEngine() *Engine {
 	e.dex = NewDexScreenerClient()
 	e.dexMeta = map[string]DexCandidate{}
 	e.profitSmart = true
+	e.tradeMode = TradeModePaper
 	e.loadState()
 	go e.backgroundLoop()
 	go e.RefreshMarketOnly()
@@ -253,6 +260,14 @@ func (e *Engine) loadState() {
 	if e.profitLockedLocked(profitNow()) {
 		e.running = false
 	}
+	e.tradeMode = normalizeTradeMode(ps.TradeMode)
+	e.realStartUSD = ps.RealStartUSD
+	e.realDayKey = ps.RealDayKey
+	e.realEquityUSD = ps.RealEquityUSD
+	if e.tradeMode == TradeModeReal && !e.mexcConfiguredLocked() {
+		e.tradeMode = TradeModePaper
+	}
+	e.mexcCfg.LiveEnabled = e.tradeMode == TradeModeReal && e.mexcConfiguredLocked()
 }
 
 func (e *Engine) saveStateLocked() {
@@ -284,6 +299,10 @@ func (e *Engine) saveStateLocked() {
 		ProfitResumeDay:          e.profitResumeDay,
 		ProfitNotifyDay:          e.profitNotifyDay,
 		ProfitHitPnL:             e.profitHitPnL,
+		TradeMode:                normalizeTradeMode(e.tradeMode),
+		RealStartUSD:             e.realStartUSD,
+		RealDayKey:               e.realDayKey,
+		RealEquityUSD:            e.realEquityUSD,
 		Version:                  StateVersion,
 	}
 	data, err := json.MarshalIndent(ps, "", "  ")
@@ -453,6 +472,10 @@ func (e *Engine) SetUniverse(univ string) error {
 
 func (e *Engine) Reset() {
 	e.mu.Lock()
+	if e.realModeLocked() {
+		e.mu.Unlock()
+		return
+	}
 	e.resetSessionLocked(fmt.Sprintf("Saldo resetado para %s · pronto para simular", formatUSD(e.startingUSD)))
 	e.saveStateLocked()
 	e.mu.Unlock()
@@ -479,6 +502,7 @@ func (e *Engine) resetSessionLocked(bannerText string) {
 }
 
 func (e *Engine) RefreshPricesOnly() {
+	e.refreshRealBalance(false)
 	prices, err := e.market.GetPrices(e.priceTokens())
 	if err != nil {
 		e.mu.Lock()
@@ -1468,6 +1492,10 @@ func (e *Engine) Status() StatusResponse {
 	st.ProfitTrailing = e.profitTrailDay == localDayKey(profitNow()) && !st.ProfitLocked
 	st.ProfitFloorUSD = e.profitFloorUSD
 	st.ProfitResumedToday = e.profitResumeDay == localDayKey(profitNow())
+	st.TradeMode = normalizeTradeMode(e.tradeMode)
+	st.RealEquityUSD = e.realEquityUSD
+	st.RealStartingUSD = e.realStartUSD
+	st.RealPnLUSD = e.realPnLLocked()
 	return st
 }
 

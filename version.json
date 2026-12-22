@@ -1,7 +1,7 @@
 {
-  "version": "3.8.1",
-  "notes": "v3.8.1: a linha do limitador de ganhos quebra limpa em tela estreita. A caixa Meta inteligente fica colada no texto, sem cortar o rótulo e sem esticar o botão Salvar meta.",
+  "version": "3.9.0",
+  "notes": "v3.9.0: chave Simulação / Operação Real. Em Operação Real o saldo principal mostra o USDT da MEXC, sem edição, e a execução real fica ligada. Em Simulação o saldo fictício continua editável e nenhuma ordem real é enviada.",
   "ios_html_url": "https://raw.githubusercontent.com/vitoraugusto041910/trader-bot-ios/main/TraderBot/Resources/index.html",
   "windows_exe_url": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/SolanaTrader.exe",
-  "updated_at": "2026-12-22T17:35:00-03:00"
+  "updated_at": "2026-12-22T19:30:00-03:00"
 }

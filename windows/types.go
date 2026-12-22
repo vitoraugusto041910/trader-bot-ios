@@ -210,6 +210,10 @@ type PersistedState struct {
 	ProfitResumeDay          string           `json:"profit_resume_day,omitempty"`
 	ProfitNotifyDay          string           `json:"profit_notify_day,omitempty"`
 	ProfitHitPnL             float64          `json:"profit_hit_pnl,omitempty"`
+	TradeMode                string           `json:"trade_mode,omitempty"`
+	RealStartUSD             float64          `json:"real_start_usd,omitempty"`
+	RealDayKey               string           `json:"real_day_key,omitempty"`
+	RealEquityUSD            float64          `json:"real_equity_usd,omitempty"`
 	Version                  int              `json:"version"` // 4 = v3.1 Análise Gráfica + XAUUSD Forex/MT5
 }
 
@@ -252,6 +256,10 @@ type StatusResponse struct {
 	ProfitTrailing           bool           `json:"profit_trailing"`
 	ProfitFloorUSD           float64        `json:"profit_floor_usd"`
 	ProfitResumedToday       bool           `json:"profit_resumed_today"`
+	TradeMode                string         `json:"trade_mode"`
+	RealEquityUSD            float64        `json:"real_equity_usd"`
+	RealStartingUSD          float64        `json:"real_starting_usd"`
+	RealPnLUSD               float64        `json:"real_pnl_usd"`
 }
 
 const (

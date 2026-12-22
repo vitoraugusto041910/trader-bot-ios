@@ -739,6 +739,11 @@ func (e *Engine) SaveMEXCConfig(in MEXCConfig) MEXCStatus {
 		next.MaxDailyLossPct = in.MaxDailyLossPct
 	}
 	e.mexcCfg = normalizeMEXCConfig(next)
+	if e.mexcCfg.LiveEnabled && e.mexcCfg.APIKey != "" && e.mexcCfg.SecretKey != "" {
+		e.tradeMode = TradeModeReal
+	} else if !e.mexcCfg.LiveEnabled {
+		e.tradeMode = TradeModePaper
+	}
 	if e.mexcClient == nil {
 		e.mexcClient = NewMEXCClient(e.mexcCfg.APIKey, e.mexcCfg.SecretKey)
 	} else {
@@ -907,6 +912,9 @@ func (e *Engine) finishMEXCMirror(ok bool, avail, equity float64, openDelta int,
 	if equity > 0 {
 		e.mexcEquity = equity
 		e.mexcConnected = true
+		if e.realModeLocked() {
+			e.noteRealEquityLocked(equity)
+		}
 	}
 	if openDelta >= 0 {
 		e.mexcOpenCount = openDelta

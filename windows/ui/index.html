@@ -66,6 +66,9 @@
   }
   .pulse-dot.paused { background: var(--amber); box-shadow: 0 0 6px rgba(245, 158, 11, 0.6); }
   .brand-name { font-weight: 700; font-size: 14px; letter-spacing: -0.01em; white-space: nowrap; }
+  .mode-row { justify-content: flex-start; }
+  .mode-row .seg-btn { flex: 1; }
+  .pill-real { color: #86efac; background: rgba(34,197,94,.14); border: 1px solid rgba(34,197,94,.4); font-family: var(--mono); font-size: 9px; font-weight: 700; padding: 2px 6px; border-radius: 999px; }
   .pill-paper {
     font-family: var(--mono); font-size: 9px; font-weight: 700; letter-spacing: 0.05em;
     color: #93c5fd; background: rgba(59, 130, 246, 0.14); border: 1px solid rgba(59, 130, 246, 0.3);
@@ -579,8 +582,8 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85">v3.8.1</span>
-      <span class="pill-paper">PAPER</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85">v3.9.0</span>
+      <span class="pill-paper" id="modePill">PAPER</span>
     </div>
     <div class="top-right">
       <span id="connPill" class="conn-pill">● Jupiter + Gecko</span>
@@ -590,6 +593,10 @@
   </header>
 
   <section class="controls">
+    <div class="ctrl-row mode-row" id="tradeModeGroup">
+      <button type="button" class="seg-btn active" data-mode="paper">Simulação</button>
+      <button type="button" class="seg-btn" data-mode="real">Operação Real</button>
+    </div>
     <div class="ctrl-row">
       <button id="btnToggle" class="btn-main start">▶ Iniciar bot</button>
       <span id="stateBadge" class="state-badge">PAUSADO</span>
@@ -639,7 +646,7 @@
   <section class="hero">
     <div>
       <div class="hero-label-row">
-        <div class="hero-label">SALDO DA SESSÃO</div>
+        <div class="hero-label" id="heroLabel">SALDO DA SESSÃO</div>
         <button type="button" id="btnEditBalance" class="btn-edit-balance" title="Escolher o saldo fictício inicial">✎ Saldo</button>
       </div>
       <div id="heroBalance" class="hero-balance" title="Toque para escolher o saldo fictício inicial">$100.00</div>
@@ -1042,9 +1049,25 @@
     pSum.className = "profile-summary prof-" + prof;
 
     // Hero Balance
-    var eq = Number(state.equity_usd || 0);
-    var pnl = Number(state.total_pnl_usd || 0);
-    var mult = Number(state.multiple || 1);
+    var realMode = state.trade_mode === "real";
+    var eq = realMode ? Number(state.real_equity_usd || 0) : Number(state.equity_usd || 0);
+    var pnl = realMode ? Number(state.real_pnl_usd || 0) : Number(state.total_pnl_usd || 0);
+    var mult = realMode ? (Number(state.real_starting_usd) > 0 ? eq / Number(state.real_starting_usd) : 1) : Number(state.multiple || 1);
+    if ($("heroLabel")) $("heroLabel").textContent = realMode ? "SALDO REAL (MEXC)" : "SALDO DA SESSÃO";
+    if ($("btnEditBalance")) $("btnEditBalance").style.display = realMode ? "none" : "";
+    if ($("heroStart")) $("heroStart").style.display = realMode ? "none" : "";
+    if ($("btnReset")) $("btnReset").style.display = realMode ? "none" : "";
+    if ($("modePill")) {
+      $("modePill").textContent = realMode ? "REAL · MEXC" : "PAPER";
+      $("modePill").className = realMode ? "pill-real" : "pill-paper";
+    }
+    if ($("tradeModeGroup")) {
+      var modeBtns = $("tradeModeGroup").querySelectorAll("button[data-mode]");
+      for (var mi = 0; mi < modeBtns.length; mi++) {
+        var mv = modeBtns[mi].getAttribute("data-mode");
+        modeBtns[mi].className = "seg-btn" + ((realMode ? "real" : "paper") === mv ? " active" : "");
+      }
+    }
     var balEl = $("heroBalance");
     balEl.textContent = fmtUSD(eq, false);
     balEl.className = "hero-balance" + (pnl > 0.005 ? " pos" : (pnl < -0.005 ? " neg" : ""));
@@ -1568,7 +1591,7 @@
   if ($("btnUpdate")) $("btnUpdate").addEventListener("click", onUpdateClick);
 
   // ---------------- Botão ↻ Atualizar (auto-update do .exe via /api/update/*) ----------------
-  var APP_VERSION = "3.8.1";
+  var APP_VERSION = "3.9.0";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 
@@ -1775,7 +1798,21 @@
   }
 
   ["btnEditBalance", "heroBalance", "heroStart"].forEach(function (id) {
-    if ($(id)) $(id).addEventListener("click", openBalanceModal);
+    if ($(id)) $(id).addEventListener("click", function () {
+      if (state && state.trade_mode === "real") { showToast("Em Operação Real o saldo da MEXC não pode ser alterado"); return; }
+      openBalanceModal();
+    });
+  });
+  if ($("tradeModeGroup")) $("tradeModeGroup").addEventListener("click", async function (ev) {
+    var btn = ev.target.closest ? ev.target.closest("button[data-mode]") : null;
+    if (!btn || busy) return;
+    busy = true;
+    try {
+      state = await api("/api/trade-mode", "POST", { mode: btn.getAttribute("data-mode") });
+      render();
+      showToast(state.trade_mode === "real" ? "Operação Real · saldo MEXC" : "Simulação PAPER");
+    } catch (e) { showToast(e.message); }
+    finally { busy = false; }
   });
   $("btnBalanceClose").addEventListener("click", closeBalanceModal);
   $("btnBalanceCancel").addEventListener("click", closeBalanceModal);
