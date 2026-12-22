@@ -97,6 +97,31 @@ func TestProfitTargetManualResume(t *testing.T) {
 	}
 }
 
+func TestProfitResumeSurvivesLaterTicks(t *testing.T) {
+	for _, smart := range []bool{false, true} {
+		e := newProfitTestEngine(t)
+		e.profitSmart = smart
+		e.dailyProfitTarget = 50
+		e.trades = []TradeRecord{{ID: "t1", Symbol: "WIF", PnLUSD: 55, ClosedAt: time.Now().Unix()}}
+		e.enforceProfitTarget()
+		if e.running || !e.Status().ProfitLocked {
+			t.Fatalf("smart=%v: deveria pausar ao bater a meta", smart)
+		}
+		e.Start()
+		if !e.running || e.Status().ProfitLocked || !e.Status().ProfitResumedToday {
+			t.Fatalf("smart=%v: Iniciar/Retomar deveria despausar", smart)
+		}
+		e.enforceProfitTarget()
+		e.enforceProfitTarget()
+		if !e.running || e.Status().ProfitLocked {
+			t.Fatalf("smart=%v: o tick seguinte não pode pausar de novo com o PnL já realizado", smart)
+		}
+		if e.Status().DailyPnLUSD+1e-9 < 50 {
+			t.Fatalf("smart=%v: PnL do dia deveria continuar acima da meta", smart)
+		}
+	}
+}
+
 func TestProfitTargetResetsNextDay(t *testing.T) {
 	e := newProfitTestEngine(t)
 	e.dailyProfitTarget = 50

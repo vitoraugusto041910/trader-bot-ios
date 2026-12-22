@@ -251,6 +251,7 @@ type StatusResponse struct {
 	ProfitLocked             bool           `json:"profit_locked"`
 	ProfitTrailing           bool           `json:"profit_trailing"`
 	ProfitFloorUSD           float64        `json:"profit_floor_usd"`
+	ProfitResumedToday       bool           `json:"profit_resumed_today"`
 }
 
 const (

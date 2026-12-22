@@ -376,13 +376,14 @@ func (e *Engine) isRunning() bool {
 func (e *Engine) Start() {
 	e.mu.Lock()
 	e.refreshProfitDayLocked(profitNow())
-	if e.profitLockedLocked(profitNow()) {
-		e.running = false
-		e.banner = BannerState{Kind: "buy", Text: profitBanner(e.profitHitPnL, e.dailyProfitTarget), TS: nowUnix()}
-		e.saveStateLocked()
-		e.mu.Unlock()
+	locked := e.profitLockedLocked(profitNow())
+	e.mu.Unlock()
+	if locked {
+		// O botão principal também libera a meta já batida hoje; senão o próximo tick pausa de novo.
+		e.ResumeProfitTargetToday()
 		return
 	}
+	e.mu.Lock()
 	if !e.running {
 		e.running = true
 		p := profileFor(e.profile)
@@ -1460,6 +1461,7 @@ func (e *Engine) Status() StatusResponse {
 	st.DailyProfitPeakUSD = e.profitPeakUSD
 	st.ProfitTrailing = e.profitTrailDay == localDayKey(profitNow()) && !st.ProfitLocked
 	st.ProfitFloorUSD = e.profitFloorUSD
+	st.ProfitResumedToday = e.profitResumeDay == localDayKey(profitNow())
 	return st
 }
 

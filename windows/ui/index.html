@@ -577,7 +577,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85">v3.7.0</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85">v3.7.1</span>
       <span class="pill-paper">PAPER</span>
     </div>
     <div class="top-right">
@@ -1404,6 +1404,8 @@
     if ($("profitSmart") && !profitInputDirty) $("profitSmart").checked = st.daily_profit_smart_trailing !== false;
     if (st.profit_trailing) {
       $("profitProgress").textContent = "Trailing da meta ativo · Piso garantido: +$" + Number(st.profit_floor_usd || target).toFixed(2);
+    } else if (st.profit_resumed_today) {
+      $("profitProgress").textContent = "Meta batida · Retomado manualmente hoje";
     } else if (target > 0) {
       $("profitProgress").textContent = "Meta hoje: " + (pnl >= 0 ? "+" : "-") + "$" + Math.abs(pnl).toFixed(2) + " / $" + target.toFixed(2);
     } else {
@@ -1565,7 +1567,7 @@
   if ($("btnUpdate")) $("btnUpdate").addEventListener("click", onUpdateClick);
 
   // ---------------- Botão ↻ Atualizar (auto-update do .exe via /api/update/*) ----------------
-  var APP_VERSION = "3.7.0";
+  var APP_VERSION = "3.7.1";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 

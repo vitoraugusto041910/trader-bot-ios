@@ -232,7 +232,13 @@ func (e *Engine) SetDailyProfitTarget(usd float64) error {
 		return fmt.Errorf("a meta diária deve ficar até $1.000.000")
 	}
 	e.mu.Lock()
+	_, _, pnl := e.dailyPnLLocked(profitNow())
 	e.dailyProfitTarget = usd
+	// Uma meta nova, acima do PnL de hoje, volta a valer mesmo depois de Retomar hoje.
+	if usd > pnl+1e-9 {
+		e.profitResumeDay = ""
+		e.profitLockDay = ""
+	}
 	e.saveStateLocked()
 	e.mu.Unlock()
 	if usd > 0 {
@@ -260,7 +266,7 @@ func (e *Engine) ResumeProfitTargetToday() {
 	e.running = true
 	e.banner = BannerState{
 		Kind: "scan",
-		Text: "Limitador liberado para hoje · o bot voltou a operar",
+		Text: "Meta batida · Retomado manualmente hoje",
 		TS:   nowUnix(),
 	}
 	e.pushFeedLocked("META", "DIA", "Retomada manual do limitador de ganhos", "LIVE", "blue")
