@@ -40,17 +40,17 @@ func (e *Engine) mexcConfiguredLocked() bool {
 func (e *Engine) SetTradeMode(mode string) error {
 	mode = normalizeTradeMode(mode)
 	e.mu.Lock()
-	if mode == TradeModeReal && !e.mexcConfiguredLocked() {
+	if mode == TradeModeReal && !e.realBrokerReadyLocked() {
 		e.tradeMode = TradeModePaper
 		e.mexcCfg.LiveEnabled = false
 		e.saveStateLocked()
 		e.mu.Unlock()
-		return fmt.Errorf("configure a API Key e a Secret Key da MEXC antes de usar Operação Real")
+		return fmt.Errorf("configure a Capital.com ou a MEXC antes de usar Operação Real")
 	}
 	e.tradeMode = mode
-	e.mexcCfg.LiveEnabled = mode == TradeModeReal
+	e.mexcCfg.LiveEnabled = mode == TradeModeReal && e.mexcConfiguredLocked() && !e.capitalCfg.LiveEnabled
 	if mode == TradeModeReal {
-		e.banner = BannerState{Kind: "scan", Text: "Operação Real · saldo e ordens na MEXC", TS: nowUnix()}
+		e.banner = BannerState{Kind: "scan", Text: "Operação Real · saldo e ordens no broker ativo", TS: nowUnix()}
 	} else {
 		e.banner = BannerState{Kind: "scan", Text: "Simulação PAPER · saldo fictício", TS: nowUnix()}
 	}
@@ -78,6 +78,11 @@ func (e *Engine) noteRealEquityLocked(equity float64) {
 
 func (e *Engine) refreshRealBalance(force bool) {
 	e.mu.Lock()
+	if e.realModeLocked() && e.capitalConfiguredLocked() && (e.capitalCfg.LiveEnabled || !e.mexcConfiguredLocked()) {
+		e.mu.Unlock()
+		e.refreshCapitalBalance(force)
+		return
+	}
 	if !e.realModeLocked() || !e.mexcConfiguredLocked() {
 		e.mu.Unlock()
 		return

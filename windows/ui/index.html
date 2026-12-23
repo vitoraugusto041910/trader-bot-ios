@@ -606,7 +606,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85">v4.2.1</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85">v4.3.0</span>
       <span class="pill-paper" id="modePill">PAPER</span>
     </div>
     <div class="top-right">
@@ -743,6 +743,32 @@
       <div id="analysisReason" class="analysis-reason">Carregando leitura do gráfico...</div>
     </div>
     <div id="fxClosedPill" class="fx-closed-pill">⏸ Mercado Forex fechado (fim de semana) · exibindo último gráfico</div>
+    <div id="capitalCard" class="mexc-card">
+      <div class="mexc-head">
+        <span class="mexc-title">Capital.com · XAUUSD Real (API Direta)</span>
+        <span id="capitalPill" class="mexc-pill off">NÃO CONFIGURADA</span>
+      </div>
+      <div id="capitalBal" class="mexc-bal">Saldo Capital.com: --</div>
+      <div id="capitalMkt" class="mexc-note">GOLD · teste a conexão para ver lote mínimo e alavancagem</div>
+      <div class="mexc-grid">
+        <label>Ambiente
+          <select id="capitalDemo"><option value="demo">Demo (teste grátis)</option><option value="live">Real (Live)</option></select>
+        </label>
+        <label>API Key<input id="capitalApiKey" autocomplete="off" spellcheck="false"></label>
+        <label>E-mail da conta<input id="capitalEmail" autocomplete="off" spellcheck="false"></label>
+        <label>Senha da API Key<input id="capitalPass" type="password" autocomplete="off" placeholder="senha da chave"></label>
+        <label>Instrumento<input id="capitalEpic" value="GOLD" autocomplete="off" spellcheck="false"></label>
+        <label>Margem % por trade<input id="capitalMargin" type="number" min="1" max="100" step="1" value="5"></label>
+      </div>
+      <label class="mexc-live"><input id="capitalLive" type="checkbox"> Execução na Capital.com</label>
+      <div class="mexc-note">Demo usa a API de teste. A ordem real só sai com este interruptor ligado e em Operação Real.</div>
+      <div class="mexc-actions">
+        <button type="button" id="btnCapitalSave">Salvar</button>
+        <button type="button" id="btnCapitalTest">Testar Conexão</button>
+        <button type="button" id="btnCapitalClose" class="danger" hidden>Fechar Posição Capital.com</button>
+      </div>
+      <div id="capitalLog" class="mexc-log">Nenhum evento Capital.com ainda.</div>
+    </div>
     <div id="mexcCard" class="mexc-card">
       <div class="mexc-head">
         <span class="mexc-title">MEXC Futuros · Ouro até 1000x</span>
@@ -1195,12 +1221,12 @@
     var eq = realMode ? Number(state.real_equity_usd || 0) : Number(state.equity_usd || 0);
     var pnl = realMode ? Number(state.real_pnl_usd || 0) : Number(state.total_pnl_usd || 0);
     var mult = realMode ? (Number(state.real_starting_usd) > 0 ? eq / Number(state.real_starting_usd) : 1) : Number(state.multiple || 1);
-    if ($("heroLabel")) $("heroLabel").textContent = realMode ? "SALDO REAL (MEXC)" : "SALDO SIMULADO";
+    if ($("heroLabel")) $("heroLabel").textContent = realMode ? realBalanceLabel(state) : "SALDO SIMULADO";
     if ($("btnEditBalance")) $("btnEditBalance").style.display = realMode ? "none" : "";
     if ($("heroStart")) $("heroStart").style.display = realMode ? "none" : "";
     if ($("btnReset")) $("btnReset").style.display = realMode ? "none" : "";
     if ($("modePill")) {
-      $("modePill").textContent = realMode ? "REAL · MEXC" : "PAPER";
+      $("modePill").textContent = realMode ? realModePill(state) : "PAPER";
       $("modePill").className = realMode ? "pill-real" : "pill-paper";
     }
     if ($("tradeModeGroup")) {
@@ -1336,6 +1362,8 @@
     if ($("fxClosedPill")) {
       $("fxClosedPill").className = "fx-closed-pill" + (isForexUniv && state.forex_closed ? " show" : "");
     }
+    if ($("capitalCard")) $("capitalCard").className = "mexc-card" + (isForexUniv ? " show" : "");
+    renderCapitalCard(isForexUniv, state.capital);
     renderMexcCard(isForexUniv, state.mexc);
 
     // Banner
@@ -1643,6 +1671,77 @@
   if ($("btnDexWatch")) $("btnDexWatch").addEventListener("click", watchDexToken);
   if ($("dexSearch")) $("dexSearch").addEventListener("keydown", function (ev) { if (ev.key === "Enter") watchDexToken(); });
 
+  function capitalUsesDemo(st) {
+    var cap = st && st.capital ? st.capital : st;
+    return !cap || cap.demo !== false;
+  }
+  function realBalanceLabel(st) {
+    if (st && (st.real_broker === "capital" || (st.capital && st.capital.live_enabled))) {
+      return capitalUsesDemo(st) ? "SALDO DEMO (CAPITAL.COM)" : "SALDO REAL (CAPITAL.COM)";
+    }
+    return "SALDO REAL (MEXC)";
+  }
+  function realModePill(st) {
+    if (st && (st.real_broker === "capital" || (st.capital && st.capital.live_enabled))) {
+      return capitalUsesDemo(st) ? "DEMO · CAPITAL.COM" : "REAL · CAPITAL.COM";
+    }
+    return "REAL · MEXC";
+  }
+  var capitalFormDirty = false;
+  function renderCapitalCard(show, cap) {
+    var card = $("capitalCard");
+    if (!card) return;
+    card.className = "mexc-card" + (show ? " show" : "");
+    if (!show || !cap) return;
+    var pill = $("capitalPill");
+    if (cap.live_enabled && cap.connected && cap.demo) {
+      pill.textContent = "DEMO · CAPITAL.COM";
+      pill.className = "mexc-pill paper";
+    } else if (cap.live_enabled && cap.connected) {
+      pill.textContent = "AO VIVO NA CAPITAL.COM";
+      pill.className = "mexc-pill live";
+    } else if (cap.connected) {
+      pill.textContent = "TESTADA";
+      pill.className = "mexc-pill paper";
+    } else {
+      pill.textContent = "NÃO CONFIGURADA";
+      pill.className = "mexc-pill off";
+    }
+    var bal = Number(cap.equity || cap.available || cap.balance || 0);
+    $("capitalBal").textContent = (cap.connected || bal > 0) ? ("Saldo Capital.com: $" + bal.toFixed(2) + " " + (cap.currency || "USD")) : "Saldo Capital.com: --";
+    if ($("capitalMkt")) {
+      $("capitalMkt").textContent = cap.min_deal_size > 0
+        ? ((cap.epic || "GOLD") + " · Lote mín: " + cap.min_deal_size + " · Alavancagem: 1:" + Number(cap.leverage || 0).toFixed(0) + (cap.market_status ? " · " + cap.market_status : ""))
+        : ((cap.epic || "GOLD") + " · teste a conexão para ver lote mínimo e alavancagem");
+    }
+    if (!capitalFormDirty) {
+      if ($("capitalDemo")) $("capitalDemo").value = cap.demo === false ? "live" : "demo";
+      if (cap.api_key_tail && $("capitalApiKey") && !$("capitalApiKey").value) $("capitalApiKey").placeholder = "••••" + cap.api_key_tail;
+      if ($("capitalEmail") && cap.identifier && !$("capitalEmail").value) $("capitalEmail").value = cap.identifier;
+      if ($("capitalPass")) $("capitalPass").placeholder = cap.has_password ? "•••• (salva)" : "senha da chave";
+      if ($("capitalEpic") && cap.epic) $("capitalEpic").value = cap.epic;
+      if ($("capitalMargin") && cap.margin_pct) $("capitalMargin").value = cap.margin_pct;
+      if ($("capitalLive")) $("capitalLive").checked = !!cap.live_enabled;
+    }
+    if ($("btnCapitalClose")) $("btnCapitalClose").hidden = !(cap.live_enabled && cap.connected);
+    var logs = cap.logs || [];
+    if ($("capitalLog")) {
+      $("capitalLog").innerHTML = logs.length ? logs.slice(-5).map(function (ev) {
+        return '<div class="' + (ev.level === "error" ? "err" : "") + '">' + esc(ev.message || "") + "</div>";
+      }).join("") : (cap.last_error || "Nenhum evento Capital.com ainda.");
+    }
+  }
+  function capitalPayload() {
+    return {
+      api_key: ($("capitalApiKey") && $("capitalApiKey").value.trim()) || "",
+      identifier: ($("capitalEmail") && $("capitalEmail").value.trim()) || "",
+      password: ($("capitalPass") && $("capitalPass").value.trim()) || "",
+      epic: ($("capitalEpic") && $("capitalEpic").value.trim()) || "GOLD",
+      demo: !$("capitalDemo") || $("capitalDemo").value !== "live",
+      live_enabled: !!($("capitalLive") && $("capitalLive").checked),
+      margin_pct: Number(($("capitalMargin") && $("capitalMargin").value) || 5)
+    };
+  }
   var mexcFormDirty = false;
   function renderMexcCard(show, mexc) {
     var card = $("mexcCard");
@@ -1696,6 +1795,39 @@
     if ($(id)) $(id).addEventListener("input", function () { mexcFormDirty = true; });
     if ($(id)) $(id).addEventListener("change", function () { mexcFormDirty = true; });
   });
+  ["capitalApiKey", "capitalEmail", "capitalPass", "capitalEpic", "capitalMargin", "capitalLive", "capitalDemo"].forEach(function (id) {
+    if ($(id)) $(id).addEventListener("input", function () { capitalFormDirty = true; });
+    if ($(id)) $(id).addEventListener("change", function () { capitalFormDirty = true; });
+  });
+  if ($("btnCapitalSave")) $("btnCapitalSave").addEventListener("click", async function () {
+    try {
+      var st = await api("/api/capital/config", "POST", capitalPayload());
+      if ($("capitalPass")) $("capitalPass").value = "";
+      capitalFormDirty = false;
+      if (state) state.capital = st;
+      renderCapitalCard(true, st);
+      showToast(st.live_enabled ? "Capital.com salva · execução ligada" : "Capital.com salva");
+    } catch (e) { showToast("Capital.com: " + e.message); }
+  });
+  if ($("btnCapitalTest")) $("btnCapitalTest").addEventListener("click", async function () {
+    try {
+      await api("/api/capital/config", "POST", capitalPayload());
+      if ($("capitalPass")) $("capitalPass").value = "";
+      var st = await api("/api/capital/test", "POST");
+      capitalFormDirty = false;
+      if (state) state.capital = st;
+      renderCapitalCard(true, st);
+      showToast("Capital.com conectada · $" + Number(st.equity || st.available || 0).toFixed(2));
+    } catch (e) { showToast("Capital.com: " + e.message); }
+  });
+  if ($("btnCapitalClose")) $("btnCapitalClose").addEventListener("click", async function () {
+    try {
+      var out = await api("/api/capital/close", "POST");
+      if (state) state.capital = out.capital;
+      renderCapitalCard(true, out.capital);
+      showToast("Posições Capital.com fechadas: " + (out.closed || 0));
+    } catch (e) { showToast("Capital.com: " + e.message); }
+  });
   if ($("btnMexcSave")) $("btnMexcSave").addEventListener("click", async function () {
     try {
       var st = await api("/api/mexc/config", "POST", mexcPayload());
@@ -1739,7 +1871,7 @@
   if ($("btnUpdate")) $("btnUpdate").addEventListener("click", onUpdateClick);
 
   // ---------------- Botão ↻ Atualizar (auto-update do .exe via /api/update/*) ----------------
-  var APP_VERSION = "4.2.1";
+  var APP_VERSION = "4.3.0";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 

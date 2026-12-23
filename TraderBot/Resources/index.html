@@ -663,7 +663,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v4.2.1</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v4.3.0</span>
       <span class="pill-paper" id="modePill">PAPER</span>
     </div>
     <div class="top-right">
@@ -801,6 +801,32 @@
       <div id="analysisReason" class="analysis-reason">Carregando leitura do gráfico...</div>
     </div>
     <div id="fxClosedPill" class="fx-closed-pill">⏸ Mercado Forex fechado (fim de semana) · exibindo último gráfico</div>
+    <div id="capitalCard" class="mexc-card">
+      <div class="mexc-head">
+        <span class="mexc-title">Capital.com · XAUUSD Real (API Direta)</span>
+        <span id="capitalPill" class="mexc-pill off">NÃO CONFIGURADA</span>
+      </div>
+      <div id="capitalBal" class="mexc-bal">Saldo Capital.com: --</div>
+      <div id="capitalMkt" class="mexc-note">GOLD · teste a conexão para ver lote mínimo e alavancagem</div>
+      <div class="mexc-grid">
+        <label>Ambiente
+          <select id="capitalDemo"><option value="demo">Demo (teste grátis)</option><option value="live">Real (Live)</option></select>
+        </label>
+        <label>API Key<input id="capitalApiKey" autocomplete="off" spellcheck="false"></label>
+        <label>E-mail da conta<input id="capitalEmail" autocomplete="off" spellcheck="false"></label>
+        <label>Senha da API Key<input id="capitalPass" type="password" autocomplete="off" placeholder="senha da chave"></label>
+        <label>Instrumento<input id="capitalEpic" value="GOLD" autocomplete="off" spellcheck="false"></label>
+        <label>Margem % por trade<input id="capitalMargin" type="number" min="1" max="100" step="1" value="5"></label>
+      </div>
+      <label class="mexc-live"><input id="capitalLive" type="checkbox"> Execução na Capital.com</label>
+      <div class="mexc-note">A execução real na Capital.com roda no Trader Bot do Windows. Este iPhone permanece em PAPER e não envia ordens, salvo se estiver ligado ao backend local.</div>
+      <div class="mexc-actions">
+        <button type="button" id="btnCapitalSave">Salvar</button>
+        <button type="button" id="btnCapitalTest">Testar Conexão</button>
+        <button type="button" id="btnCapitalClose" class="danger" hidden>Fechar Posição Capital.com</button>
+      </div>
+      <div id="capitalLog" class="mexc-log">Ordens Capital.com ficam no app Windows.</div>
+    </div>
     <div id="mexcCard" class="mexc-card">
       <div class="mexc-head">
         <span class="mexc-title">MEXC Futuros · Ouro até 1000x</span>
@@ -4077,12 +4103,12 @@
     var eq = realMode ? Number(state.real_equity_usd || 0) : Number(state.equity_usd || 0);
     var pnl = realMode ? Number(state.real_pnl_usd || 0) : Number(state.total_pnl_usd || 0);
     var mult = realMode ? (Number(state.real_starting_usd) > 0 ? eq / Number(state.real_starting_usd) : 1) : Number(state.multiple || 1);
-    if ($("heroLabel")) $("heroLabel").textContent = realMode ? "SALDO REAL (MEXC)" : "SALDO SIMULADO";
+    if ($("heroLabel")) $("heroLabel").textContent = realMode ? realBalanceLabel(state) : "SALDO SIMULADO";
     if ($("btnEditBalance")) $("btnEditBalance").style.display = realMode ? "none" : "";
     if ($("heroStart")) $("heroStart").style.display = realMode ? "none" : "";
     if ($("btnReset")) $("btnReset").style.display = realMode ? "none" : "";
     if ($("modePill")) {
-      $("modePill").textContent = realMode ? "REAL · MEXC" : "PAPER";
+      $("modePill").textContent = realMode ? realModePill(state) : "PAPER";
       $("modePill").className = realMode ? "pill-real" : "pill-paper";
     }
     if ($("tradeModeGroup")) {
@@ -4208,6 +4234,8 @@
     var isForexUniv = state.universe === "forex" || (activePair && activePair.symbol === "XAUUSD");
     if ($("mt5Strip")) $("mt5Strip").className = "mt5-strip" + (isForexUniv ? " show" : "");
     if ($("fxClosedPill")) $("fxClosedPill").className = "fx-closed-pill" + (isForexUniv && state.forex_closed ? " show" : "");
+    if ($("capitalCard")) $("capitalCard").className = "mexc-card" + (isForexUniv ? " show" : "");
+    if (window.renderCapitalCardIOS) window.renderCapitalCardIOS(isForexUniv, state.capital);
     if ($("mexcCard")) $("mexcCard").className = "mexc-card" + (isForexUniv ? " show" : "");
     var bEl = $("statusBanner");
     var ban = state.banner || { kind: "scan", text: "Scout · pronto" };
@@ -4410,6 +4438,33 @@
         max_daily_loss_pct: 5
       };
     }
+    function paintCapital(st) {
+      if (!st || !$("capitalPill")) return;
+      if (st.live_enabled && st.connected && st.demo) { $("capitalPill").textContent = "DEMO · CAPITAL.COM"; $("capitalPill").className = "mexc-pill paper"; }
+      else if (st.live_enabled && st.connected) { $("capitalPill").textContent = "AO VIVO NA CAPITAL.COM"; $("capitalPill").className = "mexc-pill live"; }
+      else if (st.connected) { $("capitalPill").textContent = "TESTADA"; $("capitalPill").className = "mexc-pill paper"; }
+      else { $("capitalPill").textContent = "NÃO CONFIGURADA"; $("capitalPill").className = "mexc-pill off"; }
+      var bal = Number(st.equity || st.available || st.balance || 0);
+      if ($("capitalBal")) $("capitalBal").textContent = (st.connected || bal > 0) ? ("Saldo Capital.com: $" + bal.toFixed(2) + " " + (st.currency || "USD")) : "Saldo Capital.com: --";
+      if ($("capitalMkt")) $("capitalMkt").textContent = st.min_deal_size > 0 ? ((st.epic || "GOLD") + " · Lote mín: " + st.min_deal_size + " · Alavancagem: 1:" + Number(st.leverage || 0).toFixed(0)) : "GOLD · teste a conexão para ver lote mínimo e alavancagem";
+      if ($("btnCapitalClose")) $("btnCapitalClose").hidden = !(st.live_enabled && st.connected);
+    }
+    function renderCapitalCardIOS(show, cap) {
+      if ($("capitalCard")) $("capitalCard").className = "mexc-card" + (show ? " show" : "");
+      if (show && cap) paintCapital(cap);
+    }
+    window.renderCapitalCardIOS = renderCapitalCardIOS;
+    function capitalPayloadIOS() {
+      return {
+        api_key: ($("capitalApiKey") && $("capitalApiKey").value.trim()) || "",
+        identifier: ($("capitalEmail") && $("capitalEmail").value.trim()) || "",
+        password: ($("capitalPass") && $("capitalPass").value.trim()) || "",
+        epic: ($("capitalEpic") && $("capitalEpic").value.trim()) || "GOLD",
+        demo: !$("capitalDemo") || $("capitalDemo").value !== "live",
+        live_enabled: !!($("capitalLive") && $("capitalLive").checked),
+        margin_pct: Number(($("capitalMargin") && $("capitalMargin").value) || 5)
+      };
+    }
     function paint(st) {
       if (!st || !$("mexcPill")) return;
       if (st.live_enabled && st.connected) { $("mexcPill").textContent = "AO VIVO NA MEXC"; $("mexcPill").className = "mexc-pill live"; }
@@ -4430,6 +4485,32 @@
     function offlineNote() {
       showToast("MEXC ao vivo roda no Trader Bot do Windows.");
     }
+    if ($("btnCapitalSave")) $("btnCapitalSave").addEventListener("click", async function () {
+      if (!backendReady()) { showToast("A execução real na Capital.com roda no Trader Bot do Windows."); return; }
+      try {
+        var st = await mexcApi("/api/capital/config", "POST", capitalPayloadIOS());
+        if ($("capitalPass")) $("capitalPass").value = "";
+        paintCapital(st);
+        showToast("Capital.com salva no backend local");
+      } catch (e) { showToast("Capital.com: " + e.message); }
+    });
+    if ($("btnCapitalTest")) $("btnCapitalTest").addEventListener("click", async function () {
+      if (!backendReady()) { showToast("A execução real na Capital.com roda no Trader Bot do Windows."); return; }
+      try {
+        await mexcApi("/api/capital/config", "POST", capitalPayloadIOS());
+        var st = await mexcApi("/api/capital/test", "POST");
+        paintCapital(st);
+        showToast("Capital.com conectada");
+      } catch (e) { showToast("Capital.com: " + e.message); }
+    });
+    if ($("btnCapitalClose")) $("btnCapitalClose").addEventListener("click", async function () {
+      if (!backendReady()) { showToast("A execução real na Capital.com roda no Trader Bot do Windows."); return; }
+      try {
+        var out = await mexcApi("/api/capital/close", "POST");
+        paintCapital(out.capital || out);
+        showToast("Posições Capital.com fechadas: " + (out.closed || 0));
+      } catch (e) { showToast("Capital.com: " + e.message); }
+    });
     if ($("btnMexcSave")) $("btnMexcSave").addEventListener("click", async function () {
       if (!backendReady()) { offlineNote(); return; }
       try {
@@ -4458,12 +4539,29 @@
     });
     if (backendReady()) {
       mexcApi("/api/mexc/status").then(paint).catch(function () {});
+      mexcApi("/api/capital/status").then(paintCapital).catch(function () {});
     }
   })();
 
   // ---------------- Botão ↻ Atualizar (OTA via ponte Swift "checkAndApplyUpdate") ----------------
   var profitChimedIOS = false;
   var profitInputDirtyIOS = false;
+  function capitalUsesDemo(st) {
+    var cap = st && st.capital ? st.capital : st;
+    return !cap || cap.demo !== false;
+  }
+  function realBalanceLabel(st) {
+    if (st && (st.real_broker === "capital" || (st.capital && st.capital.live_enabled))) {
+      return capitalUsesDemo(st) ? "SALDO DEMO (CAPITAL.COM)" : "SALDO REAL (CAPITAL.COM)";
+    }
+    return "SALDO REAL (MEXC)";
+  }
+  function realModePill(st) {
+    if (st && (st.real_broker === "capital" || (st.capital && st.capital.live_enabled))) {
+      return capitalUsesDemo(st) ? "DEMO · CAPITAL.COM" : "REAL · CAPITAL.COM";
+    }
+    return "REAL · MEXC";
+  }
   function renderProfitTargetIOS(st) {
     if (!$("profitProgress") || !st) return;
     var target = Number(st.daily_profit_target_usd || 0);
@@ -4506,7 +4604,7 @@
     runCycle();
   });
 
-  var APP_VERSION = "4.2.1";
+  var APP_VERSION = "4.3.0";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 

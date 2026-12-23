@@ -26,6 +26,7 @@ type deskFile struct {
 	Version  int             `json:"version"`
 	ViewMode string          `json:"view_mode,omitempty"`
 	MEXC     MEXCConfig      `json:"mexc"`
+	Capital  CapitalConfig   `json:"capital,omitempty"`
 	Sim      *PersistedState `json:"sim,omitempty"`
 	Real     *PersistedState `json:"real,omitempty"`
 }
@@ -68,6 +69,8 @@ func newBlankEngine(market *MarketClient, statePath string, mode string) *Engine
 	}
 	e.mexcCfg = normalizeMEXCConfig(MEXCConfig{})
 	e.mexcClient = NewMEXCClient("", "")
+	e.capitalCfg = normalizeCapitalConfig(CapitalConfig{Demo: true, Epic: CapitalDefaultEpic, MarginPct: CapitalDefaultMargin})
+	e.capitalClient = NewCapitalClient(e.capitalCfg)
 	e.dex = NewDexScreenerClient()
 	return e
 }
@@ -100,7 +103,7 @@ func NewDesk() *Desk {
 	go d.real.backgroundLoop()
 	go d.paper.RefreshMarketOnly()
 	go d.real.RefreshMarketOnly()
-	if d.real.mexcConfiguredLocked() {
+	if d.real.realBrokerReadyLocked() {
 		go d.real.refreshRealBalance(true)
 	}
 	return d
@@ -146,9 +149,9 @@ func (d *Desk) Active() *Engine {
 func (d *Desk) SetView(mode string) error {
 	mode = normalizeTradeMode(mode)
 	d.mu.Lock()
-	if mode == TradeModeReal && !d.real.mexcConfigured() {
+	if mode == TradeModeReal && !d.real.realBrokerReady() {
 		d.mu.Unlock()
-		return fmt.Errorf("configure a API Key e a Secret Key da MEXC antes de usar Operação Real")
+		return fmt.Errorf("configure a Capital.com ou a MEXC antes de usar Operação Real")
 	}
 	d.view = mode
 	d.mu.Unlock()
@@ -167,6 +170,12 @@ func (e *Engine) mexcConfigured() bool {
 	return e.mexcConfiguredLocked()
 }
 
+func (e *Engine) realBrokerReady() bool {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	return e.realBrokerReadyLocked()
+}
+
 func (d *Desk) Status() StatusResponse {
 	active := d.Active()
 	st := active.Status()
@@ -182,9 +191,17 @@ func (d *Desk) Status() StatusResponse {
 		st.RealStartingUSD = real.RealStartingUSD
 		st.RealPnLUSD = real.RealPnLUSD
 		st.MEXC = real.MEXC
+		st.Capital = real.Capital
 	} else {
 		st.MEXC = d.real.MEXCStatus()
 		st.MEXC.LiveEnabled = false
+		st.Capital = d.real.CapitalStatus()
+		st.Capital.LiveEnabled = false
+	}
+	if st.Capital.LiveEnabled {
+		st.RealBroker = "capital"
+	} else if st.MEXC.Configured {
+		st.RealBroker = "mexc"
 	}
 	return st
 }
@@ -279,10 +296,12 @@ func (d *Desk) saveFromLocked(e *Engine) {
 		Version:  StateVersion,
 		ViewMode: view,
 		MEXC:     d.realSnap.MEXC,
+		Capital:  d.realSnap.Capital,
 		Sim:      &d.simSnap,
 		Real:     &d.realSnap,
 	}
 	file.MEXC.LiveEnabled = false
+	file.Capital.LiveEnabled = d.realSnap.Capital.LiveEnabled
 	data, err := json.MarshalIndent(file, "", "  ")
 	if err != nil {
 		return
@@ -308,8 +327,17 @@ func (d *Desk) load() {
 			d.paper.mexcCfg = normalizeMEXCConfig(file.MEXC)
 			d.real.mexcCfg = normalizeMEXCConfig(file.MEXC)
 		}
+		if file.Capital.configured() || file.Real.Capital.configured() {
+			cfg := file.Capital
+			if !cfg.configured() {
+				cfg = file.Real.Capital
+			}
+			d.paper.capitalCfg = normalizeCapitalConfig(cfg)
+			d.real.capitalCfg = normalizeCapitalConfig(cfg)
+			d.paper.capitalCfg.LiveEnabled = false
+		}
 		d.view = normalizeTradeMode(file.ViewMode)
-		if d.view == TradeModeReal && !d.real.mexcConfiguredLocked() {
+		if d.view == TradeModeReal && !d.real.realBrokerReadyLocked() {
 			d.view = TradeModePaper
 		}
 		d.syncClients()
@@ -345,7 +373,7 @@ func (d *Desk) load() {
 		d.applyEngine(d.real, copied, TradeModeReal)
 	}
 	d.view = active
-	if d.view == TradeModeReal && (legacy.MEXC.APIKey == "" || legacy.MEXC.SecretKey == "") {
+	if d.view == TradeModeReal && !d.real.realBrokerReadyLocked() {
 		d.view = TradeModePaper
 	}
 	d.syncClients()
@@ -364,7 +392,11 @@ func (d *Desk) seedSnaps() {
 func (d *Desk) applyEngine(e *Engine, ps PersistedState, mode string) {
 	e.applyPersistedState(ps)
 	e.tradeMode = mode
-	e.mexcCfg.LiveEnabled = mode == TradeModeReal && e.mexcConfiguredLocked()
+	e.mexcCfg.LiveEnabled = mode == TradeModeReal && e.mexcConfiguredLocked() && !e.capitalCfg.LiveEnabled
+	if mode != TradeModeReal {
+		e.capitalCfg.LiveEnabled = false
+	}
+	e.capitalClient = NewCapitalClient(e.capitalCfg)
 	e.running = false
 }
 

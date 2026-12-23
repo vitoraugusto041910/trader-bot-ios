@@ -56,6 +56,24 @@ type Engine struct {
 	mexcDayKey         string
 	mexcDayStartEquity float64
 
+	capitalCfg          CapitalConfig
+	capitalClient       *CapitalClient
+	capitalConnected    bool
+	capitalAvailable    float64
+	capitalBalance      float64
+	capitalEquity       float64
+	capitalCurrency     string
+	capitalMinDeal      float64
+	capitalSizeStep     float64
+	capitalLeverage     float64
+	capitalBid          float64
+	capitalOffer        float64
+	capitalMarketStatus string
+	capitalOpenCount    int
+	capitalLastError    string
+	capitalLastSyncAt   int64
+	capitalLogs         []MEXCLogEntry
+
 	dex           *DexScreenerClient
 	dynTokens     []TokenConfig
 	watchedTokens []TokenConfig
@@ -282,10 +300,20 @@ func (e *Engine) applyPersistedState(ps PersistedState) {
 	e.realStartUSD = ps.RealStartUSD
 	e.realDayKey = ps.RealDayKey
 	e.realEquityUSD = ps.RealEquityUSD
-	if e.tradeMode == TradeModeReal && !e.mexcConfiguredLocked() {
+	e.capitalCfg = normalizeCapitalConfig(ps.Capital)
+	if ps.Capital.APIKey == "" && ps.Capital.Identifier == "" && ps.Capital.Epic == "" {
+		e.capitalCfg.Demo = true
+	}
+	if e.capitalClient == nil {
+		e.capitalClient = NewCapitalClient(e.capitalCfg)
+	}
+	if e.tradeMode == TradeModeReal && !e.realBrokerReadyLocked() {
 		e.tradeMode = TradeModePaper
 	}
 	e.mexcCfg.LiveEnabled = e.tradeMode == TradeModeReal && e.mexcConfiguredLocked()
+	if e.tradeMode != TradeModeReal {
+		e.capitalCfg.LiveEnabled = false
+	}
 	if ps.NewsMode != "" {
 		e.newsMode = normalizeNewsMode(ps.NewsMode)
 	} else {
@@ -310,6 +338,7 @@ func (e *Engine) persistedSnapshotLocked() PersistedState {
 		SessionStartTS:           e.sessionStartTS,
 		ForexLeverage:            normalizeForexLeverageSetting(e.forexLeverage),
 		MEXC:                     e.mexcCfg,
+		Capital:                  e.capitalCfg,
 		MEXCDayKey:               e.mexcDayKey,
 		MEXCDayStartEquity:       e.mexcDayStartEquity,
 		DexWatch:                 e.watchedCandidatesLocked(),
@@ -1212,7 +1241,14 @@ func (e *Engine) executeOpen(tok TokenConfig, side string, amountUSD float64, st
 	e.saveStateLocked()
 	e.mu.Unlock()
 	if tok.IsForex() {
-		e.mirrorMEXCOpen(pos)
+		e.mu.RLock()
+		useCapital := e.capitalExecutesLocked()
+		e.mu.RUnlock()
+		if useCapital {
+			e.mirrorCapitalOpen(pos)
+		} else {
+			e.mirrorMEXCOpen(pos)
+		}
 	}
 	return &pos, nil
 }
@@ -1383,7 +1419,14 @@ func (e *Engine) executeClose(posID, exitReason string, fallbackSpot float64) (*
 	e.saveStateLocked()
 	e.mu.Unlock()
 	if pos.IsForex() {
-		e.mirrorMEXCClose()
+		e.mu.RLock()
+		useCapital := e.capitalExecutesLocked()
+		e.mu.RUnlock()
+		if useCapital {
+			e.mirrorCapitalClose()
+		} else {
+			e.mirrorMEXCClose()
+		}
 	}
 	return &tr, nil
 }
@@ -1550,6 +1593,7 @@ func (e *Engine) Status() StatusResponse {
 		Trades:           tradesCopy,
 		Feed:             feedCopy,
 		MEXC:             e.mexcStatusLocked(),
+		Capital:          e.capitalStatusLocked(),
 		DexRadar:         e.dexRadar,
 	}
 	st.DailyProfitTargetUSD, st.DailyPnLUSD, st.ProfitLocked = e.profitStatusLocked()

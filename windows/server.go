@@ -33,6 +33,7 @@ func startHTTPServer(desk *Desk, port int) (string, *http.Server, error) {
 	registerUpdateRoutes(mux, desk)
 	registerMT5Routes(mux, desk)
 	registerMEXCRoutes(mux, desk)
+	registerCapitalRoutes(mux, desk)
 	registerDexRoutes(mux, desk)
 	registerProfitRoutes(mux, desk)
 	registerTradeModeRoutes(mux, desk)

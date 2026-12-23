@@ -197,6 +197,7 @@ type PersistedState struct {
 	SessionStartTS           int64            `json:"session_start_ts"`
 	ForexLeverage            float64          `json:"forex_leverage,omitempty"` // v3.2: 0 = Auto (perfil), ou 5/10/20/50/100/1000
 	MEXC                     MEXCConfig       `json:"mexc,omitempty"`           // v3.4: chaves ficam só no disco local
+	Capital                  CapitalConfig    `json:"capital,omitempty"`
 	MEXCDayKey               string           `json:"mexc_day_key,omitempty"`
 	MEXCDayStartEquity       float64          `json:"mexc_day_start_equity,omitempty"`
 	DexWatch                 []DexCandidate   `json:"dex_watch,omitempty"`
@@ -249,6 +250,8 @@ type StatusResponse struct {
 	Trades                   []TradeRecord  `json:"trades"`
 	Feed                     []FeedEvent    `json:"feed"`
 	MEXC                     MEXCStatus     `json:"mexc"`
+	Capital                  CapitalStatus  `json:"capital"`
+	RealBroker               string         `json:"real_broker,omitempty"`
 	DexRadar                 DexRadarStatus `json:"dex_radar"`
 	DailyProfitTargetUSD     float64        `json:"daily_profit_target_usd"`
 	DailyProfitSmartTrailing bool           `json:"daily_profit_smart_trailing"`
