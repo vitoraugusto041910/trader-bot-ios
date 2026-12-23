@@ -650,7 +650,7 @@ func (e *Engine) positionInfoLocked(sym string) (hasPos bool, autoPos *Position,
 	return hasPos, autoPos, unrealizedPct, posSide
 }
 
-func analyzeTokenChart(tok TokenConfig, data chartFetchResult, now int64, prof RiskProfile, hasPos bool, posSide string, unPct float64) ChartAnalysis {
+func analyzeTokenChart(tok TokenConfig, data chartFetchResult, now int64, prof RiskProfile, hasPos bool, posSide string, unPct float64, heldSec int64) ChartAnalysis {
 	if tok.IsForex() {
 		side := ""
 		if hasPos {
@@ -659,9 +659,9 @@ func analyzeTokenChart(tok TokenConfig, data chartFetchResult, now int64, prof R
 				side = SideLong
 			}
 		}
-		return AnalyzeForexChart(data.c1h, data.c15m, data.c5m, now, data.spreadPct, data.spreadOK, prof, side, unPct, isForexMarketClosed(now))
+		return AnalyzeForexChart(data.c1h, data.c15m, data.c5m, now, data.spreadPct, data.spreadOK, prof, side, unPct, isForexMarketClosed(now), heldSec)
 	}
-	return AnalyzeChart(data.c1h, data.c15m, data.c5m, now, data.spreadPct, data.spreadOK, prof, hasPos, unPct)
+	return AnalyzeChart(data.c1h, data.c15m, data.c5m, now, data.spreadPct, data.spreadOK, prof, hasPos, unPct, heldSec)
 }
 
 func (e *Engine) applyAnalysisToPairLocked(sym string, prices map[string]float64, chart []Candle, data chartFetchResult, an ChartAnalysis) {
@@ -730,7 +730,7 @@ func (e *Engine) RefreshMarketOnly() {
 		}
 		e.mu.Lock()
 		hasPos, _, unPct, posSide := e.positionInfoLocked(tok.Symbol)
-		an := analyzeTokenChart(tok, data, now, prof, hasPos, posSide, unPct)
+		an := analyzeTokenChart(tok, data, now, prof, hasPos, posSide, unPct, 0)
 		e.mu.Unlock()
 		an = e.applyBuyPressure(tok, an, prof)
 		e.mu.Lock()
@@ -814,7 +814,11 @@ func (e *Engine) RunCycle() {
 		e.mu.Lock()
 		e.counters.Analyzed++
 		hasPos, autoPos, unPct, posSide := e.positionInfoLocked(tok.Symbol)
-		an := analyzeTokenChart(tok, data, now, prof, hasPos, posSide, unPct)
+		held := int64(0)
+		if autoPos != nil && autoPos.OpenedAt > 0 {
+			held = now - autoPos.OpenedAt
+		}
+		an := analyzeTokenChart(tok, data, now, prof, hasPos, posSide, unPct, held)
 		e.mu.Unlock()
 		an = e.applyBuyPressure(tok, an, prof)
 		e.mu.Lock()

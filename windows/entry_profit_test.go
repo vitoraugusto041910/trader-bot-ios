@@ -20,7 +20,7 @@ func TestAggressiveEntersNearSupportResistance(t *testing.T) {
 	c5[len(c5)-1].Close = last.Close
 	c5[len(c5)-1].Open = last.Close * 0.999
 
-	agg := AnalyzeForexChart(c1h, c15, c5, now, 0.02, true, profileFor(ProfileAggressive), "", 0, false)
+	agg := AnalyzeForexChart(c1h, c15, c5, now, 0.02, true, profileFor(ProfileAggressive), "", 0, false, 0)
 	if !agg.ShouldBuy && !agg.ShouldShort {
 		t.Fatalf("Arriscado deveria entrar com análise boa mesmo perto de SUP/RES: verdict=%s score=%d rr=%.2f distRes=%.2f reason=%s",
 			agg.Verdict, agg.Score, agg.RRRatio, agg.DistResPct, agg.Reason)
@@ -69,9 +69,9 @@ func TestProfileCautionProgression(t *testing.T) {
 	c5[len(c5)-1].Close = last.Close
 	c5[len(c5)-1].Open = last.Close * 0.999
 
-	agg := AnalyzeForexChart(c1h, c15, c5, now, 0.02, true, profileFor(ProfileAggressive), "", 0, false)
-	med := AnalyzeForexChart(c1h, c15, c5, now, 0.02, true, profileFor(ProfileMedium), "", 0, false)
-	cons := AnalyzeForexChart(c1h, c15, c5, now, 0.02, true, profileFor(ProfileConservative), "", 0, false)
+	agg := AnalyzeForexChart(c1h, c15, c5, now, 0.02, true, profileFor(ProfileAggressive), "", 0, false, 0)
+	med := AnalyzeForexChart(c1h, c15, c5, now, 0.02, true, profileFor(ProfileMedium), "", 0, false, 0)
+	cons := AnalyzeForexChart(c1h, c15, c5, now, 0.02, true, profileFor(ProfileConservative), "", 0, false, 0)
 	if cons.ShouldBuy && !med.ShouldBuy {
 		t.Fatalf("Conservador comprou e Mediano não: cons=%d med=%d", cons.Score, med.Score)
 	}

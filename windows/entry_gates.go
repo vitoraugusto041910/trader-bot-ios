@@ -46,6 +46,57 @@ func srSoftPenalty(prof RiskProfile, distOppositePct float64, forex bool) int {
 	}
 }
 
+const (
+	SellReasonStructureFlipLong  = "🔄 Virada de estrutura (15m/5m) — encerrando LONG contra a tendência"
+	SellReasonStructureFlipShort = "🔄 Virada de estrutura (15m/5m) — encerrando SHORT contra a tendência"
+	structureFlipMinHoldSec      = 150
+)
+
+// hourlyDrag is the score penalty from a lagging 1h trend.
+// A live 15m + momentum reversal reduces that drag so the entry is not stuck just under the threshold.
+func hourlyDrag(prof RiskProfile, reversal bool) int {
+	if !reversal {
+		return 20
+	}
+	switch prof.ID {
+	case ProfileAggressive:
+		return 4
+	case ProfileMedium:
+		return 10
+	default:
+		return 18
+	}
+}
+
+func bullishReversalLive(struct15m string, momBull bool, rsi float64) bool {
+	return struct15m == TrendUp && momBull && rsi > 55
+}
+
+func bearishReversalLive(struct15m string, momBear bool, rsi float64) bool {
+	return struct15m == TrendDown && momBear && rsi < 45
+}
+
+func reversalClearsHourlyVeto(prof RiskProfile, reversal bool) bool {
+	if !reversal {
+		return false
+	}
+	return prof.ID == ProfileAggressive || prof.ID == ProfileMedium
+}
+
+func structureFlipAgainstShort(struct15m string, momBull bool, rsi float64, heldSec int64) bool {
+	if struct15m != TrendUp || !momBull || rsi < 57 {
+		return false
+	}
+	return heldSec >= structureFlipMinHoldSec || rsi >= 60
+}
+
+func structureFlipAgainstLong(struct15m string, momBear bool, rsi float64, heldSec int64) bool {
+	if struct15m != TrendDown || !momBear || rsi > 43 {
+		return false
+	}
+	return heldSec >= structureFlipMinHoldSec || rsi <= 40
+}
+
 func momentumBull(lastClose, lastOpen, ema9, ema21 float64) bool {
 	return lastClose > ema9 && ema9 > ema21 && lastClose > lastOpen
 }

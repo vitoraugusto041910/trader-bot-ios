@@ -111,11 +111,11 @@ func TestSupportResistanceAndRRGate(t *testing.T) {
 	}
 
 	// SUP/RES stay visible, but they no longer hard-block the entry or the reason text.
-	an := AnalyzeChart(c1h, c15, c15, now, 0.15, true, profileFor(ProfileMedium), false, 0)
+	an := AnalyzeChart(c1h, c15, c15, now, 0.15, true, profileFor(ProfileMedium), false, 0, 0)
 	if strings.Contains(an.Reason, "Perto da resistência") || strings.Contains(an.Reason, "1.05x") {
 		t.Fatalf("Mediano não deve bloquear pela linha RES, reason=%s", an.Reason)
 	}
-	agg := AnalyzeChart(c1h, c15, c15, now, 0.15, true, profileFor(ProfileAggressive), false, 0)
+	agg := AnalyzeChart(c1h, c15, c15, now, 0.15, true, profileFor(ProfileAggressive), false, 0, 0)
 	if strings.Contains(agg.Reason, "Perto da resistência") || strings.Contains(agg.Reason, "0.85x") {
 		t.Fatalf("Arriscado não deve bloquear pela linha RES, reason=%s", agg.Reason)
 	}
@@ -220,7 +220,7 @@ func TestChartBuyAndSellDecisions(t *testing.T) {
 	c5[len(c5)-1].High = hi12 * 1.016
 	c5[len(c5)-1].Low = hi12 * 1.007
 
-	anBuy := AnalyzeChart(c1h, c15, c5, now, 0.12, true, profileFor(ProfileMedium), false, 0)
+	anBuy := AnalyzeChart(c1h, c15, c5, now, 0.12, true, profileFor(ProfileMedium), false, 0, 0)
 	if !anBuy.ShouldBuy || anBuy.Verdict != VerdictBuy {
 		t.Fatalf("expected COMPRAR in clean uptrend breakout, got verdict=%s score=%d reason=%s", anBuy.Verdict, anBuy.Score, anBuy.Reason)
 	}
@@ -229,7 +229,7 @@ func TestChartBuyAndSellDecisions(t *testing.T) {
 	}
 
 	// Spread above limit blocks buy
-	anSpread := AnalyzeChart(c1h, c15, c5, now, 0.45, true, profileFor(ProfileMedium), false, 0)
+	anSpread := AnalyzeChart(c1h, c15, c5, now, 0.45, true, profileFor(ProfileMedium), false, 0, 0)
 	if anSpread.ShouldBuy || anSpread.SpreadOK {
 		t.Fatalf("expected spread filter to block buy")
 	}
@@ -237,7 +237,7 @@ func TestChartBuyAndSellDecisions(t *testing.T) {
 	// Open profitable position + exhaustion candle => VENDA (exaustão no gráfico)
 	c15Exh := append([]Candle(nil), c15...)
 	c15Exh[n15-1] = Candle{TS: c15Exh[n15-1].TS, Open: hi12 * 1.015, High: hi12 * 1.060, Low: hi12 * 1.012, Close: hi12 * 1.013, Volume: 1800}
-	anSellExh := AnalyzeChart(c1h, c15Exh, c5, now, 0.12, true, profileFor(ProfileMedium), true, 2.5)
+	anSellExh := AnalyzeChart(c1h, c15Exh, c5, now, 0.12, true, profileFor(ProfileMedium), true, 2.5, 0)
 	if !anSellExh.ShouldSell || anSellExh.Verdict != VerdictSell || anSellExh.SellReason != SellReasonExhaustion {
 		t.Fatalf("expected exhaustion chart sell, got sell=%v verdict=%s reason=%s", anSellExh.ShouldSell, anSellExh.Verdict, anSellExh.SellReason)
 	}
@@ -245,7 +245,7 @@ func TestChartBuyAndSellDecisions(t *testing.T) {
 	// Open losing position + breakdown below support => VENDA (perda de estrutura)
 	c15Bd := append([]Candle(nil), c15...)
 	c15Bd[n15-1] = Candle{TS: c15Bd[n15-1].TS, Open: hi12 * 0.990, High: hi12 * 0.992, Low: hi12 * 0.910, Close: hi12 * 0.920, Volume: 2600}
-	anSellBd := AnalyzeChart(c1h, c15Bd, c5, now, 0.12, true, profileFor(ProfileMedium), true, -1.2)
+	anSellBd := AnalyzeChart(c1h, c15Bd, c5, now, 0.12, true, profileFor(ProfileMedium), true, -1.2, 0)
 	if !anSellBd.ShouldSell || anSellBd.Verdict != VerdictSell || anSellBd.SellReason != SellReasonBreakdown {
 		t.Fatalf("expected breakdown chart sell, got sell=%v verdict=%s reason=%s", anSellBd.ShouldSell, anSellBd.Verdict, anSellBd.SellReason)
 	}
@@ -258,7 +258,7 @@ func TestDowntrendBlocksBuy(t *testing.T) {
 	c5 := genTrendCandles(40, now-40*300, 300, 1.2, -0.002, 0.004, 500)
 
 	for _, pid := range []string{ProfileConservative, ProfileMedium, ProfileAggressive} {
-		an := AnalyzeChart(c1h, c15, c5, now, 0.10, true, profileFor(pid), false, 0)
+		an := AnalyzeChart(c1h, c15, c5, now, 0.10, true, profileFor(pid), false, 0, 0)
 		if an.ShouldBuy {
 			t.Fatalf("profile %s should not buy in 1h+15m downtrend (score=%d, reason=%s)", pid, an.Score, an.Reason)
 		}
@@ -305,9 +305,9 @@ func TestProfileScoreThresholds(t *testing.T) {
 	c1h[30].High = 1.60
 	c1h[30].Close = 1.48
 
-	anCons := AnalyzeChart(c1h, c15, c5, now, 0.10, true, profileFor(ProfileConservative), false, 0)
-	anMed := AnalyzeChart(c1h, c15, c5, now, 0.10, true, profileFor(ProfileMedium), false, 0)
-	anAgg := AnalyzeChart(c1h, c15, c5, now, 0.10, true, profileFor(ProfileAggressive), false, 0)
+	anCons := AnalyzeChart(c1h, c15, c5, now, 0.10, true, profileFor(ProfileConservative), false, 0, 0)
+	anMed := AnalyzeChart(c1h, c15, c5, now, 0.10, true, profileFor(ProfileMedium), false, 0, 0)
+	anAgg := AnalyzeChart(c1h, c15, c5, now, 0.10, true, profileFor(ProfileAggressive), false, 0, 0)
 
 	if anCons.Score < 56 {
 		t.Fatalf("unexpectedly low score: %d", anCons.Score)

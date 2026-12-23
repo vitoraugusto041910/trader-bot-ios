@@ -1,7 +1,7 @@
 {
-  "version": "4.3.2",
-  "notes": "v4.3.2: XAUUSD, velas, fill e equity passam a espelhar a Capital.com.",
+  "version": "4.3.3",
+  "notes": "v4.3.3: a virada de 15m/5m deixa de ficar presa no 1h atrasado e fecha a posição contra a nova estrutura.",
   "ios_html_url": "https://raw.githubusercontent.com/vitoraugusto041910/trader-bot-ios/main/TraderBot/Resources/index.html",
   "windows_exe_url": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/SolanaTrader.exe",
-  "updated_at": "2026-12-23T16:20:00-03:00"
+  "updated_at": "2026-12-23T17:55:00-03:00"
 }

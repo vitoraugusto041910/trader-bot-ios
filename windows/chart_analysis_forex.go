@@ -294,6 +294,7 @@ func AnalyzeForexChart(
 	posSide string,
 	unrealizedPct float64,
 	forexClosed bool,
+	heldSec int64,
 ) ChartAnalysis {
 	c1h := closedCandles(raw1h, 3600, now)
 	c15m := closedCandles(raw15m, 900, now)
@@ -411,7 +412,7 @@ func AnalyzeForexChart(
 			longScore += 2
 		}
 	case TrendDown:
-		longScore -= 20
+		longScore -= hourlyDrag(prof, bullishReversalLive(struct15m, momentumBull(last5.Close, last5.Open, ema9_5, ema21_5), rsi15))
 	}
 	switch struct15m {
 	case TrendUp:
@@ -480,7 +481,7 @@ func AnalyzeForexChart(
 			shortScore += 2
 		}
 	case TrendUp:
-		shortScore -= 20
+		shortScore -= hourlyDrag(prof, bearishReversalLive(struct15m, momentumBear(last5.Close, last5.Open, ema9_5, ema21_5), rsi15))
 	}
 	switch struct15m {
 	case TrendDown:
@@ -549,7 +550,11 @@ func AnalyzeForexChart(
 		out.TPPct = takeProfitPct(longSL, prof)
 		out.RRRatio = longRR
 
-		if unrealizedPct >= 1.5 {
+		if structureFlipAgainstLong(struct15m, momentumBear(last5.Close, last5.Open, ema9_5, ema21_5), rsi15, heldSec) {
+			out.ShouldSell = true
+			out.SellReason = SellReasonStructureFlipLong
+		}
+		if !out.ShouldSell && unrealizedPct >= 1.5 {
 			if pattern == PatternExhaustion || pattern == PatternRejectRes ||
 				(rsi15 >= 78.0 && bearBar) ||
 				(out.DistResPct <= 0.25 && (rsi15 >= 70.0 || bearPat)) {
@@ -566,7 +571,11 @@ func AnalyzeForexChart(
 		}
 		if out.ShouldSell {
 			out.Verdict = VerdictSell
-			out.Reason = fmt.Sprintf("%s · 1h %s · RSI %.0f · encerrando LONG", out.SellReason, trend1h, rsi15)
+			if out.SellReason == SellReasonStructureFlipLong {
+				out.Reason = SellReasonStructureFlipLong
+			} else {
+				out.Reason = fmt.Sprintf("%s · 1h %s · RSI %.0f · encerrando LONG", out.SellReason, trend1h, rsi15)
+			}
 		} else {
 			out.Verdict = VerdictHold
 			out.Reason = fmt.Sprintf("Mantendo LONG · 1h %s · 15m %s · RSI %.0f · nota %d/100", trend1h, struct15m, rsi15, out.Score)
@@ -581,7 +590,11 @@ func AnalyzeForexChart(
 		out.TPPct = takeProfitPct(shortSL, prof)
 		out.RRRatio = shortRR
 
-		if unrealizedPct >= 1.5 {
+		if structureFlipAgainstShort(struct15m, momentumBull(last5.Close, last5.Open, ema9_5, ema21_5), rsi15, heldSec) {
+			out.ShouldSell = true
+			out.SellReason = SellReasonStructureFlipShort
+		}
+		if !out.ShouldSell && unrealizedPct >= 1.5 {
 			if pattern == PatternExhaustionLow || pattern == PatternRejectSupp ||
 				(rsi15 <= 24.0 && bullBar) ||
 				(out.DistSuppPct <= 0.25 && (rsi15 <= 30.0 || bullPat)) {
@@ -599,7 +612,11 @@ func AnalyzeForexChart(
 		}
 		if out.ShouldSell {
 			out.Verdict = VerdictClose
-			out.Reason = fmt.Sprintf("%s · 1h %s · RSI %.0f · encerrando SHORT", out.SellReason, trend1h, rsi15)
+			if out.SellReason == SellReasonStructureFlipShort {
+				out.Reason = SellReasonStructureFlipShort
+			} else {
+				out.Reason = fmt.Sprintf("%s · 1h %s · RSI %.0f · encerrando SHORT", out.SellReason, trend1h, rsi15)
+			}
 		} else {
 			out.Verdict = VerdictHold
 			out.Reason = fmt.Sprintf("Mantendo SHORT · 1h %s · 15m %s · RSI %.0f · nota %d/100", trend1h, struct15m, rsi15, out.Score)
@@ -617,7 +634,7 @@ func AnalyzeForexChart(
 		longScore >= prof.MinBuyScore &&
 		rsi15 <= prof.MaxRSI &&
 		!bearPat &&
-		(trend1h != TrendDown || counterLongOK) &&
+		(trend1h != TrendDown || counterLongOK || reversalClearsHourlyVeto(prof, bullishReversalLive(struct15m, momBull, rsi15))) &&
 		profileConfirmsLong(prof, trend1h, struct15m, momBull, momBear)
 
 	counterShortOK := prof.AllowCounterTrend &&
@@ -627,7 +644,7 @@ func AnalyzeForexChart(
 		shortScore >= prof.MinBuyScore &&
 		rsi15 >= prof.MinShortRSI &&
 		!bullPat &&
-		(trend1h != TrendUp || counterShortOK) &&
+		(trend1h != TrendUp || counterShortOK || reversalClearsHourlyVeto(prof, bearishReversalLive(struct15m, momBear, rsi15))) &&
 		profileConfirmsShort(prof, trend1h, struct15m, momBull, momBear)
 
 	if canBuy && (!canShort || longScore >= shortScore) {

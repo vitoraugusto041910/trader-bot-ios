@@ -97,7 +97,7 @@ func TestForexAnalyzeChartLongAndShort(t *testing.T) {
 	c5Up[len(c5Up)-1].Close = last15.Close
 	c5Up[len(c5Up)-1].Open = last15.Close * 0.999
 
-	anUp := AnalyzeForexChart(c1hUp, c15Up, c5Up, now, 0.02, true, prof, "", 0, false)
+	anUp := AnalyzeForexChart(c1hUp, c15Up, c5Up, now, 0.02, true, prof, "", 0, false, 0)
 	if !anUp.ShouldBuy || anUp.Direction != SideLong || anUp.Verdict != VerdictBuy {
 		t.Fatalf("expected LONG buy in uptrend, got verdict=%s dir=%s score=%d rr=%.2f rsi=%.1f reason=%s",
 			anUp.Verdict, anUp.Direction, anUp.Score, anUp.RRRatio, anUp.RSI15m, anUp.Reason)
@@ -116,21 +116,21 @@ func TestForexAnalyzeChartLongAndShort(t *testing.T) {
 	c5Dn[len(c5Dn)-1].Close = last15Dn.Close
 	c5Dn[len(c5Dn)-1].Open = last15Dn.Close * 1.001
 
-	anDn := AnalyzeForexChart(c1hDn, c15Dn, c5Dn, now, 0.02, true, prof, "", 0, false)
+	anDn := AnalyzeForexChart(c1hDn, c15Dn, c5Dn, now, 0.02, true, prof, "", 0, false, 0)
 	if !anDn.ShouldShort || anDn.Direction != SideShort || anDn.Verdict != VerdictShort {
 		t.Fatalf("expected SHORT in downtrend, got verdict=%s dir=%s score=%d rr=%.2f rsi=%.1f reason=%s",
 			anDn.Verdict, anDn.Direction, anDn.Score, anDn.RRRatio, anDn.RSI15m, anDn.Reason)
 	}
 
 	// 3. Weekend closure -> AGUARDAR, no entries
-	anWknd := AnalyzeForexChart(c1hUp, c15Up, c5Up, now, 0.02, true, prof, "", 0, true)
+	anWknd := AnalyzeForexChart(c1hUp, c15Up, c5Up, now, 0.02, true, prof, "", 0, true, 0)
 	if anWknd.ShouldBuy || anWknd.ShouldShort || !anWknd.ForexClosed || anWknd.Verdict != VerdictWait {
 		t.Fatalf("expected weekend block, got verdict=%s buy=%v short=%v closed=%v",
 			anWknd.Verdict, anWknd.ShouldBuy, anWknd.ShouldShort, anWknd.ForexClosed)
 	}
 
 	// 4. SHORT exit on bullish breakout
-	anShortExit := AnalyzeForexChart(c1hUp, c15Up, c5Up, now, 0.02, true, prof, SideShort, -1.5, false)
+	anShortExit := AnalyzeForexChart(c1hUp, c15Up, c5Up, now, 0.02, true, prof, SideShort, -1.5, false, 0)
 	if !anShortExit.ShouldSell || anShortExit.Verdict != VerdictClose {
 		t.Fatalf("expected SHORT close on bullish breakout, got verdict=%s sell=%v reason=%s",
 			anShortExit.Verdict, anShortExit.ShouldSell, anShortExit.Reason)
@@ -348,7 +348,7 @@ func TestXAUUSDRegimeBacktest(t *testing.T) {
 			sub15[i-1].High = sub15[i-1].Close * 1.0005
 			sub15[i-1].Volume = 110000
 		}
-		an := AnalyzeForexChart(c1hUp[:i], sub15, c5Up[:i], sub15[i-1].TS+1000, 0.02, true, prof, "", 0, false)
+		an := AnalyzeForexChart(c1hUp[:i], sub15, c5Up[:i], sub15[i-1].TS+1000, 0.02, true, prof, "", 0, false, 0)
 		if an.ShouldBuy {
 			upLongs++
 		}
@@ -374,7 +374,7 @@ func TestXAUUSDRegimeBacktest(t *testing.T) {
 			sub15[i-1].Low = sub15[i-1].Close * 0.9995
 			sub15[i-1].Volume = 110000
 		}
-		an := AnalyzeForexChart(c1hDn[:i], sub15, c5Dn[:i], sub15[i-1].TS+1000, 0.02, true, prof, "", 0, false)
+		an := AnalyzeForexChart(c1hDn[:i], sub15, c5Dn[:i], sub15[i-1].TS+1000, 0.02, true, prof, "", 0, false, 0)
 		if an.ShouldBuy {
 			dnLongs++
 		}
@@ -394,7 +394,7 @@ func TestXAUUSDRegimeBacktest(t *testing.T) {
 		n := 0
 		p := profileFor(pid)
 		for i := 55; i < 78; i++ {
-			an := AnalyzeForexChart(c1hCh[:i], c15Ch[:i], c5Ch[:i], c15Ch[i-1].TS+1000, 0.02, true, p, "", 0, false)
+			an := AnalyzeForexChart(c1hCh[:i], c15Ch[:i], c5Ch[:i], c15Ch[i-1].TS+1000, 0.02, true, p, "", 0, false, 0)
 			if strings.Contains(an.Reason, "Perto da resistência") || strings.Contains(an.Reason, "Perto do suporte") {
 				t.Fatalf("%s ainda bloqueia por SUP/RES: %s", pid, an.Reason)
 			}
@@ -555,7 +555,7 @@ func TestXAUUSDLiveDataSource(t *testing.T) {
 	if err != nil || len(c5) < 25 {
 		t.Fatalf("GetXAUCandles 5m failed: err=%v len=%d", err, len(c5))
 	}
-	an := AnalyzeForexChart(c1h, c15, c5, nowUnix(), q.SpreadPct, true, profileFor(ProfileMedium), "", 0, isForexMarketClosed(nowUnix()))
+	an := AnalyzeForexChart(c1h, c15, c5, nowUnix(), q.SpreadPct, true, profileFor(ProfileMedium), "", 0, isForexMarketClosed(nowUnix()), 0)
 	t.Logf("LIVE XAUUSD OK: source=%s bid=%.2f ask=%.2f mid=%.2f spread=%.3f%% | candles(1h=%d,15m=%d,5m=%d) | analysis=%s score=%d (%s)",
 		q.Source, q.Bid, q.Ask, q.Mid, q.SpreadPct, len(c1h), len(c15), len(c5), an.Verdict, an.Score, an.Reason)
 }

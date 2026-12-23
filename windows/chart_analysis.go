@@ -423,6 +423,7 @@ func AnalyzeChart(
 	prof RiskProfile,
 	hasPos bool,
 	unrealizedPct float64,
+	heldSec int64,
 ) ChartAnalysis {
 	c1h := closedCandles(raw1h, 3600, now)
 	c15m := closedCandles(raw15m, 900, now)
@@ -527,7 +528,7 @@ func AnalyzeChart(
 			score += 2
 		}
 	case TrendDown:
-		score -= 20
+		score -= hourlyDrag(prof, bullishReversalLive(struct15m, momentumBull(last5.Close, last5.Open, ema9_5, ema21_5), rsi15))
 	}
 
 	// 15m structure (-14..+14)
@@ -622,6 +623,10 @@ func AnalyzeChart(
 				out.SellReason = SellReasonBreakdown
 			}
 		}
+		if !out.ShouldSell && structureFlipAgainstLong(struct15m, momentumBear(last5.Close, last5.Open, ema9_5, ema21_5), rsi15, heldSec) {
+			out.ShouldSell = true
+			out.SellReason = SellReasonStructureFlipLong
+		}
 	}
 
 	// 9. Chart-Based BUY Gate
@@ -632,7 +637,7 @@ func AnalyzeChart(
 		rsi15 <= 38.0 &&
 		out.Score >= prof.MinBuyScore+12
 
-	trendAllowsBuy := trend1h != TrendDown || counterTrendOK
+	trendAllowsBuy := trend1h != TrendDown || counterTrendOK || reversalClearsHourlyVeto(prof, bullishReversalLive(struct15m, momentumBull(last5.Close, last5.Open, ema9_5, ema21_5), rsi15))
 	momBull := momentumBull(last5.Close, last5.Open, ema9_5, ema21_5)
 	momBear := momentumBear(last5.Close, last5.Open, ema9_5, ema21_5)
 
@@ -650,7 +655,9 @@ func AnalyzeChart(
 	if hasPos {
 		if out.ShouldSell {
 			out.Verdict = VerdictSell
-			if out.SellReason == SellReasonExhaustion {
+			if out.SellReason == SellReasonStructureFlipLong {
+				out.Reason = SellReasonStructureFlipLong
+			} else if out.SellReason == SellReasonExhaustion {
 				out.Reason = fmt.Sprintf("%s perto da resistência · RSI %.0f · travando lucro", patternOrDefault(pattern, "Exaustão"), rsi15)
 			} else {
 				out.Reason = fmt.Sprintf("Perda de estrutura (1h %s · 15m %s) · vol %.1fx · protegendo saldo", trend1h, struct15m, volRatio15)
