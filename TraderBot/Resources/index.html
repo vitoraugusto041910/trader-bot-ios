@@ -663,7 +663,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v4.3.0</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v4.3.1</span>
       <span class="pill-paper" id="modePill">PAPER</span>
     </div>
     <div class="top-right">
@@ -997,6 +997,89 @@
   function normalizeProfile(p) { return validProfile(p) ? p : DEFAULT_PROFILE; }
   function profileFor(p) { return RISK_PROFILES[normalizeProfile(p)]; }
   function profileTag(tag, p) { return tag + " · " + profileFor(p).abbr; }
+  function rewardMultiple(p) {
+    if (p.id === "aggressive") return 1.6;
+    if (p.id === "conservative") return 2.2;
+    return 2.0;
+  }
+  function atrStopPct(atrPct, p, forex) {
+    var minPct = forex ? p.forex_sl_min_pct : p.sl_min_pct;
+    var maxPct = forex ? p.forex_sl_max_pct : p.sl_max_pct;
+    return round2(clampF(atrPct * p.atr_mult, minPct, maxPct));
+  }
+  function takeProfitPct(slPct, p) { return slPct > 0 ? round2(slPct * rewardMultiple(p)) : 0; }
+  function srSoftPenalty(p, distOppositePct, forex) {
+    var near = forex ? 0.28 : 0.80;
+    if (!(distOppositePct > 0) || distOppositePct >= near) return 0;
+    if (p.id === "aggressive") return 2;
+    if (p.id === "conservative") return 12;
+    return 6;
+  }
+  function momentumBull(close, open, ema9, ema21) { return close > ema9 && ema9 > ema21 && close > open; }
+  function momentumBear(close, open, ema9, ema21) { return close < ema9 && ema9 < ema21 && close < open; }
+  function profileConfirmsLong(p, trend1h, struct15m, momBull, momBear) {
+    if (p.id === "aggressive") return true;
+    if (p.id === "conservative") return trend1h === TREND_UP && struct15m === TREND_UP && momBull;
+    if (struct15m === TREND_DOWN || momBear) return false;
+    return trend1h === TREND_UP || struct15m === TREND_UP || momBull;
+  }
+  function profileConfirmsShort(p, trend1h, struct15m, momBull, momBear) {
+    if (p.id === "aggressive") return true;
+    if (p.id === "conservative") return trend1h === TREND_DOWN && struct15m === TREND_DOWN && momBear;
+    if (struct15m === TREND_UP || momBull) return false;
+    return trend1h === TREND_DOWN || struct15m === TREND_DOWN || momBear;
+  }
+  function applyProfitLockJS(pos, pattern, support, resistance) {
+    if (!pos || !(pos.entry_price > 0)) return "";
+    var short = pos.side === "SHORT";
+    var peak = pos.peak_price || pos.entry_price;
+    var peakMove = short ? (pos.entry_price - peak) : (peak - pos.entry_price);
+    var tpDist = 0;
+    if (pos.take_profit > 0) tpDist = Math.abs(pos.take_profit - pos.entry_price);
+    else if (pos.stop_loss > 0 && !pos.breakeven_locked) tpDist = Math.abs(pos.entry_price - pos.stop_loss) * 2;
+    else if (pos.trail_act_pct > 0) tpDist = pos.entry_price * pos.trail_act_pct / 100 * 2;
+    if (!(tpDist > 0) || !(peakMove > 0)) return "";
+    var progress = peakMove / tpDist;
+    var msg = "";
+    var buf = pos.entry_price * ((pos.asset_class === "forex" || pos.symbol === "XAUUSD") ? 0.0004 : 0.0012);
+    function tighten(candidate) {
+      if (!(candidate > 0)) return false;
+      if (short) {
+        if (!pos.stop_loss || candidate < pos.stop_loss) { pos.stop_loss = candidate; return true; }
+        return false;
+      }
+      if (candidate > pos.stop_loss) { pos.stop_loss = candidate; return true; }
+      return false;
+    }
+    if (!pos.breakeven_locked && progress + 1e-9 >= 0.38) {
+      var be = short ? pos.entry_price - buf : pos.entry_price + buf;
+      if (tighten(be) || (short ? pos.stop_loss <= pos.entry_price - buf : pos.stop_loss >= pos.entry_price + buf)) {
+        pos.breakeven_locked = true;
+        pos.trailing_active = true;
+        msg = "🔒 Stop movido para breakeven";
+      }
+    }
+    var px = pos.current_price || peak;
+    var nearOpp = false;
+    if (short && support > 0 && px > 0) nearOpp = (px - support) / px * 100 <= 0.35;
+    if (!short && resistance > 0 && px > 0) nearOpp = (resistance - px) / px * 100 <= 0.35;
+    var lockFrac = 0;
+    if (progress + 1e-9 >= 0.60 || (nearOpp && progress + 1e-9 >= 0.38)) lockFrac = 0.60;
+    var reversal = short
+      ? (pattern === "Engolfo de alta" || pattern === "Rompimento c/ volume" || pattern === "Rejeição no suporte")
+      : (pattern === "Engolfo de baixa" || pattern === "Exaustão no topo" || pattern === "Rejeição na resistência" || pattern === "Perda de estrutura");
+    if (reversal && 0.75 > lockFrac) lockFrac = 0.75;
+    if (lockFrac > 0) {
+      var want = short ? pos.entry_price - peakMove * lockFrac : pos.entry_price + peakMove * lockFrac;
+      var moved = tighten(want);
+      pos.trailing_active = true;
+      if (moved) {
+        pos.profit_trail_locked = true;
+        msg = "🔒 Trailing de lucro · stop travando " + Math.round(lockFrac * 100) + "% do pico";
+      }
+    }
+    return msg;
+  }
   function positionSizeUSD(equity, cash, p) {
     var size = equity * p.size_pct / 100;
     if (size < MIN_ORDER_USD) size = MIN_ORDER_USD;
@@ -2022,14 +2105,9 @@
     out.atr_15m_pct = round2(atr15Pct);
     out.vol_ratio = round2(volRatio15);
 
-    var atrSL = atr15Pct * p.atr_mult;
-    var slPct = atrSL;
-    if (out.dist_supp_pct > 0.5 && out.dist_supp_pct < p.sl_max_pct) {
-      var suppSL = out.dist_supp_pct + 0.45;
-      if (suppSL > slPct) slPct = suppSL;
-    }
-    slPct = round2(clampF(slPct, p.sl_min_pct, p.sl_max_pct));
+    var slPct = atrStopPct(atr15Pct, p, false);
     out.sl_pct = slPct;
+    out.tp_pct = takeProfitPct(slPct, p);
     if (slPct > 0) out.rr_ratio = round2(out.dist_res_pct / slPct);
 
     var pattern = detectCandlePattern(c15m, use5m, sr.support, out.dist_supp_pct, out.dist_res_pct, t15.ema9, t15.ema21, rsi15, volRatio15);
@@ -2066,10 +2144,9 @@
     else if (volRatio15 < 0.55) score -= 5;
     else if (volRatio15 >= 1.4 && bearBar) score -= 6;
 
-    if (out.dist_res_pct < 0.7) score -= 14;
-    else if (out.rr_ratio < p.min_rr) score -= 10;
-    else if (out.rr_ratio >= 2.0) score += 10;
-    else if (out.rr_ratio >= p.min_rr) score += 5;
+    score -= srSoftPenalty(p, out.dist_res_pct, false);
+    if (out.rr_ratio >= 2.0) score += 6;
+    else if (out.rr_ratio >= 1.2) score += 3;
     if (out.dist_supp_pct <= 1.8 && t1.trend !== TREND_DOWN) score += 4;
 
     out.score = clampInt(score, 0, 100);
@@ -2093,7 +2170,9 @@
     var counterTrendOK = p.allow_counter_trend && isBullishReversalPattern(pattern) && out.dist_supp_pct <= 2.2 && rsi15 <= 38.0 && out.score >= p.min_buy_score + 12;
     var trendAllowsBuy = t1.trend !== TREND_DOWN || counterTrendOK;
 
-    if (!hasPos && out.spread_ok && out.score >= p.min_buy_score && rsi15 <= p.max_rsi && out.rr_ratio >= p.min_rr && !bearPat && trendAllowsBuy) {
+    var momBullSpot = momentumBull(last5.close, last5.open, ema9_5, ema21_5);
+    var momBearSpot = momentumBear(last5.close, last5.open, ema9_5, ema21_5);
+    if (!hasPos && out.spread_ok && out.score >= p.min_buy_score && rsi15 <= p.max_rsi && !bearPat && trendAllowsBuy && profileConfirmsLong(p, t1.trend, t15.trend, momBullSpot, momBearSpot)) {
       out.should_buy = true;
     }
 
@@ -2135,11 +2214,6 @@
     if (rsi15 > p.max_rsi) {
       out.verdict = VERDICT_WAIT;
       out.reason = "RSI " + rsi15.toFixed(0) + " esticado (máx " + p.max_rsi.toFixed(0) + ") — aguardando recuo";
-      return out;
-    }
-    if (out.rr_ratio < p.min_rr) {
-      out.verdict = VERDICT_WAIT;
-      out.reason = "Perto da resistência (R:R " + out.rr_ratio.toFixed(2) + "x < " + p.min_rr.toFixed(2) + "x) — aguardando rompimento ou recuo";
       return out;
     }
     if (pattern === PAT_EXHAUSTION) {
@@ -2346,20 +2420,8 @@
     var pattern = detectForexCandlePattern(c15m, use5m, sr.support, sr.resistance, out.dist_supp_pct, out.dist_res_pct, t15.ema9, t15.ema21, rsi15, volRatio15);
     out.pattern = pattern;
 
-    var atrSL = atr15Pct * prof.atr_mult;
-    var longSL = atrSL;
-    if (out.dist_supp_pct > 0.15 && out.dist_supp_pct < prof.forex_sl_max_pct) {
-      var sSL = out.dist_supp_pct + 0.12;
-      if (sSL > longSL) longSL = sSL;
-    }
-    longSL = round2(clampF(longSL, prof.forex_sl_min_pct, prof.forex_sl_max_pct));
-
-    var shortSL = atrSL;
-    if (out.dist_res_pct > 0.15 && out.dist_res_pct < prof.forex_sl_max_pct) {
-      var rSL = out.dist_res_pct + 0.12;
-      if (rSL > shortSL) shortSL = rSL;
-    }
-    shortSL = round2(clampF(shortSL, prof.forex_sl_min_pct, prof.forex_sl_max_pct));
+    var longSL = atrStopPct(atr15Pct, prof, true);
+    var shortSL = longSL;
 
     var longRR = longSL > 0 ? round2(out.dist_res_pct / longSL) : 0;
     var shortRR = shortSL > 0 ? round2(out.dist_supp_pct / shortSL) : 0;
@@ -2396,10 +2458,9 @@
     else if (volRatio15 >= 1.2 && bullBar) longScore += 5;
     else if (volRatio15 < 0.55) longScore -= 5;
     else if (volRatio15 >= 1.4 && bearBar) longScore -= 6;
-    if (out.dist_res_pct < 0.25) longScore -= 14;
-    else if (longRR < prof.min_rr) longScore -= 10;
-    else if (longRR >= 2.0) longScore += 10;
-    else if (longRR >= prof.min_rr) longScore += 5;
+    longScore -= srSoftPenalty(prof, out.dist_res_pct, true);
+    if (longRR >= 2.0) longScore += 6;
+    else if (longRR >= 1.2) longScore += 3;
     if (out.dist_supp_pct <= 0.75 && t1.trend !== TREND_DOWN) longScore += 4;
     longScore = clampInt(longScore, 0, 100);
 
@@ -2425,16 +2486,15 @@
     else if (volRatio15 >= 1.2 && bearBar) shortScore += 5;
     else if (volRatio15 < 0.55) shortScore -= 5;
     else if (volRatio15 >= 1.4 && bullBar) shortScore -= 6;
-    if (out.dist_supp_pct < 0.25) shortScore -= 14;
-    else if (shortRR < prof.min_rr) shortScore -= 10;
-    else if (shortRR >= 2.0) shortScore += 10;
-    else if (shortRR >= prof.min_rr) shortScore += 5;
+    shortScore -= srSoftPenalty(prof, out.dist_supp_pct, true);
+    if (shortRR >= 2.0) shortScore += 6;
+    else if (shortRR >= 1.2) shortScore += 3;
     if (out.dist_res_pct <= 0.75 && t1.trend !== TREND_UP) shortScore += 4;
     shortScore = clampInt(shortScore, 0, 100);
     out.short_score = shortScore;
 
     if (posSide === "LONG") {
-      out.direction = "LONG"; out.score = longScore; out.sl_pct = longSL; out.tp_pct = round2(longSL * 2.0); out.rr_ratio = longRR;
+      out.direction = "LONG"; out.score = longScore; out.sl_pct = longSL; out.tp_pct = takeProfitPct(longSL, prof); out.rr_ratio = longRR;
       if (unrealizedPct >= 1.5) {
         if (pattern === PATTERN_EXHAUSTION || pattern === PATTERN_REJECT_RES || (rsi15 >= 78.0 && bearBar) || (out.dist_res_pct <= 0.25 && (rsi15 >= 70.0 || bearPat))) {
           out.should_sell = true; out.sell_reason = SELL_REASON_EXHAUSTION;
@@ -2453,7 +2513,7 @@
     }
 
     if (posSide === "SHORT") {
-      out.direction = "SHORT"; out.score = shortScore; out.sl_pct = shortSL; out.tp_pct = round2(shortSL * 2.0); out.rr_ratio = shortRR;
+      out.direction = "SHORT"; out.score = shortScore; out.sl_pct = shortSL; out.tp_pct = takeProfitPct(shortSL, prof); out.rr_ratio = shortRR;
       if (unrealizedPct >= 1.5) {
         if (pattern === PATTERN_EXHAUSTION_LOW || pattern === PATTERN_REJECT_SUPP || (rsi15 <= 24.0 && bullBar) || (out.dist_supp_pct <= 0.25 && (rsi15 <= 30.0 || bullPat))) {
           out.should_sell = true; out.sell_reason = SELL_REASON_BOTTOM_EXHAUSTION;
@@ -2472,19 +2532,21 @@
     }
 
     var counterLongOK = prof.allow_counter_trend && (pattern === PATTERN_ENGULF_BULL || pattern === PATTERN_REJECT_SUPP || pattern === PATTERN_EXHAUSTION_LOW) && out.dist_supp_pct <= 0.9 && rsi15 <= 36.0 && longScore >= prof.min_buy_score + 12;
-    var canBuy = out.spread_ok && longScore >= prof.min_buy_score && rsi15 <= prof.max_rsi && longRR >= prof.min_rr && !bearPat && (t1.trend !== TREND_DOWN || counterLongOK);
+    var momBullFx = momentumBull(last5.close, last5.open, ema9_5, ema21_5);
+    var momBearFx = momentumBear(last5.close, last5.open, ema9_5, ema21_5);
+    var canBuy = out.spread_ok && longScore >= prof.min_buy_score && rsi15 <= prof.max_rsi && !bearPat && (t1.trend !== TREND_DOWN || counterLongOK) && profileConfirmsLong(prof, t1.trend, t15.trend, momBullFx, momBearFx);
 
     var counterShortOK = prof.allow_counter_trend && (pattern === PATTERN_ENGULF_BEAR || pattern === PATTERN_REJECT_RES || pattern === PATTERN_EXHAUSTION) && out.dist_res_pct <= 0.9 && rsi15 >= 64.0 && shortScore >= prof.min_buy_score + 12;
-    var canShort = out.spread_ok && shortScore >= prof.min_buy_score && rsi15 >= prof.min_short_rsi && shortRR >= prof.min_rr && !bullPat && (t1.trend !== TREND_UP || counterShortOK);
+    var canShort = out.spread_ok && shortScore >= prof.min_buy_score && rsi15 >= prof.min_short_rsi && !bullPat && (t1.trend !== TREND_UP || counterShortOK) && profileConfirmsShort(prof, t1.trend, t15.trend, momBullFx, momBearFx);
 
     if (canBuy && (!canShort || longScore >= shortScore)) {
-      out.should_buy = true; out.direction = "LONG"; out.score = longScore; out.sl_pct = longSL; out.tp_pct = round2(longSL * 2.0); out.rr_ratio = longRR;
+      out.should_buy = true; out.direction = "LONG"; out.score = longScore; out.sl_pct = longSL; out.tp_pct = takeProfitPct(longSL, prof); out.rr_ratio = longRR;
       out.verdict = VERDICT_BUY;
       out.reason = "LONG · " + t1.trend + " no 1h + " + (pattern && pattern !== PATTERN_NONE ? pattern : "Força compradora") + " · RSI " + rsi15.toFixed(0) + " · vol " + volRatio15.toFixed(1) + "x · R:R " + longRR.toFixed(2) + "x";
       return out;
     }
     if (canShort) {
-      out.should_short = true; out.direction = "SHORT"; out.score = shortScore; out.sl_pct = shortSL; out.tp_pct = round2(shortSL * 2.0); out.rr_ratio = shortRR;
+      out.should_short = true; out.direction = "SHORT"; out.score = shortScore; out.sl_pct = shortSL; out.tp_pct = takeProfitPct(shortSL, prof); out.rr_ratio = shortRR;
       out.verdict = VERDICT_SHORT;
       out.reason = "SHORT · " + t1.trend + " no 1h + " + (pattern && pattern !== PATTERN_NONE ? pattern : "Força vendedora") + " · RSI " + rsi15.toFixed(0) + " · vol " + volRatio15.toFixed(1) + "x · R:R " + shortRR.toFixed(2) + "x";
       return out;
@@ -2492,9 +2554,9 @@
 
     var preferShort = shortScore > longScore || (shortScore === longScore && t1.trend === TREND_DOWN);
     if (preferShort) {
-      out.direction = "SHORT"; out.score = shortScore; out.sl_pct = shortSL; out.tp_pct = round2(shortSL * 2.0); out.rr_ratio = shortRR;
+      out.direction = "SHORT"; out.score = shortScore; out.sl_pct = shortSL; out.tp_pct = takeProfitPct(shortSL, prof); out.rr_ratio = shortRR;
     } else {
-      out.direction = "LONG"; out.score = longScore; out.sl_pct = longSL; out.tp_pct = round2(longSL * 2.0); out.rr_ratio = longRR;
+      out.direction = "LONG"; out.score = longScore; out.sl_pct = longSL; out.tp_pct = takeProfitPct(longSL, prof); out.rr_ratio = longRR;
     }
 
     if (!out.spread_ok) {
@@ -2504,14 +2566,12 @@
     }
     if (preferShort) {
       if (rsi15 < prof.min_short_rsi) { out.verdict = VERDICT_WAIT; out.reason = "RSI " + rsi15.toFixed(0) + " sobrevendido (mín. " + prof.min_short_rsi.toFixed(0) + " p/ SHORT) — aguardando repique"; return out; }
-      if (shortRR < prof.min_rr) { out.verdict = VERDICT_WAIT; out.reason = "Perto do suporte p/ SHORT (R:R " + shortRR.toFixed(2) + "x < " + prof.min_rr.toFixed(2) + "x) — aguardando recuo"; return out; }
       if (bullPat) { out.verdict = VERDICT_WAIT; out.reason = "Viés SHORT (" + out.score + "/100), mas padrão " + pattern + " no curto prazo — aguardando confirmação"; return out; }
       if (out.score <= 35) { out.verdict = VERDICT_AVOID; out.reason = "Gráfico indefinido (" + out.score + "/100 · 1h " + t1.trend + " · 15m " + t15.trend + ") — aguardando direção"; return out; }
       out.verdict = VERDICT_WAIT; out.reason = "Viés SHORT · 1h " + t1.trend + " · 15m " + t15.trend + " · nota " + out.score + "/100 (mín. " + prof.min_buy_score + ") — aguardando gatilho";
       return out;
     }
     if (rsi15 > prof.max_rsi) { out.verdict = VERDICT_WAIT; out.reason = "RSI " + rsi15.toFixed(0) + " esticado (máx " + prof.max_rsi.toFixed(0) + " p/ LONG) — aguardando recuo"; return out; }
-    if (longRR < prof.min_rr) { out.verdict = VERDICT_WAIT; out.reason = "Perto da resistência p/ LONG (R:R " + longRR.toFixed(2) + "x < " + prof.min_rr.toFixed(2) + "x) — aguardando rompimento"; return out; }
     if (bearPat) { out.verdict = VERDICT_WAIT; out.reason = "Viés LONG (" + out.score + "/100), mas padrão " + pattern + " no curto prazo — aguardando confirmação"; return out; }
     if (out.score <= 35) { out.verdict = VERDICT_AVOID; out.reason = "Gráfico indefinido (" + out.score + "/100 · 1h " + t1.trend + " · 15m " + t15.trend + ") — aguardando direção"; return out; }
     out.verdict = VERDICT_WAIT; out.reason = "Viés LONG · 1h " + t1.trend + " · 15m " + t15.trend + " · nota " + out.score + "/100 (mín. " + prof.min_buy_score + ") — aguardando gatilho";
@@ -2686,6 +2746,10 @@
         pos.unrealized_usd = (isFx || Number(pos.leverage) > 1) ? leveragedMarginPnL(pos, px) : (pos.qty * px - pos.cost_usd - SOLANA_FEE_USD * 2);
       }
       pos.unrealized_pct = pos.cost_usd > 0 ? (pos.unrealized_usd / pos.cost_usd) * 100 : 0;
+      var pair = E.pairs[pos.symbol];
+      var an = pair && pair.analysis ? pair.analysis : null;
+      var lockMsg = applyProfitLockJS(pos, an ? an.pattern : "", an ? an.support : 0, an ? an.resistance : 0);
+      if (lockMsg) pushFeed("LOCK", pos.symbol === "XAUUSD" ? "XAUUSD" : ("$" + pos.symbol), lockMsg, "SL", "green");
     });
   }
 
@@ -3854,30 +3918,42 @@
     }
 
     var posLines = "";
+    var chartLabels = [];
+    function addChartLabel(y, text, fill, size) {
+      chartLabels.push({ y: y, text: text, fill: fill, size: size || 8 });
+    }
     if (showSupp) {
       var ySup = yOf(an.support);
       posLines += '<line x1="' + padL + '" y1="' + ySup.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + ySup.toFixed(1) + '" stroke="#22c55e" stroke-dasharray="3 3" stroke-width="1" opacity="0.65"/>';
-      posLines += '<text x="' + (padL + 3) + '" y="' + (ySup - 2).toFixed(1) + '" fill="#22c55e" font-family="monospace" font-size="8">SUP ' + fmtPrice(an.support) + '</text>';
+      addChartLabel(ySup - 2, "SUP " + fmtPrice(an.support), "#22c55e", 8);
     }
     if (showRes) {
       var yRes = yOf(an.resistance);
       posLines += '<line x1="' + padL + '" y1="' + yRes.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + yRes.toFixed(1) + '" stroke="#f59e0b" stroke-dasharray="3 3" stroke-width="1" opacity="0.65"/>';
-      posLines += '<text x="' + (padL + 3) + '" y="' + (yRes + 9).toFixed(1) + '" fill="#f59e0b" font-family="monospace" font-size="8">RES ' + fmtPrice(an.resistance) + '</text>';
+      addChartLabel(yRes + 9, "RES " + fmtPrice(an.resistance), "#f59e0b", 8);
     }
     if (pos) {
       if (pos.take_profit > 0) {
         var yTP = yOf(pos.take_profit);
         posLines += '<line x1="' + padL + '" y1="' + yTP.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + yTP.toFixed(1) + '" stroke="#00e676" stroke-dasharray="4 3" stroke-width="1" opacity="0.8"/>';
-        posLines += '<text x="' + (padL + 3) + '" y="' + (yTP - 3).toFixed(1) + '" fill="#00e676" font-family="monospace" font-size="8.5">TP ' + fmtPrice(pos.take_profit) + '</text>';
+        addChartLabel(yTP - 3, "TP " + fmtPrice(pos.take_profit), "#00e676", 8.5);
       }
       var yEN = yOf(pos.entry_price);
       var ySL = yOf(pos.stop_loss);
       posLines += '<line x1="' + padL + '" y1="' + yEN.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + yEN.toFixed(1) + '" stroke="#38bdf8" stroke-dasharray="3 3" stroke-width="1" opacity="0.75"/>';
-      posLines += '<text x="' + (padL + 3) + '" y="' + (yEN - 3).toFixed(1) + '" fill="#38bdf8" font-family="monospace" font-size="8.5">ENT ' + fmtPrice(pos.entry_price) + '</text>';
+      addChartLabel(yEN - 3, "ENT " + fmtPrice(pos.entry_price), "#38bdf8", 8.5);
       var slLabel = (pos.trailing_active ? "SL MÓVEL " : "SL ") + fmtPrice(pos.stop_loss);
       var slColor = pos.trailing_active ? "#00e676" : "#ef4444";
       posLines += '<line x1="' + padL + '" y1="' + ySL.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + ySL.toFixed(1) + '" stroke="' + slColor + '" stroke-dasharray="4 3" stroke-width="1.2" opacity="0.85"/>';
-      posLines += '<text x="' + (padL + 3) + '" y="' + (ySL + 10).toFixed(1) + '" fill="' + slColor + '" font-family="monospace" font-size="8.5">' + slLabel + '</text>';
+      addChartLabel(ySL + 10, slLabel, slColor, 8.5);
+    }
+    chartLabels.sort(function (a, b) { return a.y - b.y; });
+    for (var li = 1; li < chartLabels.length; li++) {
+      if (chartLabels[li].y - chartLabels[li - 1].y < 9) chartLabels[li].y = chartLabels[li - 1].y + 9;
+    }
+    for (var lj = 0; lj < chartLabels.length; lj++) {
+      var lab = chartLabels[lj];
+      posLines += '<text x="' + (padL + 3) + '" y="' + lab.y.toFixed(1) + '" fill="' + lab.fill + '" font-family="monospace" font-size="' + lab.size + '">' + lab.text + '</text>';
     }
 
     var pts = [];
@@ -4604,7 +4680,7 @@
     runCycle();
   });
 
-  var APP_VERSION = "4.3.0";
+  var APP_VERSION = "4.3.1";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 

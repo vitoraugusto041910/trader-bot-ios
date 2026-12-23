@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -385,22 +386,32 @@ func TestXAUUSDRegimeBacktest(t *testing.T) {
 		t.Fatalf("downtrend backtest expected SHORTs>0 and LONGs==0, got longs=%d shorts=%d", dnLongs, dnShorts)
 	}
 
-	// 3. Choppy/flat regime: stays selective
-	chopEntries := 0
+	// 3. Choppy/flat regime: SUP/RES no longer hard-block, but caution still rises by profile.
 	c1hCh := makeForexSeries(3600, 0.0, 80, 3600, now, 50000)
 	c15Ch := makeForexSeries(3600, 0.0, 80, 900, now, 25000)
 	c5Ch := makeForexSeries(3600, 0.0, 80, 300, now, 10000)
-	for i := 55; i < 78; i++ {
-		an := AnalyzeForexChart(c1hCh[:i], c15Ch[:i], c5Ch[:i], c15Ch[i-1].TS+1000, 0.02, true, prof, "", 0, false)
-		if an.ShouldBuy || an.ShouldShort {
-			chopEntries++
+	countChop := func(pid string) int {
+		n := 0
+		p := profileFor(pid)
+		for i := 55; i < 78; i++ {
+			an := AnalyzeForexChart(c1hCh[:i], c15Ch[:i], c5Ch[:i], c15Ch[i-1].TS+1000, 0.02, true, p, "", 0, false)
+			if strings.Contains(an.Reason, "Perto da resistência") || strings.Contains(an.Reason, "Perto do suporte") {
+				t.Fatalf("%s ainda bloqueia por SUP/RES: %s", pid, an.Reason)
+			}
+			if an.ShouldBuy || an.ShouldShort {
+				n++
+			}
 		}
+		return n
 	}
-	if chopEntries > 3 {
-		t.Fatalf("choppy regime should stay selective (<=3 entries), got %d", chopEntries)
+	chopAgg := countChop(ProfileAggressive)
+	chopMed := countChop(ProfileMedium)
+	chopCons := countChop(ProfileConservative)
+	if chopCons > chopMed || chopMed > chopAgg {
+		t.Fatalf("cautela no lateral deve seguir Conservador <= Mediano <= Arriscado, got cons=%d med=%d agg=%d", chopCons, chopMed, chopAgg)
 	}
-	t.Logf("XAUUSD Regime Backtest PASS: Uptrend(L=%d,S=%d) Downtrend(L=%d,S=%d) Choppy(entries=%d)",
-		upLongs, upShorts, dnLongs, dnShorts, chopEntries)
+	t.Logf("XAUUSD Regime Backtest PASS: Uptrend(L=%d,S=%d) Downtrend(L=%d,S=%d) Choppy(agg=%d med=%d cons=%d)",
+		upLongs, upShorts, dnLongs, dnShorts, chopAgg, chopMed, chopCons)
 }
 
 func newMT5MirrorEngine() *Engine {

@@ -83,7 +83,9 @@ type Position struct {
 	TakeProfit     float64 `json:"take_profit"`
 	TrailActPct    float64 `json:"trail_act_pct"`
 	TrailDistPct   float64 `json:"trail_dist_pct"`
-	TrailingActive bool    `json:"trailing_active"`
+	TrailingActive    bool `json:"trailing_active"`
+	BreakevenLocked   bool `json:"breakeven_locked,omitempty"`
+	ProfitTrailLocked bool `json:"profit_trail_locked,omitempty"`
 	MaxHoldMin     int     `json:"max_hold_min"`
 	OpenedAt       int64   `json:"opened_at"`
 	Strategy       string  `json:"strategy"`

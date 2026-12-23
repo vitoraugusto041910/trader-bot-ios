@@ -110,17 +110,17 @@ func TestSupportResistanceAndRRGate(t *testing.T) {
 		t.Fatalf("expected resistance above 1.094, got %v", res)
 	}
 
-	// Right below resistance => R:R should be poor and block buy
+	// SUP/RES stay visible, but they no longer hard-block the entry or the reason text.
 	an := AnalyzeChart(c1h, c15, c15, now, 0.15, true, profileFor(ProfileMedium), false, 0)
-	if an.ShouldBuy {
-		t.Fatalf("expected buy blocked right below resistance (RR=%v, DistRes=%v)", an.RRRatio, an.DistResPct)
-	}
-	if an.RRRatio < profileFor(ProfileMedium).MinRR && !strings.Contains(an.Reason, "1.05x") {
-		t.Fatalf("Mediano deve citar o mínimo 1.05x, reason=%s rr=%.2f", an.Reason, an.RRRatio)
+	if strings.Contains(an.Reason, "Perto da resistência") || strings.Contains(an.Reason, "1.05x") {
+		t.Fatalf("Mediano não deve bloquear pela linha RES, reason=%s", an.Reason)
 	}
 	agg := AnalyzeChart(c1h, c15, c15, now, 0.15, true, profileFor(ProfileAggressive), false, 0)
-	if agg.RRRatio < profileFor(ProfileAggressive).MinRR && !strings.Contains(agg.Reason, "0.85x") {
-		t.Fatalf("Arriscado deve citar o mínimo 0.85x, reason=%s rr=%.2f", agg.Reason, agg.RRRatio)
+	if strings.Contains(agg.Reason, "Perto da resistência") || strings.Contains(agg.Reason, "0.85x") {
+		t.Fatalf("Arriscado não deve bloquear pela linha RES, reason=%s", agg.Reason)
+	}
+	if an.Support <= 0 || an.Resistance <= 0 {
+		t.Fatalf("SUP/RES devem continuar no gráfico: supp=%v res=%v", an.Support, an.Resistance)
 	}
 }
 

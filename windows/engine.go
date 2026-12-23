@@ -1524,6 +1524,15 @@ func (e *Engine) updatePositionsMarkLocked(prices map[string]float64) {
 		if pos.CostUSD > 0 {
 			pos.UnrealizedPct = (pos.UnrealizedUSD / pos.CostUSD) * 100.0
 		}
+		support, resistance, pattern := 0.0, 0.0, ""
+		if ps := e.pairs[pos.Symbol]; ps != nil && ps.Analysis != nil {
+			support = ps.Analysis.Support
+			resistance = ps.Analysis.Resistance
+			pattern = ps.Analysis.Pattern
+		}
+		if msg := applyProfitLock(pos, pattern, support, resistance); msg != "" {
+			e.pushFeedLocked("LOCK", displaySymbol(pos.Symbol), msg, "SL", "green")
+		}
 	}
 }
 

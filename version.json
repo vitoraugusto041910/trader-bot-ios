@@ -1,7 +1,7 @@
 {
-  "version": "4.3.0",
-  "notes": "v4.3.0: Operação Real pode negociar XAUUSD na Capital.com, em Demo ou Live, pela API direta.",
+  "version": "4.3.1",
+  "notes": "v4.3.1: entradas sem bloqueio duro de SUP/RES e trava de lucro com breakeven e trailing.",
   "ios_html_url": "https://raw.githubusercontent.com/vitoraugusto041910/trader-bot-ios/main/TraderBot/Resources/index.html",
   "windows_exe_url": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/SolanaTrader.exe",
-  "updated_at": "2026-12-23T13:50:00-03:00"
+  "updated_at": "2026-12-23T15:10:00-03:00"
 }

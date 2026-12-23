@@ -374,25 +374,9 @@ func AnalyzeForexChart(
 	pattern := detectForexCandlePattern(c15m, use5m, support, resistance, out.DistSuppPct, out.DistResPct, ema9_15, ema21_15, rsi15, volRatio15)
 	out.Pattern = pattern
 
-	// Dynamic ATR Stop Losses for LONG (below support) and SHORT (above resistance)
-	atrSL := atr15Pct * prof.ATRMult
-	longSL := atrSL
-	if out.DistSuppPct > 0.15 && out.DistSuppPct < prof.ForexSLMaxPct {
-		sSL := out.DistSuppPct + 0.12
-		if sSL > longSL {
-			longSL = sSL
-		}
-	}
-	longSL = round2(clampF(longSL, prof.ForexSLMinPct, prof.ForexSLMaxPct))
-
-	shortSL := atrSL
-	if out.DistResPct > 0.15 && out.DistResPct < prof.ForexSLMaxPct {
-		rSL := out.DistResPct + 0.12
-		if rSL > shortSL {
-			shortSL = rSL
-		}
-	}
-	shortSL = round2(clampF(shortSL, prof.ForexSLMinPct, prof.ForexSLMaxPct))
+	// ATR stops. SUP/RES stay on the chart and do not size or block the trade.
+	longSL := atrStopPct(atr15Pct, prof, true)
+	shortSL := longSL
 
 	longRR := 0.0
 	if longSL > 0 {
@@ -476,14 +460,11 @@ func AnalyzeForexChart(
 	} else if volRatio15 >= 1.4 && bearBar {
 		longScore -= 6
 	}
-	if out.DistResPct < 0.25 {
-		longScore -= 14
-	} else if longRR < prof.MinRR {
-		longScore -= 10
-	} else if longRR >= 2.0 {
-		longScore += 10
-	} else if longRR >= prof.MinRR {
-		longScore += 5
+	longScore -= srSoftPenalty(prof, out.DistResPct, true)
+	if longRR >= 2.0 {
+		longScore += 6
+	} else if longRR >= 1.2 {
+		longScore += 3
 	}
 	if out.DistSuppPct <= 0.75 && trend1h != TrendDown {
 		longScore += 4
@@ -548,14 +529,11 @@ func AnalyzeForexChart(
 	} else if volRatio15 >= 1.4 && bullBar {
 		shortScore -= 6
 	}
-	if out.DistSuppPct < 0.25 {
-		shortScore -= 14
-	} else if shortRR < prof.MinRR {
-		shortScore -= 10
-	} else if shortRR >= 2.0 {
-		shortScore += 10
-	} else if shortRR >= prof.MinRR {
-		shortScore += 5
+	shortScore -= srSoftPenalty(prof, out.DistSuppPct, true)
+	if shortRR >= 2.0 {
+		shortScore += 6
+	} else if shortRR >= 1.2 {
+		shortScore += 3
 	}
 	if out.DistResPct <= 0.75 && trend1h != TrendUp {
 		shortScore += 4
@@ -568,7 +546,7 @@ func AnalyzeForexChart(
 		out.Direction = SideLong
 		out.Score = longScore
 		out.SLPct = longSL
-		out.TPPct = round2(longSL * 2.0)
+		out.TPPct = takeProfitPct(longSL, prof)
 		out.RRRatio = longRR
 
 		if unrealizedPct >= 1.5 {
@@ -600,7 +578,7 @@ func AnalyzeForexChart(
 		out.Direction = SideShort
 		out.Score = shortScore
 		out.SLPct = shortSL
-		out.TPPct = round2(shortSL * 2.0)
+		out.TPPct = takeProfitPct(shortSL, prof)
 		out.RRRatio = shortRR
 
 		if unrealizedPct >= 1.5 {
@@ -633,12 +611,14 @@ func AnalyzeForexChart(
 	counterLongOK := prof.AllowCounterTrend &&
 		(pattern == PatternEngulfBull || pattern == PatternRejectSupp || pattern == PatternExhaustionLow) &&
 		out.DistSuppPct <= 0.9 && rsi15 <= 36.0 && longScore >= prof.MinBuyScore+12
+	momBull := momentumBull(last5.Close, last5.Open, ema9_5, ema21_5)
+	momBear := momentumBear(last5.Close, last5.Open, ema9_5, ema21_5)
 	canBuy := out.SpreadOK &&
 		longScore >= prof.MinBuyScore &&
 		rsi15 <= prof.MaxRSI &&
-		longRR >= prof.MinRR &&
 		!bearPat &&
-		(trend1h != TrendDown || counterLongOK)
+		(trend1h != TrendDown || counterLongOK) &&
+		profileConfirmsLong(prof, trend1h, struct15m, momBull, momBear)
 
 	counterShortOK := prof.AllowCounterTrend &&
 		(pattern == PatternEngulfBear || pattern == PatternRejectRes || pattern == PatternExhaustion) &&
@@ -646,16 +626,16 @@ func AnalyzeForexChart(
 	canShort := out.SpreadOK &&
 		shortScore >= prof.MinBuyScore &&
 		rsi15 >= prof.MinShortRSI &&
-		shortRR >= prof.MinRR &&
 		!bullPat &&
-		(trend1h != TrendUp || counterShortOK)
+		(trend1h != TrendUp || counterShortOK) &&
+		profileConfirmsShort(prof, trend1h, struct15m, momBull, momBear)
 
 	if canBuy && (!canShort || longScore >= shortScore) {
 		out.ShouldBuy = true
 		out.Direction = SideLong
 		out.Score = longScore
 		out.SLPct = longSL
-		out.TPPct = round2(longSL * 2.0)
+		out.TPPct = takeProfitPct(longSL, prof)
 		out.RRRatio = longRR
 		out.Verdict = VerdictBuy
 		out.Reason = fmt.Sprintf("LONG · %s no 1h + %s · RSI %.0f · vol %.1fx · R:R %.2fx", trend1h, patternOrDefault(pattern, "Força compradora"), rsi15, volRatio15, longRR)
@@ -667,7 +647,7 @@ func AnalyzeForexChart(
 		out.Direction = SideShort
 		out.Score = shortScore
 		out.SLPct = shortSL
-		out.TPPct = round2(shortSL * 2.0)
+		out.TPPct = takeProfitPct(shortSL, prof)
 		out.RRRatio = shortRR
 		out.Verdict = VerdictShort
 		out.Reason = fmt.Sprintf("SHORT · %s no 1h + %s · RSI %.0f · vol %.1fx · R:R %.2fx", trend1h, patternOrDefault(pattern, "Força vendedora"), rsi15, volRatio15, shortRR)
@@ -680,13 +660,13 @@ func AnalyzeForexChart(
 		out.Direction = SideShort
 		out.Score = shortScore
 		out.SLPct = shortSL
-		out.TPPct = round2(shortSL * 2.0)
+		out.TPPct = takeProfitPct(shortSL, prof)
 		out.RRRatio = shortRR
 	} else {
 		out.Direction = SideLong
 		out.Score = longScore
 		out.SLPct = longSL
-		out.TPPct = round2(longSL * 2.0)
+		out.TPPct = takeProfitPct(longSL, prof)
 		out.RRRatio = longRR
 	}
 
@@ -699,11 +679,6 @@ func AnalyzeForexChart(
 		if rsi15 < prof.MinShortRSI {
 			out.Verdict = VerdictWait
 			out.Reason = fmt.Sprintf("RSI %.0f sobrevendido (mín. %.0f p/ SHORT) — aguardando repique", rsi15, prof.MinShortRSI)
-			return out
-		}
-		if shortRR < prof.MinRR {
-			out.Verdict = VerdictWait
-			out.Reason = fmt.Sprintf("Perto do suporte p/ SHORT (R:R %.2fx < %.2fx) — aguardando recuo", shortRR, prof.MinRR)
 			return out
 		}
 		if bullPat {
@@ -724,11 +699,6 @@ func AnalyzeForexChart(
 	if rsi15 > prof.MaxRSI {
 		out.Verdict = VerdictWait
 		out.Reason = fmt.Sprintf("RSI %.0f esticado (máx %.0f p/ LONG) — aguardando recuo", rsi15, prof.MaxRSI)
-		return out
-	}
-	if longRR < prof.MinRR {
-		out.Verdict = VerdictWait
-		out.Reason = fmt.Sprintf("Perto da resistência p/ LONG (R:R %.2fx < %.2fx) — aguardando rompimento", longRR, prof.MinRR)
 		return out
 	}
 	if bearPat {

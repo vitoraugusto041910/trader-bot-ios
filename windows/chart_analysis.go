@@ -504,17 +504,10 @@ func AnalyzeChart(
 	out.ATR15mPct = round2(atr15Pct)
 	out.VolRatio = round2(volRatio15)
 
-	// 5. Dynamic ATR + Support Stop Loss & Reward-to-Risk
-	atrSL := atr15Pct * prof.ATRMult
-	slPct := atrSL
-	if out.DistSuppPct > 0.5 && out.DistSuppPct < prof.SLMaxPct {
-		suppSL := out.DistSuppPct + 0.45
-		if suppSL > slPct {
-			slPct = suppSL
-		}
-	}
-	slPct = round2(clampF(slPct, prof.SLMinPct, prof.SLMaxPct))
+	// 5. ATR stop and take-profit. SUP/RES stay visual and do not size or block the trade.
+	slPct := atrStopPct(atr15Pct, prof, false)
 	out.SLPct = slPct
+	out.TPPct = takeProfitPct(slPct, prof)
 	if slPct > 0 {
 		out.RRRatio = round2(out.DistResPct / slPct)
 	}
@@ -597,15 +590,12 @@ func AnalyzeChart(
 		score -= 6
 	}
 
-	// Support/Resistance & R:R location (-14..+10)
-	if out.DistResPct < 0.7 {
-		score -= 14
-	} else if out.RRRatio < prof.MinRR {
-		score -= 10
-	} else if out.RRRatio >= 2.0 {
-		score += 10
-	} else if out.RRRatio >= prof.MinRR {
-		score += 5
+	// SUP/RES are a soft quality weight only.
+	score -= srSoftPenalty(prof, out.DistResPct, false)
+	if out.RRRatio >= 2.0 {
+		score += 6
+	} else if out.RRRatio >= 1.2 {
+		score += 3
 	}
 	if out.DistSuppPct <= 1.8 && trend1h != TrendDown {
 		score += 4
@@ -643,14 +633,16 @@ func AnalyzeChart(
 		out.Score >= prof.MinBuyScore+12
 
 	trendAllowsBuy := trend1h != TrendDown || counterTrendOK
+	momBull := momentumBull(last5.Close, last5.Open, ema9_5, ema21_5)
+	momBear := momentumBear(last5.Close, last5.Open, ema9_5, ema21_5)
 
 	if !hasPos &&
 		out.SpreadOK &&
 		out.Score >= prof.MinBuyScore &&
 		rsi15 <= prof.MaxRSI &&
-		out.RRRatio >= prof.MinRR &&
 		!bearPat &&
-		trendAllowsBuy {
+		trendAllowsBuy &&
+		profileConfirmsLong(prof, trend1h, struct15m, momBull, momBear) {
 		out.ShouldBuy = true
 	}
 
@@ -699,11 +691,6 @@ func AnalyzeChart(
 	if rsi15 > prof.MaxRSI {
 		out.Verdict = VerdictWait
 		out.Reason = fmt.Sprintf("RSI %.0f esticado (máx %.0f) — aguardando recuo", rsi15, prof.MaxRSI)
-		return out
-	}
-	if out.RRRatio < prof.MinRR {
-		out.Verdict = VerdictWait
-		out.Reason = fmt.Sprintf("Perto da resistência (R:R %.2fx < %.2fx) — aguardando rompimento ou recuo", out.RRRatio, prof.MinRR)
 		return out
 	}
 	if pattern == PatternExhaustion {

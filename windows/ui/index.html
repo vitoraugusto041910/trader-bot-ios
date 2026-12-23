@@ -606,7 +606,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85">v4.3.0</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85">v4.3.1</span>
       <span class="pill-paper" id="modePill">PAPER</span>
     </div>
     <div class="top-right">
@@ -973,21 +973,25 @@
     }
 
     var posLines = "";
+    var chartLabels = [];
+    function addChartLabel(y, text, fill, size) {
+      chartLabels.push({ y: y, text: text, fill: fill, size: size || 8 });
+    }
     if (showSupp) {
       var ySup = yOf(an.support);
       posLines += '<line x1="' + padL + '" y1="' + ySup.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + ySup.toFixed(1) + '" stroke="#22c55e" stroke-dasharray="3 3" stroke-width="1" opacity="0.65"/>';
-      posLines += '<text x="' + (padL + 3) + '" y="' + (ySup - 2).toFixed(1) + '" fill="#22c55e" font-family="monospace" font-size="8">SUP ' + fmtPrice(an.support) + '</text>';
+      addChartLabel(ySup - 2, "SUP " + fmtPrice(an.support), "#22c55e", 8);
     }
     if (showRes) {
       var yRes = yOf(an.resistance);
       posLines += '<line x1="' + padL + '" y1="' + yRes.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + yRes.toFixed(1) + '" stroke="#f59e0b" stroke-dasharray="3 3" stroke-width="1" opacity="0.65"/>';
-      posLines += '<text x="' + (padL + 3) + '" y="' + (yRes + 9).toFixed(1) + '" fill="#f59e0b" font-family="monospace" font-size="8">RES ' + fmtPrice(an.resistance) + '</text>';
+      addChartLabel(yRes + 9, "RES " + fmtPrice(an.resistance), "#f59e0b", 8);
     }
     if (pos) {
       if (pos.take_profit > 0) {
         var yTP = yOf(pos.take_profit);
         posLines += '<line x1="' + padL + '" y1="' + yTP.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + yTP.toFixed(1) + '" stroke="#00e676" stroke-dasharray="4 3" stroke-width="1" opacity="0.8"/>';
-        posLines += '<text x="' + (padL + 3) + '" y="' + (yTP - 3).toFixed(1) + '" fill="#00e676" font-family="monospace" font-size="8.5">TP ' + fmtPrice(pos.take_profit) + '</text>';
+        addChartLabel(yTP - 3, "TP " + fmtPrice(pos.take_profit), "#00e676", 8.5);
       }
       var yEN = yOf(pos.entry_price);
       var ySL = yOf(pos.stop_loss);
@@ -995,7 +999,15 @@
       var slLabel = (pos.trailing_active ? "SL MÓVEL " : "SL ") + fmtPrice(pos.stop_loss);
       var slColor = pos.trailing_active ? "#00e676" : "#ef4444";
       posLines += '<line x1="' + padL + '" y1="' + ySL.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + ySL.toFixed(1) + '" stroke="' + slColor + '" stroke-dasharray="4 3" stroke-width="1.2" opacity="0.85"/>';
-      posLines += '<text x="' + (padL + 3) + '" y="' + (ySL + 10).toFixed(1) + '" fill="' + slColor + '" font-family="monospace" font-size="8.5">' + slLabel + '</text>';
+      addChartLabel(ySL + 10, slLabel, slColor, 8.5);
+    }
+    chartLabels.sort(function (a, b) { return a.y - b.y; });
+    for (var li = 1; li < chartLabels.length; li++) {
+      if (chartLabels[li].y - chartLabels[li - 1].y < 9) chartLabels[li].y = chartLabels[li - 1].y + 9;
+    }
+    for (var lj = 0; lj < chartLabels.length; lj++) {
+      var lab = chartLabels[lj];
+      posLines += '<text x="' + (padL + 3) + '" y="' + lab.y.toFixed(1) + '" fill="' + lab.fill + '" font-family="monospace" font-size="' + lab.size + '">' + lab.text + '</text>';
     }
 
     var pts = [];
@@ -1871,7 +1883,7 @@
   if ($("btnUpdate")) $("btnUpdate").addEventListener("click", onUpdateClick);
 
   // ---------------- Botão ↻ Atualizar (auto-update do .exe via /api/update/*) ----------------
-  var APP_VERSION = "4.3.0";
+  var APP_VERSION = "4.3.1";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 
