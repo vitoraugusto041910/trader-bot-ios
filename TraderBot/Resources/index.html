@@ -676,7 +676,7 @@
   <section class="controls">
     <div class="ctrl-row mode-row" id="tradeModeGroup">
       <button type="button" class="seg-btn active" data-mode="paper"><span class="run-dot" id="simRunDot"></span>Simulação</button>
-      <button type="button" class="seg-btn" data-mode="real"><span class="run-dot" id="realRunDot"></span>Operação Real</button>
+      <button type="button" class="seg-btn" data-mode="real"><span class="run-dot" id="realRunDot"></span>Real · Windows</button>
     </div>
     <div class="ctrl-row">
       <button id="btnToggle" class="btn-main start">▶ Iniciar bot</button>
@@ -2705,6 +2705,9 @@
         slots.paper = ps.sim || null;
         slots.real = ps.real || null;
         viewMode = ps.view_mode === "real" ? "real" : "paper";
+        // The iOS build has no live broker execution. Never resume a locally simulated
+        // "real" slot as if it were connected to Capital.com.
+        if (slots.real) slots.real.running = false;
         if (slots[viewMode]) applySlot(slots[viewMode]);
         return;
       }
@@ -3144,6 +3147,7 @@
   }
 
   async function executeOpen(tok, side, amountUSD, strategy, reason, slPct, tpPct, trailAct, trailDist, maxHoldMin, fallbackSpot) {
+    if (viewMode === "real") throw new Error("Operação Real é executada somente no Trader Bot Windows; o iPhone não envia ordens.");
     refreshProfitDay();
     if (profitLockedNow() || (E.profitSmart !== false && E.profitTrailDay === localDayKey() && E.profitResumeDay !== localDayKey())) throw new Error("meta diária batida · novas entradas bloqueadas até amanhã ou Retomar hoje");
     if (isForexToken(tok) && !E.newsHunterBypass) {
@@ -3206,6 +3210,7 @@
   }
 
   async function executeBuy(tok, amountUSD, strategy, reason, slPct, tpPct, trailAct, trailDist, maxHoldMin, fallbackSpot) {
+    if (viewMode === "real") throw new Error("Operação Real é executada somente no Trader Bot Windows; o iPhone não envia ordens.");
     var q = await getBuyQuote(tok, amountUSD, fallbackSpot);
     if (!q.price || q.price <= 0) throw new Error("cotação inválida para " + tok.symbol);
     if (E.cashUSD < amountUSD + SOLANA_FEE_USD) throw new Error("saldo insuficiente");
@@ -3230,6 +3235,7 @@
   }
 
   async function executeClose(posID, exitReason, fallbackSpot) {
+    if (viewMode === "real") throw new Error("Este livro no iPhone não representa posições reais da Capital.com. Consulte o Trader Bot Windows.");
     var pos = E.positions.find(function (p) { return p.id === posID; });
     if (!pos) throw new Error("posição já encerrada");
     var tok = findToken(pos.symbol);
@@ -3317,6 +3323,13 @@
 
   function runCycle() { return enqueue(runCycleInner); }
   async function runCycleInner() {
+    if (viewMode === "real") {
+      E.running = false;
+      E.activeStage = "Idle";
+      E.banner = { kind: "scan", text: "Operação Real disponível somente no Trader Bot Windows · nenhuma ordem é enviada pelo iPhone", ts: nowUnix() };
+      saveState(); changed();
+      return;
+    }
     setStage("Scout");
     await refreshDexRadar(false);
     await refreshNewsCalendar(false);
@@ -3447,6 +3460,13 @@
     saveState(); changed();
   }
   function start() {
+    if (viewMode === "real") {
+      E.running = false;
+      E.activeStage = "Idle";
+      E.banner = { kind: "scan", text: "Operação Real disponível somente no Trader Bot Windows · nenhuma ordem é enviada pelo iPhone", ts: nowUnix() };
+      saveState(); changed();
+      return false;
+    }
     refreshProfitDay();
     if (profitLockedNow()) {
       resumeProfitToday();
@@ -3461,6 +3481,7 @@
       saveState(); setKeepAwake(true); changed();
     }
     runCycle();
+    return true;
   }
 
   function stop() {
@@ -3633,6 +3654,7 @@
   }
 
   async function simBuy(symbol, amountUSD) {
+    if (viewMode === "real") throw new Error("Operação Real é executada somente no Trader Bot Windows; o iPhone não envia ordens.");
     var sym = String(symbol || "WIF").toUpperCase().trim();
     var tok = findToken(sym);
     if (!tok) throw new Error("par desconhecido: " + sym);
@@ -3669,6 +3691,7 @@
   }
 
   async function simShort(symbol, amountUSD) {
+    if (viewMode === "real") throw new Error("Operação Real é executada somente no Trader Bot Windows; o iPhone não envia ordens.");
     var tok = findToken(String(symbol || "XAUUSD").toUpperCase());
     if (!tok || !isForexToken(tok)) throw new Error("SHORT disponível apenas para XAUUSD");
     var profID = normalizeProfile(E.profile), prof = profileFor(profID);
@@ -3686,6 +3709,7 @@
   }
 
   async function simClose(posID) {
+    if (viewMode === "real") throw new Error("Este livro no iPhone não representa posições reais da Capital.com. Consulte o Trader Bot Windows.");
     var target = posID ? E.positions.find(function (p) { return p.id === posID; }) : E.positions[0];
     if (!target) throw new Error("posição não encontrada");
     var spot = target.current_price;
@@ -3778,7 +3802,7 @@
       running: false, universe: "forex", profile: E.profile, forexLeverage: 0,
       cashUSD: STARTING_BALANCE, startingUSD: STARTING_BALANCE, positions: [], trades: [], feed: [],
       counters: { analyzed: 0, skipped: 0, blocked: 0, trades: 0 }, cooldownUntil: {},
-      banner: { kind: "scan", text: "Operação Real · livro separado · ordens MEXC no Trader Bot do Windows", ts: nowUnix() },
+      banner: { kind: "scan", text: "Operação Real disponível somente no Trader Bot Windows", ts: nowUnix() },
       sessionStartTS: nowUnix(), lastCycleTS: 0, cycleCount: 0, activeStage: "Idle", pairs: pairs,
       watchedTokens: [], dexMeta: {}, dailyProfitTarget: 0, profitSmart: true,
       newsMode: "shield"
@@ -4211,12 +4235,12 @@
     var eq = realMode ? Number(state.real_equity_usd || 0) : Number(state.equity_usd || 0);
     var pnl = realMode ? Number(state.real_pnl_usd || 0) : Number(state.total_pnl_usd || 0);
     var mult = realMode ? (Number(state.real_starting_usd) > 0 ? eq / Number(state.real_starting_usd) : 1) : Number(state.multiple || 1);
-    if ($("heroLabel")) $("heroLabel").textContent = realMode ? realBalanceLabel(state) : "SALDO SIMULADO";
+    if ($("heroLabel")) $("heroLabel").textContent = realMode ? "OPERAÇÃO REAL · WINDOWS" : "SALDO SIMULADO";
     if ($("btnEditBalance")) $("btnEditBalance").style.display = realMode ? "none" : "";
     if ($("heroStart")) $("heroStart").style.display = realMode ? "none" : "";
     if ($("btnReset")) $("btnReset").style.display = realMode ? "none" : "";
     if ($("modePill")) {
-      $("modePill").textContent = realMode ? realModePill(state) : "PAPER";
+      $("modePill").textContent = realMode ? "SOMENTE WINDOWS" : "PAPER";
       $("modePill").className = realMode ? "pill-real" : "pill-paper";
     }
     if ($("tradeModeGroup")) {
@@ -4229,8 +4253,8 @@
     if ($("simRunDot")) $("simRunDot").className = "run-dot" + (state.sim_running ? " on" : "");
     if ($("realRunDot")) $("realRunDot").className = "run-dot" + (state.real_running ? " on" : "");
     var balEl = $("heroBalance");
-    balEl.textContent = fmtUSD(eq, false);
-    balEl.className = "hero-balance" + (pnl > 0.005 ? " pos" : (pnl < -0.005 ? " neg" : ""));
+    balEl.textContent = realMode ? "Windows" : fmtUSD(eq, false);
+    balEl.className = "hero-balance" + (!realMode && pnl > 0.005 ? " pos" : (!realMode && pnl < -0.005 ? " neg" : ""));
 
     var activity = "pausado";
     if (state.positions && state.positions.length > 0) {
@@ -4239,7 +4263,9 @@
       activity = "escaneando " + (state.pairs ? state.pairs.length : 0) + " pares";
     }
     var pnlCls = pnl >= 0 ? "pos" : "neg";
-    $("heroSub").innerHTML = '<span class="' + pnlCls + '">' + fmtUSD(pnl, true) + '</span> · ' + mult.toFixed(2) + 'x · ' + esc(activity);
+    $("heroSub").innerHTML = realMode
+      ? "Saldo e posições reais são consultados no Trader Bot Windows"
+      : '<span class="' + pnlCls + '">' + fmtUSD(pnl, true) + '</span> · ' + mult.toFixed(2) + 'x · ' + esc(activity);
     if ($("heroStartVal")) $("heroStartVal").textContent = fmtUSD(startingUSDNow(), false);
     if ($("btnReset")) $("btnReset").title = "Zerar a sessão e voltar ao saldo inicial de " + fmtUSD(startingUSDNow(), false);
 
@@ -4347,8 +4373,14 @@
     if ($("mexcCard")) $("mexcCard").className = "mexc-card" + (isForexUniv ? " show" : "");
     var bEl = $("statusBanner");
     var ban = state.banner || { kind: "scan", text: "Scout · pronto" };
-    bEl.textContent = ban.text || "Scout · pronto";
+    bEl.textContent = realMode
+      ? "Operação Real disponível somente no Trader Bot Windows · nenhuma ordem é enviada pelo iPhone"
+      : (ban.text || "Scout · pronto");
     bEl.className = "banner " + (ban.kind || "scan");
+    $("btnToggle").disabled = realMode;
+    $("btnToggle").textContent = realMode ? "Operar pelo Windows" : (state.running ? "⏸ Pausar bot" : "▶ Iniciar bot");
+    $("btnTestBuy").disabled = realMode;
+    if ($("btnTestShort")) $("btnTestShort").disabled = realMode;
     renderProfitTargetIOS(state);
     renderNewsRadarIOS(state);
 
@@ -4432,6 +4464,7 @@
   });
 
   $("btnToggle").addEventListener("click", async function () {
+    if (viewMode === "real") { showToast("Operação Real no iPhone não envia ordens. Use o Trader Bot Windows."); return; }
     var backend = location.protocol === "http:" || location.protocol === "https:";
     if (backend) {
       try {
@@ -4712,7 +4745,7 @@
     runCycle();
   });
 
-  var APP_VERSION = "4.3.3";
+  var APP_VERSION = "4.3.4";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 
