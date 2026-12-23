@@ -38,7 +38,7 @@ func capitalTestServer(t *testing.T, unauthorizedOnce *atomic.Bool) *httptest.Se
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.URL.Path == "/api/v1/accounts":
-			_, _ = w.Write([]byte(`{"accounts":[{"accountId":"acc","preferred":true,"currency":"USD","balance":{"balance":250.5,"available":240.25,"profitLoss":4.5}}]}`))
+			_, _ = w.Write([]byte(`{"accounts":[{"accountId":"acc","preferred":true,"currency":"USD","balance":{"balance":255,"deposit":250.5,"available":240.25,"profitLoss":4.5}}]}`))
 		case r.URL.Path == "/api/v1/markets/GOLD":
 			_, _ = w.Write([]byte(`{"instrument":{"epic":"GOLD","marginFactor":5},"dealingRules":{"minDealSize":{"value":0.1},"minSizeIncrement":{"value":0.1}},"snapshot":{"bid":2640.1,"offer":2640.4,"marketStatus":"TRADEABLE"}}`))
 		case r.URL.Path == "/api/v1/positions" && r.Method == http.MethodPost:
@@ -50,7 +50,7 @@ func capitalTestServer(t *testing.T, unauthorizedOnce *atomic.Bool) *httptest.Se
 			}
 			_, _ = w.Write([]byte(`{"dealReference":"ref-1"}`))
 		case strings.HasPrefix(r.URL.Path, "/api/v1/confirms/"):
-			_, _ = w.Write([]byte(`{"dealStatus":"ACCEPTED","dealId":"deal-9","reason":"SUCCESS"}`))
+			_, _ = w.Write([]byte(`{"dealStatus":"ACCEPTED","dealId":"deal-9","reason":"SUCCESS","level":3582.39}`))
 		case r.URL.Path == "/api/v1/positions" && r.Method == http.MethodGet:
 			_, _ = w.Write([]byte(`{"positions":[{"position":{"dealId":"deal-9","direction":"BUY","size":0.1},"market":{"epic":"GOLD"}}]}`))
 		case strings.HasPrefix(r.URL.Path, "/api/v1/positions/") && r.Method == http.MethodDelete:
@@ -81,7 +81,7 @@ func TestCapitalSessionAccountsMarketAndOrders(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if acc.Available != 240.25 || acc.Equity != 255 || acc.Currency != "USD" {
+	if acc.Available != 240.25 || acc.Equity != 255 || acc.Balance != 255 || acc.Currency != "USD" {
 		t.Fatalf("conta inesperada: %+v", acc)
 	}
 	mkt, err := c.Market(ctx, "GOLD")
@@ -100,8 +100,8 @@ func TestCapitalSessionAccountsMarketAndOrders(t *testing.T) {
 		t.Fatalf("abertura: %v %s", err, ref)
 	}
 	deal, err := c.Confirm(ctx, ref)
-	if err != nil || deal != "deal-9" {
-		t.Fatalf("confirmação: %v %s", err, deal)
+	if err != nil || deal.DealID != "deal-9" {
+		t.Fatalf("confirmação: %v %+v", err, deal)
 	}
 	ref, err = c.OpenPosition(ctx, "GOLD", SideShort, size, 2700, 2600)
 	if err != nil || ref != "ref-1" {

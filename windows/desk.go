@@ -408,4 +408,20 @@ func (d *Desk) syncClients() {
 	d.real.mexcCfg.LiveEnabled = cfg.APIKey != "" && cfg.SecretKey != ""
 	d.paper.mexcClient = NewMEXCClient(cfg.APIKey, cfg.SecretKey)
 	d.real.mexcClient = NewMEXCClient(cfg.APIKey, cfg.SecretKey)
+	d.syncCapitalFeed()
+}
+
+func (d *Desk) syncCapitalFeed() {
+	if d.real == nil || d.real.market == nil {
+		return
+	}
+	cfg := normalizeCapitalConfig(d.real.capitalCfg)
+	if !cfg.configured() {
+		d.real.market.SetCapitalFeed(nil, "")
+		return
+	}
+	if d.real.capitalClient == nil {
+		d.real.capitalClient = NewCapitalClient(cfg)
+	}
+	d.real.market.SetCapitalFeed(d.real.capitalClient, cfg.Epic)
 }

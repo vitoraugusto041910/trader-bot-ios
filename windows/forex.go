@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"math"
 	"sort"
@@ -16,6 +17,64 @@ type ForexQuote struct {
 	SpreadPct float64
 	Source    string
 	FetchedAt time.Time
+}
+
+func (m *MarketClient) capitalXAUQuote() (ForexQuote, bool) {
+	client, epic := m.capitalFeed()
+	if client == nil || client.APIKey == "" {
+		return ForexQuote{}, false
+	}
+	m.capitalMu.Lock()
+	if m.capitalQuote.Mid > 0 && time.Since(m.capitalQuoteAt) < capitalQuoteTTL {
+		q := m.capitalQuote
+		m.capitalMu.Unlock()
+		return q, true
+	}
+	m.capitalMu.Unlock()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	mkt, err := client.Market(ctx, epic)
+	if err != nil || mkt.Bid <= 0 || mkt.Offer <= 0 {
+		return ForexQuote{}, false
+	}
+	mid := capitalMid(mkt.Bid, mkt.Offer)
+	spread := 0.0
+	if mid > 0 {
+		spread = (mkt.Offer - mkt.Bid) / mid * 100
+	}
+	q := ForexQuote{Bid: mkt.Bid, Ask: mkt.Offer, Mid: mid, SpreadPct: spread, Source: "Capital.com " + epic, FetchedAt: time.Now()}
+	m.capitalMu.Lock()
+	m.capitalQuote = q
+	m.capitalQuoteAt = time.Now()
+	m.capitalMu.Unlock()
+	return q, true
+}
+
+func (m *MarketClient) capitalXAUCandles(tf string, limit int) ([]Candle, bool) {
+	client, epic := m.capitalFeed()
+	if client == nil || client.APIKey == "" {
+		return nil, false
+	}
+	key := epic + ":" + tf
+	m.capitalMu.Lock()
+	if ce, ok := m.capitalCandles[key]; ok && time.Since(ce.fetchedAt) < capitalCandleTTL && len(ce.candles) >= 20 {
+		out := append([]Candle(nil), ce.candles...)
+		m.capitalMu.Unlock()
+		return out, true
+	}
+	m.capitalMu.Unlock()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	candles, err := client.Candles(ctx, epic, tf, limit)
+	if err != nil || len(candles) < 20 {
+		return nil, false
+	}
+	m.capitalMu.Lock()
+	m.capitalCandles[key] = candleCacheEntry{fetchedAt: time.Now(), candles: candles}
+	m.capitalMu.Unlock()
+	return append([]Candle(nil), candles...), true
 }
 
 // isForexMarketClosed returns true during standard Forex weekend closure:
@@ -41,6 +100,9 @@ func isForexMarketClosed(nowSec int64) bool {
 // Fallback 1: Kraken PAXGUSD (1:1 Troy Oz Gold, CORS-open, matches Kraken candles).
 // Fallback 2: Swissquote Forex XAU/USD institutional BBO.
 func (m *MarketClient) GetXAUQuote() (ForexQuote, error) {
+	if q, ok := m.capitalXAUQuote(); ok {
+		return q, nil
+	}
 	if q, err := m.fetchOKXXAUTQuote(); err == nil && q.Mid > 0 {
 		return q, nil
 	}
@@ -184,6 +246,10 @@ func (m *MarketClient) GetXAUCandles(tf string, limit int) ([]Candle, error) {
 		ttl = 2 * time.Minute
 	} else if tf == "5m" {
 		ttl = 25 * time.Second
+	}
+
+	if capCandles, ok := m.capitalXAUCandles(tf, limit); ok {
+		return capCandles, nil
 	}
 
 	m.cacheMu.RLock()

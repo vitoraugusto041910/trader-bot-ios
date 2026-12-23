@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"strings"
 	"time"
@@ -193,9 +194,62 @@ func (e *Engine) noteCapitalAccountLocked(acc CapitalAccount) {
 	e.capitalBalance = acc.Balance
 	e.capitalEquity = acc.Equity
 	e.capitalCurrency = acc.Currency
-	if e.realModeLocked() && e.capitalCfg.LiveEnabled {
+	if e.realModeLocked() && (e.capitalCfg.LiveEnabled || !e.mexcConfiguredLocked()) {
+		if capitalBaselineMismatch(e.realStartUSD, acc.Equity) {
+			e.realStartUSD = acc.Equity
+			e.realDayKey = localDayKey(profitNow())
+		}
 		e.noteRealEquityLocked(acc.Equity)
 	}
+}
+
+func capitalBaselineMismatch(start, equity float64) bool {
+	if start <= 0 || equity <= 0 {
+		return false
+	}
+	ratio := equity / start
+	return ratio >= 3 || ratio <= 1.0/3.0
+}
+
+func (e *Engine) applyCapitalFill(posID string, fill float64) (float64, float64) {
+	if fill <= 0 {
+		return 0, 0
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for i := range e.positions {
+		pos := &e.positions[i]
+		if pos.ID != posID && !(posID == "" && pos.Symbol == "XAUUSD") {
+			continue
+		}
+		slPct, tpPct := 0.0, 0.0
+		if pos.EntryPrice > 0 {
+			slPct = math.Abs(pos.EntryPrice-pos.StopLoss) / pos.EntryPrice * 100
+			if pos.TakeProfit > 0 {
+				tpPct = math.Abs(pos.TakeProfit-pos.EntryPrice) / pos.EntryPrice * 100
+			}
+		}
+		pos.EntryPrice = fill
+		pos.CurrentPrice = fill
+		pos.PeakPrice = fill
+		if pos.NormalizedSide() == SideShort {
+			if slPct > 0 {
+				pos.StopLoss = fill * (1 + slPct/100)
+			}
+			if tpPct > 0 {
+				pos.TakeProfit = fill * (1 - tpPct/100)
+			}
+		} else {
+			if slPct > 0 {
+				pos.StopLoss = fill * (1 - slPct/100)
+			}
+			if tpPct > 0 {
+				pos.TakeProfit = fill * (1 + tpPct/100)
+			}
+		}
+		return pos.StopLoss, pos.TakeProfit
+	}
+	return 0, 0
 }
 
 func (e *Engine) noteCapitalMarketLocked(m CapitalMarket) {
@@ -299,10 +353,18 @@ func (e *Engine) mirrorCapitalOpen(pos Position) {
 			e.finishCapitalMirror(client, false, "Falha ao abrir na Capital.com: "+err.Error())
 			return
 		}
-		dealID, err := client.Confirm(ctx, ref)
+		conf, err := client.Confirm(ctx, ref)
 		if err != nil {
 			e.finishCapitalMirror(client, false, "Capital.com não confirmou a ordem: "+err.Error()+" · ref "+ref)
 			return
+		}
+		fill := conf.Level
+		if fill <= 0 {
+			fill = price
+		}
+		sl, tp := e.applyCapitalFill(pos.ID, fill)
+		if conf.DealID != "" && (sl > 0 || tp > 0) {
+			_ = client.UpdatePositionStops(ctx, conf.DealID, sl, tp)
 		}
 		e.mu.Lock()
 		e.rememberCapitalSession(client)
@@ -310,7 +372,7 @@ func (e *Engine) mirrorCapitalOpen(pos Position) {
 		e.noteCapitalMarketLocked(market)
 		e.capitalOpenCount++
 		e.capitalConnected = true
-		e.pushCapitalLogLocked("ok", fmt.Sprintf("Capital.com %s %s · tamanho %.4f · SL %.2f · TP %.2f · deal %s", pos.NormalizedSide(), cfg.Epic, size, pos.StopLoss, pos.TakeProfit, dealID))
+		e.pushCapitalLogLocked("ok", fmt.Sprintf("Capital.com %s %s · fill %.2f · tamanho %.4f · SL %.2f · TP %.2f · deal %s", pos.NormalizedSide(), cfg.Epic, fill, size, sl, tp, conf.DealID))
 		e.saveStateLocked()
 		e.mu.Unlock()
 	}()
@@ -352,6 +414,7 @@ func (d *Desk) SaveCapitalConfig(in CapitalConfig) CapitalStatus {
 	d.paper.capitalClient = NewCapitalClient(d.paper.capitalCfg)
 	d.paper.saveStateLocked()
 	d.paper.mu.Unlock()
+	d.syncCapitalFeed()
 	return st
 }
 

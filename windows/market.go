@@ -40,6 +40,13 @@ type MarketClient struct {
 	priceMu      sync.Mutex
 	priceAt      time.Time
 	priceCache   map[string]float64
+
+	capitalMu      sync.Mutex
+	capitalClient  *CapitalClient
+	capitalEpic    string
+	capitalQuote   ForexQuote
+	capitalQuoteAt time.Time
+	capitalCandles map[string]candleCacheEntry
 }
 
 func NewMarketClient() *MarketClient {
@@ -54,8 +61,33 @@ func NewMarketClient() *MarketClient {
 		krakenBase:     "https://api.kraken.com",
 		swissquoteBase: "https://forex-data-feed.swissquote.com",
 		candleCache: make(map[string]candleCacheEntry),
-		spreadCache: make(map[string]spreadCacheEntry),
+		spreadCache:    make(map[string]spreadCacheEntry),
+		capitalCandles: make(map[string]candleCacheEntry),
 	}
+}
+
+func (m *MarketClient) SetCapitalFeed(client *CapitalClient, epic string) {
+	if m == nil {
+		return
+	}
+	m.capitalMu.Lock()
+	m.capitalClient = client
+	m.capitalEpic = strings.ToUpper(strings.TrimSpace(epic))
+	if m.capitalEpic == "" {
+		m.capitalEpic = CapitalDefaultEpic
+	}
+	m.capitalQuoteAt = time.Time{}
+	m.capitalCandles = make(map[string]candleCacheEntry)
+	m.capitalMu.Unlock()
+}
+
+func (m *MarketClient) capitalFeed() (*CapitalClient, string) {
+	if m == nil {
+		return nil, ""
+	}
+	m.capitalMu.Lock()
+	defer m.capitalMu.Unlock()
+	return m.capitalClient, m.capitalEpic
 }
 
 func (m *MarketClient) getJSON(rawURL string, gecko bool, out any) error {

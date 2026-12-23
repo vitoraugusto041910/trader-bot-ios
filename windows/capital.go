@@ -13,6 +13,12 @@ import (
 	"time"
 )
 
+// capital feed cache lives on MarketClient; these TTLs stay inside Capital.com rate limits.
+const (
+	capitalQuoteTTL  = 4 * time.Second
+	capitalCandleTTL = 25 * time.Second
+)
+
 const (
 	CapitalDemoBaseURL = "https://demo-api-capital.backend-capital.com"
 	CapitalLiveBaseURL = "https://api-capital.backend-capital.com"
@@ -279,8 +285,9 @@ func (c *CapitalClient) Accounts(ctx context.Context) (CapitalAccount, error) {
 			Preferred bool   `json:"preferred"`
 			Currency  string `json:"currency"`
 			Balance   struct {
-				Balance   float64 `json:"balance"`
-				Available float64 `json:"available"`
+				Balance    float64 `json:"balance"`
+				Deposit    float64 `json:"deposit"`
+				Available  float64 `json:"available"`
 				ProfitLoss float64 `json:"profitLoss"`
 			} `json:"balance"`
 		} `json:"accounts"`
@@ -300,10 +307,7 @@ func (c *CapitalClient) Accounts(ctx context.Context) (CapitalAccount, error) {
 			}
 		}
 	}
-	equity := pick.Balance.Balance + pick.Balance.ProfitLoss
-	if equity <= 0 {
-		equity = pick.Balance.Balance
-	}
+	equity := capitalEquity(pick.Balance.Balance, pick.Balance.Deposit, pick.Balance.ProfitLoss)
 	avail := pick.Balance.Available
 	if avail <= 0 {
 		avail = pick.Balance.Balance
@@ -447,20 +451,26 @@ func (c *CapitalClient) OpenPosition(ctx context.Context, epic, side string, siz
 	return resp.DealReference, nil
 }
 
-func (c *CapitalClient) Confirm(ctx context.Context, dealRef string) (string, error) {
+type CapitalConfirm struct {
+	DealID string
+	Level  float64
+}
+
+func (c *CapitalClient) Confirm(ctx context.Context, dealRef string) (CapitalConfirm, error) {
 	raw, code, err := c.do(ctx, http.MethodGet, "/api/v1/confirms/"+dealRef, nil)
 	if err != nil {
-		return "", err
+		return CapitalConfirm{}, err
 	}
 	if code < 200 || code >= 300 {
-		return "", fmt.Errorf("confirmação Capital.com HTTP %d: %s", code, capitalAPIError(raw))
+		return CapitalConfirm{}, fmt.Errorf("confirmação Capital.com HTTP %d: %s", code, capitalAPIError(raw))
 	}
 	var resp struct {
-		DealStatus string `json:"dealStatus"`
-		DealID     string `json:"dealId"`
-		Reason     string `json:"reason"`
-		ErrorCode  string `json:"errorCode"`
-		Status     string `json:"status"`
+		DealStatus string  `json:"dealStatus"`
+		DealID     string  `json:"dealId"`
+		Reason     string  `json:"reason"`
+		ErrorCode  string  `json:"errorCode"`
+		Status     string  `json:"status"`
+		Level      float64 `json:"level"`
 	}
 	_ = json.Unmarshal(raw, &resp)
 	status := resp.DealStatus
@@ -475,9 +485,145 @@ func (c *CapitalClient) Confirm(ctx context.Context, dealRef string) (string, er
 		if reason == "" {
 			reason = capitalAPIError(raw)
 		}
-		return "", fmt.Errorf("Capital.com recusou a ordem: %s", reason)
+		return CapitalConfirm{}, fmt.Errorf("Capital.com recusou a ordem: %s", reason)
 	}
-	return resp.DealID, nil
+	return CapitalConfirm{DealID: resp.DealID, Level: resp.Level}, nil
+}
+
+// capitalEquity returns Capital.com equity without counting open P&L twice.
+// GET /accounts reports balance.balance as equity when it already equals deposit+profitLoss.
+// If balance is only Funds, equity is Funds + profitLoss.
+func capitalEquity(balance, deposit, profitLoss float64) float64 {
+	if deposit > 0 {
+		equityFromFunds := deposit + profitLoss
+		if math.Abs(balance-equityFromFunds) <= 0.02 {
+			return balance
+		}
+		if math.Abs(balance-deposit) <= 0.02 {
+			return balance + profitLoss
+		}
+		return equityFromFunds
+	}
+	if balance > 0 {
+		return balance
+	}
+	return balance + profitLoss
+}
+
+func capitalMid(bid, ask float64) float64 {
+	if bid > 0 && ask > 0 {
+		return (bid + ask) / 2
+	}
+	if bid > 0 {
+		return bid
+	}
+	return ask
+}
+
+func capitalResolution(tf string) string {
+	switch tf {
+	case "5m":
+		return "MINUTE_5"
+	case "15m":
+		return "MINUTE_15"
+	case "1h":
+		return "HOUR"
+	default:
+		return "MINUTE_15"
+	}
+}
+
+func (c *CapitalClient) Candles(ctx context.Context, epic, tf string, limit int) ([]Candle, error) {
+	if epic == "" {
+		epic = CapitalDefaultEpic
+	}
+	if limit <= 0 {
+		limit = 72
+	}
+	path := fmt.Sprintf("/api/v1/prices/%s?resolution=%s&max=%d", epic, capitalResolution(tf), limit)
+	raw, code, err := c.do(ctx, http.MethodGet, path, nil)
+	if err != nil {
+		return nil, err
+	}
+	if code < 200 || code >= 300 {
+		return nil, fmt.Errorf("velas Capital.com HTTP %d: %s", code, capitalAPIError(raw))
+	}
+	var resp struct {
+		Prices []struct {
+			SnapshotTimeUTC string `json:"snapshotTimeUTC"`
+			SnapshotTime    string `json:"snapshotTime"`
+			OpenPrice       struct {
+				Bid float64 `json:"bid"`
+				Ask float64 `json:"ask"`
+			} `json:"openPrice"`
+			ClosePrice struct {
+				Bid float64 `json:"bid"`
+				Ask float64 `json:"ask"`
+			} `json:"closePrice"`
+			HighPrice struct {
+				Bid float64 `json:"bid"`
+				Ask float64 `json:"ask"`
+			} `json:"highPrice"`
+			LowPrice struct {
+				Bid float64 `json:"bid"`
+				Ask float64 `json:"ask"`
+			} `json:"lowPrice"`
+			LastTradedVolume float64 `json:"lastTradedVolume"`
+		} `json:"prices"`
+	}
+	if err := json.Unmarshal(raw, &resp); err != nil {
+		return nil, fmt.Errorf("velas Capital.com inválidas")
+	}
+	out := make([]Candle, 0, len(resp.Prices))
+	for _, p := range resp.Prices {
+		stamp := p.SnapshotTimeUTC
+		if stamp == "" {
+			stamp = p.SnapshotTime
+		}
+		ts, err := time.Parse("2006-01-02T15:04:05", stamp)
+		if err != nil {
+			ts, err = time.Parse(time.RFC3339, stamp)
+		}
+		if err != nil {
+			continue
+		}
+		out = append(out, Candle{
+			TS:     ts.Unix(),
+			Open:   capitalMid(p.OpenPrice.Bid, p.OpenPrice.Ask),
+			High:   capitalMid(p.HighPrice.Bid, p.HighPrice.Ask),
+			Low:    capitalMid(p.LowPrice.Bid, p.LowPrice.Ask),
+			Close:  capitalMid(p.ClosePrice.Bid, p.ClosePrice.Ask),
+			Volume: p.LastTradedVolume,
+		})
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("Capital.com não devolveu velas de %s", epic)
+	}
+	return out, nil
+}
+
+func (c *CapitalClient) UpdatePositionStops(ctx context.Context, dealID string, stop, profit float64) error {
+	if dealID == "" {
+		return fmt.Errorf("dealId vazio")
+	}
+	payload := map[string]any{}
+	if stop > 0 {
+		payload["stopLevel"] = stop
+	}
+	if profit > 0 {
+		payload["profitLevel"] = profit
+	}
+	if len(payload) == 0 {
+		return nil
+	}
+	raw, code, err := c.do(ctx, http.MethodPut, "/api/v1/positions/"+dealID, payload)
+	if err != nil {
+		return err
+	}
+	if code < 200 || code >= 300 {
+		return fmt.Errorf("atualização SL/TP Capital.com HTTP %d: %s", code, capitalAPIError(raw))
+	}
+	return nil
 }
 
 func (c *CapitalClient) CloseEpic(ctx context.Context, epic string) (int, error) {
