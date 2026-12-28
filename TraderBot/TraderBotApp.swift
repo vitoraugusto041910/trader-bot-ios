@@ -27,6 +27,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     func applicationDidBecomeActive(_ application: UIApplication) {
         if let vc = window?.rootViewController as? TraderBotViewController {
             vc.restoreKeepAwakeIfNeeded()
+            vc.notifyAppResumed()
         }
     }
 }

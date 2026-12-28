@@ -76,6 +76,8 @@ final class TraderBotViewController: UIViewController, WKNavigationDelegate, WKU
         // v3.3.0: modo "🌙 Segundo plano" + notificações locais de operações
         ucc.add(WeakScriptMessageHandler(self), name: "setBackgroundMode")
         ucc.add(WeakScriptMessageHandler(self), name: "notifyTrade")
+        // v4.5.0: Capital.com direto no iPhone (URLSession + Keychain).
+        ucc.add(WeakScriptMessageHandler(self), name: "capitalBridge")
         // Avisa o JS que este .ipa tem suporte nativo ao segundo plano (o botão só aparece com este sinal).
         let bgSupport = WKUserScript(source: "window.__TRADERBOT_BG_SUPPORTED = true;",
                                      injectionTime: .atDocumentStart,
@@ -158,6 +160,68 @@ final class TraderBotViewController: UIViewController, WKNavigationDelegate, WKU
         UIApplication.shared.isIdleTimerDisabled = keepAwakeRequested
     }
 
+    /// Avisa o JS que o app voltou do segundo plano, para ressincronizar a Capital.com.
+    func notifyAppResumed() {
+        DispatchQueue.main.async { [weak self] in
+            self?.webView.evaluateJavaScript("window.__onAppResume && window.__onAppResume();", completionHandler: nil)
+        }
+    }
+
+    private func handleCapital(_ body: [String: Any]) {
+        guard let id = body["id"] as? String else { return }
+        let action = (body["action"] as? String) ?? ""
+        Task {
+            do {
+                let value = try await self.runCapital(action: action, body: body)
+                self.resolve(id: id, ok: true, value: value)
+            } catch {
+                self.resolve(id: id, ok: false, value: error.localizedDescription)
+            }
+        }
+    }
+
+    private func runCapital(action: String, body: [String: Any]) async throws -> Any {
+        let client = CapitalClient.shared
+        switch action {
+        case "status":
+            return client.publicStatus()
+        case "save":
+            try client.saveConfig(body)
+            return client.publicStatus()
+        case "test":
+            return try await client.testConnection()
+        case "accounts":
+            var out = client.publicStatus()
+            out.merge(try await client.accounts()) { _, new in new }
+            return out
+        case "market":
+            return try await client.market()
+        case "candles":
+            let tf = (body["tf"] as? String) ?? "15m"
+            let limit = Int(CapitalClient.number(body["limit"]) ?? 100)
+            return try await client.candles(tf: tf, limit: limit)
+        case "size":
+            let price = CapitalClient.number(body["price"]) ?? 0
+            return ["size": try await client.orderSize(price: price)]
+        case "open":
+            let side = (body["side"] as? String) ?? "LONG"
+            let size = CapitalClient.number(body["size"]) ?? 0
+            let stop = CapitalClient.number(body["stop"]) ?? 0
+            let profit = CapitalClient.number(body["profit"]) ?? 0
+            return try await client.openPosition(side: side, size: size, stop: stop, profit: profit)
+        case "stops":
+            let deal = (body["deal_id"] as? String) ?? ""
+            try await client.updateStops(dealID: deal, stop: CapitalClient.number(body["stop"]) ?? 0, profit: CapitalClient.number(body["profit"]) ?? 0)
+            return ["ok": true]
+        case "close":
+            return try await client.closePosition(dealID: (body["deal_id"] as? String) ?? "")
+        case "positions":
+            return try await client.listPositions()
+        default:
+            throw NSError(domain: "CapitalClient", code: 2, userInfo: [NSLocalizedDescriptionKey: "ação Capital.com desconhecida"])
+        }
+    }
+
     // MARK: - Zoom bloqueado
 
     func viewForZooming(in scrollView: UIScrollView) -> UIView? { nil }
@@ -212,6 +276,8 @@ final class TraderBotViewController: UIViewController, WKNavigationDelegate, WKU
             handleBackgroundMode(body)
         case "notifyTrade":
             handleNotifyTrade(body)
+        case "capitalBridge":
+            handleCapital(body)
         default:
             break
         }

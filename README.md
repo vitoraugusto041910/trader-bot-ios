@@ -5,7 +5,7 @@ Aplicativo **nativo de iOS** (Swift + WKWebView em tela cheia, sem barra do Safa
 - **Nome na tela inicial:** Trader Bot
 - **Bundle ID:** `com.vitor.traderbot`
 - **iOS mínimo:** 15.0 (iPhone)
-- **Modo:** `SIMULAÇÃO · PAPER` com **US$ 100 fictícios** — não pede carteira, seed phrase nem chave privada.
+- **Modo:** `SIMULAÇÃO · PAPER` com **US$ 100 fictícios**, e **Operação Real** com Capital.com direto no iPhone (v4.5.0). As credenciais ficam no Keychain. Toda ordem real sai com stop e alvo no servidor da corretora.
 
 ## O que tem no app
 
@@ -30,6 +30,7 @@ trader-bot-ios/
 └── TraderBot/
     ├── TraderBotApp.swift              # AppDelegate (fundo preto, tela ativa)
     ├── WebViewBridge.swift             # WKWebView + proxy HTTP nativo + UserDefaults
+    ├── CapitalClient.swift             # Capital.com via URLSession + Keychain (v4.5.0)
     ├── Info.plist
     ├── Resources/index.html            # interface + motor de simulação
     └── Assets.xcassets/

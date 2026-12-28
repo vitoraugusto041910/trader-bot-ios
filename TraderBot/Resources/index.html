@@ -663,7 +663,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v4.4.0</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v4.5.0</span>
       <span class="pill-paper" id="modePill">PAPER</span>
     </div>
     <div class="top-right">
@@ -676,7 +676,7 @@
   <section class="controls">
     <div class="ctrl-row mode-row" id="tradeModeGroup">
       <button type="button" class="seg-btn active" data-mode="paper"><span class="run-dot" id="simRunDot"></span>Simulação</button>
-      <button type="button" class="seg-btn" data-mode="real"><span class="run-dot" id="realRunDot"></span>Real · Windows</button>
+      <button type="button" class="seg-btn" data-mode="real"><span class="run-dot" id="realRunDot"></span>Real · Capital.com</button>
     </div>
     <div class="ctrl-row">
       <button id="btnToggle" class="btn-main start">▶ Iniciar bot</button>
@@ -819,13 +819,14 @@
         <label>Margem % por trade<input id="capitalMargin" type="number" min="1" max="100" step="1" value="5"></label>
       </div>
       <label class="mexc-live"><input id="capitalLive" type="checkbox"> Execução na Capital.com</label>
-      <div class="mexc-note">A execução real na Capital.com roda no Trader Bot do Windows. Este iPhone permanece em PAPER e não envia ordens, salvo se estiver ligado ao backend local.</div>
+      <div class="mexc-note">No iPhone a Capital.com usa a ponte nativa e o Keychain. Toda ordem sai com stop e alvo no servidor. Demo é o padrão; Live pede confirmação.</div>
+      <div id="capitalSync" class="mexc-note"></div>
       <div class="mexc-actions">
         <button type="button" id="btnCapitalSave">Salvar</button>
         <button type="button" id="btnCapitalTest">Testar Conexão</button>
         <button type="button" id="btnCapitalClose" class="danger" hidden>Fechar Posição Capital.com</button>
       </div>
-      <div id="capitalLog" class="mexc-log">Ordens Capital.com ficam no app Windows.</div>
+      <div id="capitalLog" class="mexc-log">Credenciais ficam no Keychain. A senha nunca é mostrada de novo.</div>
     </div>
     <div id="mexcCard" class="mexc-card">
       <div class="mexc-head">
@@ -1500,6 +1501,115 @@
     window.__nativeResolve = function (id, ok, value) { Native.resolve(id, ok, value); };
   }
 
+  // v4.5.0: Capital.com no iPhone passa só pela ponte Swift (URLSession + Keychain).
+  var capitalMem = { configured: false, connected: false, live_enabled: false, demo: true, equity: 0, available: 0, starting: 0, epic: "GOLD", min_deal_size: 0, leverage: 0, currency: "USD" };
+  function capitalBridgeReady() { return Native.has("capitalBridge"); }
+  function capitalExecReady() { return capitalBridgeReady() && !!capitalMem.configured && !!capitalMem.live_enabled && !!capitalMem.connected; }
+  async function capitalCall(action, extra) {
+    if (!capitalBridgeReady()) throw new Error("esta versão do iPhone ainda não tem a ponte Capital.com");
+    var payload = Object.assign({ action: action }, extra || {});
+    return Native.call("capitalBridge", payload, 25000);
+  }
+  function rememberCapital(st) {
+    if (!st) return capitalMem;
+    ["configured", "connected", "live_enabled", "demo", "epic", "currency"].forEach(function (k) {
+      if (st[k] !== undefined && st[k] !== null) capitalMem[k] = st[k];
+    });
+    if (Number(st.equity) > 0) capitalMem.equity = Number(st.equity);
+    if (Number(st.available) > 0) capitalMem.available = Number(st.available);
+    if (Number(st.min_deal_size) > 0) capitalMem.min_deal_size = Number(st.min_deal_size);
+    if (Number(st.leverage) > 0) capitalMem.leverage = Number(st.leverage);
+    if (!(capitalMem.starting > 0) && capitalMem.equity > 0) capitalMem.starting = capitalMem.equity;
+    return capitalMem;
+  }
+  function brokerPosition(row) {
+    var side = row.side === "SHORT" ? "SHORT" : "LONG";
+    var px = Number(row.level) || 0;
+    var size = Number(row.size) || 0;
+    var lev = capitalMem.leverage > 0 ? capitalMem.leverage : 1;
+    var notional = size * px;
+    var cost = lev > 0 ? notional / lev : notional;
+    return {
+      id: row.deal_id || nextID("cap"), deal_id: row.deal_id || "", symbol: "XAUUSD", mint: "XAUUSD", decimals: 2,
+      side: side, asset_class: "forex", leverage: lev, notional_usd: notional, qty: size,
+      entry_price: px, current_price: px, peak_price: px, cost_usd: cost,
+      stop_loss: Number(row.stop_level) || 0, take_profit: Number(row.profit_level) || 0,
+      broker_stop: Number(row.stop_level) || 0, broker_profit: Number(row.profit_level) || 0,
+      trail_act_pct: 0, trail_dist_pct: 0, trailing_active: false, max_hold_min: 0,
+      opened_at: nowUnix(), strategy: "Capital.com", route: "Capital.com GOLD", reason: "posição ressincronizada",
+      unrealized_usd: Number(row.upl) || 0, unrealized_pct: 0, capital_real: true
+    };
+  }
+  function writeRealBook(positions) {
+    var book = positions || [];
+    if (viewMode === "real") {
+      E.positions = book;
+      if (capitalMem.available > 0) E.cashUSD = capitalMem.available;
+      if (capitalMem.starting > 0) E.startingUSD = capitalMem.starting;
+    } else {
+      if (!slots.real) slots.real = freshRealSlot();
+      slots.real.positions = book;
+      if (capitalMem.available > 0) slots.real.cashUSD = capitalMem.available;
+      if (capitalMem.starting > 0) slots.real.startingUSD = capitalMem.starting;
+    }
+  }
+  async function resyncCapital(announce) {
+    if (!capitalBridgeReady()) return null;
+    var st = await capitalCall("status");
+    rememberCapital(st);
+    if (!st.configured) return st;
+    var acc = await capitalCall("accounts");
+    rememberCapital(acc);
+    capitalMem.connected = true;
+    try {
+      var mkt = await capitalCall("market");
+      rememberCapital(mkt);
+    } catch (e) { /* mercado pode estar fechado */ }
+    var rows = await capitalCall("positions");
+    var prev = (viewMode === "real" ? E.positions : ((slots.real && slots.real.positions) || [])) || [];
+    var byDeal = {};
+    prev.forEach(function (p) { if (p && p.deal_id) byDeal[p.deal_id] = p; });
+    var book = (rows || []).filter(function (r) { return r && r.deal_id; }).map(function (r) {
+      var mapped = brokerPosition(r);
+      var old = byDeal[r.deal_id];
+      if (old) {
+        mapped.opened_at = old.opened_at || mapped.opened_at;
+        mapped.strategy = old.strategy || mapped.strategy;
+        mapped.reason = old.reason || mapped.reason;
+        mapped.peak_price = old.peak_price || mapped.peak_price;
+        mapped.trail_act_pct = old.trail_act_pct || 0;
+        mapped.trail_dist_pct = old.trail_dist_pct || 0;
+        mapped.trailing_active = !!old.trailing_active;
+        mapped.max_hold_min = old.max_hold_min || 0;
+      }
+      return mapped;
+    });
+    writeRealBook(book);
+    if (announce) {
+      var note = "App retomado · Capital.com ressincronizada · " + book.length + " posição(ões) · equity $" + Number(capitalMem.equity || 0).toFixed(2);
+      if (viewMode === "real") E.banner = { kind: "scan", text: note, ts: nowUnix() };
+      else if (slots.real) slots.real.banner = { kind: "scan", text: note, ts: nowUnix() };
+    }
+    return capitalMem;
+  }
+  async function pushCapitalStops() {
+    if (viewMode !== "real" || !capitalExecReady()) return;
+    for (var i = 0; i < E.positions.length; i++) {
+      var pos = E.positions[i];
+      if (!pos.deal_id || !(pos.stop_loss > 0)) continue;
+      var stopMoved = Math.abs((pos.broker_stop || 0) - pos.stop_loss) > 0.009;
+      var tpMoved = pos.take_profit > 0 && Math.abs((pos.broker_profit || 0) - pos.take_profit) > 0.009;
+      if (!stopMoved && !tpMoved) continue;
+      try {
+        await capitalCall("stops", { deal_id: pos.deal_id, stop: pos.stop_loss, profit: pos.take_profit || 0 });
+        pos.broker_stop = pos.stop_loss;
+        if (pos.take_profit > 0) pos.broker_profit = pos.take_profit;
+      } catch (e) {
+        pushFeed("FILTER", "XAUUSD", "Falha ao atualizar stop na Capital.com: " + (e.message || e), "ERRO", "red");
+      }
+    }
+  }
+
   async function httpGetJSON(url, gecko) {
     var lastErr = null;
     for (var attempt = 0; attempt < 3; attempt++) {
@@ -1587,6 +1697,18 @@
   var FOREX_SLIP_BPS = 1.5;
 
   async function getXAUQuote() {
+    if (capitalBridgeReady() && capitalMem.configured) {
+      try {
+        var cm = await capitalCall("market");
+        rememberCapital(cm);
+        var bidC = Number(cm.bid) || 0, askC = Number(cm.offer) || 0;
+        if (bidC > 0 && askC > 0) {
+          var midC = (bidC + askC) / 2;
+          var spC = Math.max(0, (askC - bidC) / midC * 100);
+          return { bid: bidC, ask: askC, mid: midC, spread_pct: round2(spC), source: "Capital.com GOLD" };
+        }
+      } catch (eCap) { /* cai para o feed público se a sessão falhar */ }
+    }
     try {
       var d = await httpGetJSON(OKX_BASE + "/api/v5/market/ticker?instId=XAUT-USDT", false);
       if (d && d.data && d.data.length > 0) {
@@ -1625,7 +1747,16 @@
 
     var stepSec = tf === "1h" ? 3600 : (tf === "5m" ? 300 : 900);
     var candles = null;
+    if (capitalBridgeReady() && capitalMem.configured) {
+      try {
+        var capRows = await capitalCall("candles", { tf: tf, limit: Math.min(200, Math.max(20, limit || 100)) });
+        if (Array.isArray(capRows) && capRows.length >= 20) {
+          candles = normalizeAndFillCandles(capRows, stepSec);
+        }
+      } catch (eCapC) { /* fallback público */ }
+    }
     try {
+      if (candles && candles.length >= 20) throw new Error("capital-ok");
       var bar = tf === "1h" ? "1H" : (tf === "5m" ? "5m" : "15m");
       var lim = Math.min(100, Math.max(20, limit || 100));
       var d = await httpGetJSON(OKX_BASE + "/api/v5/market/candles?instId=XAUT-USDT&bar=" + bar + "&limit=" + lim, false);
@@ -1642,7 +1773,7 @@
         out.sort(function (a, b) { return a.ts - b.ts; });
         candles = normalizeAndFillCandles(out, stepSec);
       }
-    } catch (e) { /* fallback to Kraken */ }
+    } catch (e) { if (String(e && e.message) !== "capital-ok") { /* fallback to Kraken */ } }
 
     if (!candles || candles.length < 20) {
       var iv = tf === "1h" ? 60 : (tf === "5m" ? 5 : 15);
@@ -2826,9 +2957,11 @@
         slots.paper = ps.sim || null;
         slots.real = ps.real || null;
         viewMode = ps.view_mode === "real" ? "real" : "paper";
-        // The iOS build has no live broker execution. Never resume a locally simulated
-        // "real" slot as if it were connected to Capital.com.
-        if (slots.real) slots.real.running = false;
+        // Livro real antigo sem dealId da Capital.com não pode voltar como posição real.
+        if (slots.real) {
+          slots.real.running = false;
+          slots.real.positions = (slots.real.positions || []).filter(function (p) { return p && p.deal_id && p.capital_real; });
+        }
         if (slots[viewMode]) applySlot(slots[viewMode]);
         return;
       }
@@ -2973,6 +3106,7 @@
       changed();
       if (prices.XAUUSD > 0) await maybeFireNewsHunter(prices.XAUUSD);
       if (E.running) await checkExits(prices);
+      await pushCapitalStops();
       await enforceProfitTarget();
     } catch (e) {
       E.connected = false; E.lastError = String(e.message || e); changed();
@@ -3267,8 +3401,53 @@
     E.newsHunterBypass = false;
   }
 
+  async function executeOpenCapital(tok, side, strategy, reason, slPct, tpPct, trailAct, trailDist, maxHoldMin, fallbackSpot) {
+    if (!capitalExecReady()) throw new Error("Operação Real no iPhone exige Capital.com configurada, testada e com execução ligada.");
+    if (!isForexToken(tok)) throw new Error("Operação Real no iPhone envia somente XAUUSD para a Capital.com.");
+    if (side !== "SHORT") side = "LONG";
+    var q = side === "SHORT" ? await getSellQuote(tok, 1, fallbackSpot) : await getBuyQuote(tok, 1, fallbackSpot);
+    if (!q.price || q.price <= 0) throw new Error("cotação Capital.com inválida");
+    var sl, tp;
+    if (side === "SHORT") {
+      sl = q.price * (1 + slPct / 100);
+      tp = q.price * (1 - (tpPct > 0 ? tpPct : slPct * 1.8) / 100);
+    } else {
+      sl = q.price * (1 - slPct / 100);
+      tp = q.price * (1 + (tpPct > 0 ? tpPct : slPct * 1.8) / 100);
+    }
+    if (!(sl > 0) || !(tp > 0)) throw new Error("stop e alvo obrigatórios no servidor da Capital.com");
+    var sized = await capitalCall("size", { price: q.price });
+    var size = Number(sized.size) || 0;
+    if (!(size > 0)) throw new Error("Capital.com não calculou o tamanho da ordem");
+    var fill = await capitalCall("open", { side: side, size: size, stop: sl, profit: tp });
+    var level = Number(fill.level) > 0 ? Number(fill.level) : q.price;
+    var lev = capitalMem.leverage > 0 ? capitalMem.leverage : 1;
+    var notional = size * level;
+    var pos = {
+      id: fill.deal_id, deal_id: fill.deal_id, symbol: "XAUUSD", mint: "XAUUSD", decimals: 2,
+      side: side, asset_class: "forex", leverage: lev, notional_usd: notional, qty: size,
+      entry_price: level, current_price: level, peak_price: level, cost_usd: lev > 0 ? notional / lev : notional,
+      stop_loss: sl, take_profit: tp, broker_stop: sl, broker_profit: tp,
+      trail_act_pct: trailAct, trail_dist_pct: trailDist, trailing_active: false, max_hold_min: maxHoldMin,
+      opened_at: nowUnix(), strategy: strategy, route: "Capital.com GOLD", reason: reason,
+      unrealized_usd: 0, unrealized_pct: 0, capital_real: true
+    };
+    E.positions.push(pos);
+    E.counters.trades++;
+    if (E.pairs.XAUUSD) { E.pairs.XAUUSD.has_position = true; E.pairs.XAUUSD.position_side = side; E.pairs.XAUUSD.price = level; }
+    E.banner = { kind: "buy", text: "✔ " + side + " XAUUSD na Capital.com · fill " + level.toFixed(2) + " · SL/TP no servidor", ts: nowUnix() };
+    pushFeed(side === "SHORT" ? "SHORT" : "BUY", "XAUUSD", reason + " · Capital.com · SL/TP no servidor", size.toFixed(2), side === "SHORT" ? "red" : "green");
+    try { await resyncCapital(false); } catch (e) { /* o fill já foi confirmado */ }
+    saveState(); changed();
+    notifyOpen(pos);
+    return pos;
+  }
+
   async function executeOpen(tok, side, amountUSD, strategy, reason, slPct, tpPct, trailAct, trailDist, maxHoldMin, fallbackSpot) {
-    if (viewMode === "real") throw new Error("Operação Real é executada somente no Trader Bot Windows; o iPhone não envia ordens.");
+    if (viewMode === "real") {
+      if (!capitalExecReady()) throw new Error("Operação Real no iPhone exige Capital.com configurada e execução ligada.");
+      return executeOpenCapital(tok, side, strategy, reason, slPct, tpPct, trailAct, trailDist, maxHoldMin, fallbackSpot);
+    }
     refreshProfitDay();
     if (profitLockedNow() || (E.profitSmart !== false && E.profitTrailDay === localDayKey() && E.profitResumeDay !== localDayKey())) throw new Error("meta diária batida · novas entradas bloqueadas até amanhã ou Retomar hoje");
     if (isForexToken(tok) && !E.newsHunterBypass) {
@@ -3331,7 +3510,7 @@
   }
 
   async function executeBuy(tok, amountUSD, strategy, reason, slPct, tpPct, trailAct, trailDist, maxHoldMin, fallbackSpot) {
-    if (viewMode === "real") throw new Error("Operação Real é executada somente no Trader Bot Windows; o iPhone não envia ordens.");
+    if (viewMode === "real") throw new Error("Operação Real no iPhone envia somente XAUUSD para a Capital.com.");
     var q = await getBuyQuote(tok, amountUSD, fallbackSpot);
     if (!q.price || q.price <= 0) throw new Error("cotação inválida para " + tok.symbol);
     if (E.cashUSD < amountUSD + SOLANA_FEE_USD) throw new Error("saldo insuficiente");
@@ -3356,7 +3535,27 @@
   }
 
   async function executeClose(posID, exitReason, fallbackSpot) {
-    if (viewMode === "real") throw new Error("Este livro no iPhone não representa posições reais da Capital.com. Consulte o Trader Bot Windows.");
+    if (viewMode === "real") {
+      if (!capitalExecReady()) throw new Error("Operação Real no iPhone exige Capital.com configurada e execução ligada.");
+      var realPos = E.positions.find(function (p) { return p.id === posID; });
+      if (!realPos || !realPos.deal_id) throw new Error("posição real sem dealId da Capital.com");
+      var closed = await capitalCall("close", { deal_id: realPos.deal_id });
+      var exitPx = Number(closed.level) > 0 ? Number(closed.level) : (fallbackSpot || realPos.current_price);
+      var pnlReal = realPos.side === "SHORT" ? (realPos.entry_price - exitPx) * realPos.qty : (exitPx - realPos.entry_price) * realPos.qty;
+      E.positions = E.positions.filter(function (p) { return p.id !== posID; });
+      E.trades.unshift({
+        id: nextID("tr"), symbol: "XAUUSD", side: realPos.side, asset_class: "forex", leverage: realPos.leverage,
+        strategy: realPos.strategy, entry_price: realPos.entry_price, exit_price: exitPx, cost_usd: realPos.cost_usd,
+        proceeds_usd: realPos.cost_usd + pnlReal, pnl_usd: pnlReal, pnl_pct: realPos.cost_usd > 0 ? pnlReal / realPos.cost_usd * 100 : 0,
+        fee_usd: 0, exit_reason: exitReason, route: "Capital.com GOLD", opened_at: realPos.opened_at, closed_at: nowUnix()
+      });
+      if (E.trades.length > 100) E.trades.length = 100;
+      E.banner = { kind: pnlReal < 0 ? "stop" : "sell", text: exitReason + " XAUUSD · Capital.com · " + (pnlReal >= 0 ? "+$" : "-$") + Math.abs(pnlReal).toFixed(2), ts: nowUnix() };
+      pushFeed(pnlReal < 0 ? "STOP" : "SELL", "XAUUSD", exitReason + " · Capital.com", (pnlReal >= 0 ? "+$" : "-$") + Math.abs(pnlReal).toFixed(2), pnlReal < 0 ? "red" : "green");
+      try { await resyncCapital(false); } catch (e) { /* livro local já removeu a posição fechada */ }
+      saveState(); changed();
+      return E.trades[0];
+    }
     var pos = E.positions.find(function (p) { return p.id === posID; });
     if (!pos) throw new Error("posição já encerrada");
     var tok = findToken(pos.symbol);
@@ -3444,12 +3643,20 @@
 
   function runCycle() { return enqueue(runCycleInner); }
   async function runCycleInner() {
-    if (viewMode === "real") {
+    if (viewMode === "real" && !capitalExecReady()) {
       E.running = false;
       E.activeStage = "Idle";
-      E.banner = { kind: "scan", text: "Operação Real disponível somente no Trader Bot Windows · nenhuma ordem é enviada pelo iPhone", ts: nowUnix() };
+      E.banner = { kind: "scan", text: "Operação Real no iPhone: configure, teste e ligue a execução da Capital.com", ts: nowUnix() };
       saveState(); changed();
       return;
+    }
+    if (viewMode === "real") {
+      try { await resyncCapital(false); } catch (e) {
+        E.lastError = String(e.message || e);
+        E.banner = { kind: "scan", text: "Falha ao ressincronizar a Capital.com: " + E.lastError, ts: nowUnix() };
+        changed();
+        return;
+      }
     }
     setStage("Scout");
     await refreshDexRadar(false);
@@ -3468,6 +3675,7 @@
 
     setStage("Exit");
     await checkExits(prices);
+    await pushCapitalStops();
     await enforceProfitTarget();
 
     var profID = normalizeProfile(E.profile);
@@ -3484,6 +3692,7 @@
     var now = nowUnix();
     for (var i = 0; i < scanTokens.length; i++) {
       var tok = scanTokens[i];
+      if (viewMode === "real" && !isForexToken(tok)) continue;
       setStage("Filter");
       var data = await fetchTokenChartData(tok);
       if (!data.haveData) {
@@ -3581,10 +3790,10 @@
     saveState(); changed();
   }
   function start() {
-    if (viewMode === "real") {
+    if (viewMode === "real" && !capitalExecReady()) {
       E.running = false;
       E.activeStage = "Idle";
-      E.banner = { kind: "scan", text: "Operação Real disponível somente no Trader Bot Windows · nenhuma ordem é enviada pelo iPhone", ts: nowUnix() };
+      E.banner = { kind: "scan", text: "Operação Real no iPhone: configure, teste e ligue a execução da Capital.com", ts: nowUnix() };
       saveState(); changed();
       return false;
     }
@@ -3714,6 +3923,7 @@
   }
 
   function equityNow() {
+    if (viewMode === "real" && capitalMem.equity > 0) return capitalMem.equity;
     var eq = E.cashUSD;
     E.positions.forEach(function (pos) {
       var px = pos.current_price > 0 ? pos.current_price : pos.entry_price;
@@ -3775,7 +3985,7 @@
   }
 
   async function simBuy(symbol, amountUSD) {
-    if (viewMode === "real") throw new Error("Operação Real é executada somente no Trader Bot Windows; o iPhone não envia ordens.");
+    if (viewMode === "real" && !capitalExecReady()) throw new Error("Operação Real no iPhone exige Capital.com configurada e execução ligada.");
     var sym = String(symbol || "WIF").toUpperCase().trim();
     var tok = findToken(sym);
     if (!tok) throw new Error("par desconhecido: " + sym);
@@ -3783,7 +3993,8 @@
     var prof = profileFor(profID);
     var amt = (typeof amountUSD === "number" && amountUSD > 0) ? amountUSD : positionSizeUSD(equityNow(), E.cashUSD, prof);
     if (amt < MIN_ORDER_USD) amt = MIN_ORDER_USD;
-    if (E.cashUSD < amt + SOLANA_FEE_USD) throw new Error("saldo insuficiente ($" + E.cashUSD.toFixed(2) + " disponível)");
+    if (viewMode !== "real" && E.cashUSD < amt + SOLANA_FEE_USD) throw new Error("saldo insuficiente ($" + E.cashUSD.toFixed(2) + " disponível)");
+    if (viewMode === "real" && !isForexToken(tok)) throw new Error("Operação Real no iPhone envia somente XAUUSD para a Capital.com.");
     var ps = E.pairs[tok.symbol];
     var spot = ps ? ps.price : 0;
     if (!spot || spot <= 0) {
@@ -3812,13 +4023,13 @@
   }
 
   async function simShort(symbol, amountUSD) {
-    if (viewMode === "real") throw new Error("Operação Real é executada somente no Trader Bot Windows; o iPhone não envia ordens.");
+    if (viewMode === "real" && !capitalExecReady()) throw new Error("Operação Real no iPhone exige Capital.com configurada e execução ligada.");
     var tok = findToken(String(symbol || "XAUUSD").toUpperCase());
     if (!tok || !isForexToken(tok)) throw new Error("SHORT disponível apenas para XAUUSD");
     var profID = normalizeProfile(E.profile), prof = profileFor(profID);
     var amt = (amountUSD > 0) ? amountUSD : positionSizeUSD(equityNow(), E.cashUSD, prof);
     if (amt < MIN_ORDER_USD) amt = MIN_ORDER_USD;
-    if (E.cashUSD < amt) throw new Error("saldo insuficiente ($" + E.cashUSD.toFixed(2) + " disponível)");
+    if (viewMode !== "real" && E.cashUSD < amt) throw new Error("saldo insuficiente ($" + E.cashUSD.toFixed(2) + " disponível)");
     var ps = E.pairs[tok.symbol];
     var spot = ps ? ps.price : 0;
     if (!spot || spot <= 0) { var pr = await getPrices([tok]); spot = pr[tok.symbol] || 0; }
@@ -3830,7 +4041,7 @@
   }
 
   async function simClose(posID) {
-    if (viewMode === "real") throw new Error("Este livro no iPhone não representa posições reais da Capital.com. Consulte o Trader Bot Windows.");
+    if (viewMode === "real" && !capitalExecReady()) throw new Error("Operação Real no iPhone exige Capital.com configurada e execução ligada.");
     var target = posID ? E.positions.find(function (p) { return p.id === posID; }) : E.positions[0];
     if (!target) throw new Error("posição não encontrada");
     var spot = target.current_price;
@@ -3873,6 +4084,10 @@
       news: newsStatusNow(),
       trade_mode: viewMode,
       view_mode: viewMode,
+      real_equity_usd: capitalMem.equity || 0,
+      real_starting_usd: capitalMem.starting || capitalMem.equity || 0,
+      real_pnl_usd: (capitalMem.equity || 0) - (capitalMem.starting || capitalMem.equity || 0),
+      capital: capitalMem,
       sim_running: viewMode === "paper" ? !!E.running : !!(slots.paper && slots.paper.running),
       real_running: viewMode === "real" ? !!E.running : !!(slots.real && slots.real.running)
     };
@@ -3923,7 +4138,7 @@
       running: false, universe: "forex", profile: E.profile, forexLeverage: 0,
       cashUSD: STARTING_BALANCE, startingUSD: STARTING_BALANCE, positions: [], trades: [], feed: [],
       counters: { analyzed: 0, skipped: 0, blocked: 0, trades: 0 }, cooldownUntil: {},
-      banner: { kind: "scan", text: "Operação Real disponível somente no Trader Bot Windows", ts: nowUnix() },
+      banner: { kind: "scan", text: "Operação Real · configure a Capital.com e inicie o bot", ts: nowUnix() },
       sessionStartTS: nowUnix(), lastCycleTS: 0, cycleCount: 0, activeStage: "Idle", pairs: pairs,
       watchedTokens: [], dexMeta: {}, dailyProfitTarget: 0, profitSmart: true,
       newsMode: "shield"
@@ -3979,6 +4194,7 @@
     E: E, status: status, start: start, stop: stop, setMode: setMode, setProfile: setProfile, setUniverse: setUniverse, simShort: simShort, analyzeChart: analyzeChart, analyzeForexChart: analyzeForexChart, isForexMarketClosed: isForexMarketClosed, reset: reset,
     simBuy: simBuy, simClose: simClose, setForexLeverage: setForexLeverage, executeOpen: executeOpen, setStartingBalance: setStartingBalance, runCycle: runCycle, refreshMarketOnly: refreshMarketOnly, refreshPricesOnly: refreshPricesOnly,
     loadState: loadState, saveState: saveState, tick: tick, setOnChange: function (fn) { onChange = fn; },
+    resyncCapital: resyncCapital, capitalMem: function () { return capitalMem; }, capitalCall: capitalCall,
     setNewsMode: setNewsMode, refreshNewsCalendar: refreshNewsCalendar,
     _test: {
       ALL_TOKENS: ALL_TOKENS, tokensForUniverse: tokensForUniverse, getPrices: getPrices, getRoundTripSpreadPct: getRoundTripSpreadPct,
@@ -4356,12 +4572,12 @@
     var eq = realMode ? Number(state.real_equity_usd || 0) : Number(state.equity_usd || 0);
     var pnl = realMode ? Number(state.real_pnl_usd || 0) : Number(state.total_pnl_usd || 0);
     var mult = realMode ? (Number(state.real_starting_usd) > 0 ? eq / Number(state.real_starting_usd) : 1) : Number(state.multiple || 1);
-    if ($("heroLabel")) $("heroLabel").textContent = realMode ? "OPERAÇÃO REAL · WINDOWS" : "SALDO SIMULADO";
+    if ($("heroLabel")) $("heroLabel").textContent = realMode ? "OPERAÇÃO REAL · CAPITAL.COM" : "SALDO SIMULADO";
     if ($("btnEditBalance")) $("btnEditBalance").style.display = realMode ? "none" : "";
     if ($("heroStart")) $("heroStart").style.display = realMode ? "none" : "";
     if ($("btnReset")) $("btnReset").style.display = realMode ? "none" : "";
     if ($("modePill")) {
-      $("modePill").textContent = realMode ? "SOMENTE WINDOWS" : "PAPER";
+      $("modePill").textContent = realMode ? (capitalUsesDemo(state) ? "REAL · DEMO" : "REAL · LIVE") : "PAPER";
       $("modePill").className = realMode ? "pill-real" : "pill-paper";
     }
     if ($("tradeModeGroup")) {
@@ -4374,7 +4590,7 @@
     if ($("simRunDot")) $("simRunDot").className = "run-dot" + (state.sim_running ? " on" : "");
     if ($("realRunDot")) $("realRunDot").className = "run-dot" + (state.real_running ? " on" : "");
     var balEl = $("heroBalance");
-    balEl.textContent = realMode ? "Windows" : fmtUSD(eq, false);
+    balEl.textContent = realMode ? fmtUSD(eq, false) : fmtUSD(eq, false);
     balEl.className = "hero-balance" + (!realMode && pnl > 0.005 ? " pos" : (!realMode && pnl < -0.005 ? " neg" : ""));
 
     var activity = "pausado";
@@ -4385,7 +4601,7 @@
     }
     var pnlCls = pnl >= 0 ? "pos" : "neg";
     $("heroSub").innerHTML = realMode
-      ? "Saldo e posições reais são consultados no Trader Bot Windows"
+      ? ('<span class="' + pnlCls + '">' + fmtUSD(pnl, true) + '</span> · equity Capital.com · ' + esc(activity))
       : '<span class="' + pnlCls + '">' + fmtUSD(pnl, true) + '</span> · ' + mult.toFixed(2) + 'x · ' + esc(activity);
     if ($("heroStartVal")) $("heroStartVal").textContent = fmtUSD(startingUSDNow(), false);
     if ($("btnReset")) $("btnReset").title = "Zerar a sessão e voltar ao saldo inicial de " + fmtUSD(startingUSDNow(), false);
@@ -4494,14 +4710,12 @@
     if ($("mexcCard")) $("mexcCard").className = "mexc-card" + (isForexUniv ? " show" : "");
     var bEl = $("statusBanner");
     var ban = state.banner || { kind: "scan", text: "Scout · pronto" };
-    bEl.textContent = realMode
-      ? "Operação Real disponível somente no Trader Bot Windows · nenhuma ordem é enviada pelo iPhone"
-      : (ban.text || "Scout · pronto");
+    bEl.textContent = ban.text || "Scout · pronto";
     bEl.className = "banner " + (ban.kind || "scan");
-    $("btnToggle").disabled = realMode;
-    $("btnToggle").textContent = realMode ? "Operar pelo Windows" : (state.running ? "⏸ Pausar bot" : "▶ Iniciar bot");
-    $("btnTestBuy").disabled = realMode;
-    if ($("btnTestShort")) $("btnTestShort").disabled = realMode;
+    $("btnToggle").disabled = false;
+    $("btnToggle").textContent = state.running ? "⏸ Pausar bot" : "▶ Iniciar bot";
+    $("btnTestBuy").disabled = false;
+    if ($("btnTestShort")) $("btnTestShort").disabled = false;
     renderProfitTargetIOS(state);
     renderNewsRadarIOS(state);
 
@@ -4585,7 +4799,6 @@
   });
 
   $("btnToggle").addEventListener("click", async function () {
-    if (viewMode === "real") { showToast("Operação Real no iPhone não envia ordens. Use o Trader Bot Windows."); return; }
     var backend = location.protocol === "http:" || location.protocol === "https:";
     if (backend) {
       try {
@@ -4600,7 +4813,15 @@
       return;
     }
     if (Engine.E.running) { Engine.stop(); showToast("Bot pausado · só este modo"); }
-    else { Engine.start(); showToast("Bot iniciado · só este modo"); }
+    else {
+      var cap = Engine.capitalMem ? Engine.capitalMem() : null;
+      if (viewMode === "real" && cap && cap.live_enabled && cap.demo === false) {
+        var okLive = window.confirm("Confirmar Operação Real LIVE na Capital.com? O iPhone vai enviar ordens com dinheiro real. Stop e alvo ficam no servidor da corretora.");
+        if (!okLive) { showToast("Início em Live cancelado"); return; }
+      }
+      Engine.start();
+      showToast("Bot iniciado · só este modo");
+    }
     render();
   });
 
@@ -4747,9 +4968,40 @@
     function offlineNote() {
       showToast("MEXC ao vivo roda no Trader Bot do Windows.");
     }
+    function nativeCapital() {
+      return window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.capitalBridge;
+    }
+    function maskCapitalFields(st) {
+      if ($("capitalApiKey") && st && st.api_key_masked) { $("capitalApiKey").value = ""; $("capitalApiKey").placeholder = st.api_key_masked; }
+      if ($("capitalEmail") && st && st.identifier_masked) { $("capitalEmail").value = ""; $("capitalEmail").placeholder = st.identifier_masked; }
+      if ($("capitalPass") && st && st.has_password) { $("capitalPass").value = ""; $("capitalPass").placeholder = "•••• (salva no Keychain)"; }
+      if ($("capitalDemo") && st) $("capitalDemo").value = st.demo === false ? "live" : "demo";
+      if ($("capitalLive") && st) $("capitalLive").checked = !!st.live_enabled;
+      if ($("capitalEpic") && st && st.epic) $("capitalEpic").value = st.epic;
+    }
+    async function saveNativeCapital() {
+      var payload = capitalPayloadIOS();
+      payload.action = "save";
+      var st = await NativeBridgeCapital(payload);
+      if (Engine.resyncCapital) await Engine.resyncCapital(false);
+      maskCapitalFields(st);
+      paintCapital(Object.assign({}, st, Engine.capitalMem ? Engine.capitalMem() : {}));
+      return st;
+    }
+    function NativeBridgeCapital(payload) {
+      if (window.TraderBotEngine && window.TraderBotEngine.capitalCall) {
+        return window.TraderBotEngine.capitalCall(payload.action, payload);
+      }
+      return Promise.reject(new Error("ponte Capital.com indisponível"));
+    }
     if ($("btnCapitalSave")) $("btnCapitalSave").addEventListener("click", async function () {
-      if (!backendReady()) { showToast("A execução real na Capital.com roda no Trader Bot do Windows."); return; }
       try {
+        if (nativeCapital()) {
+          await saveNativeCapital();
+          showToast("Capital.com salva no Keychain");
+          return;
+        }
+        if (!backendReady()) { showToast("Abra o app iPhone para salvar a Capital.com no Keychain."); return; }
         var st = await mexcApi("/api/capital/config", "POST", capitalPayloadIOS());
         if ($("capitalPass")) $("capitalPass").value = "";
         paintCapital(st);
@@ -4757,8 +5009,18 @@
       } catch (e) { showToast("Capital.com: " + e.message); }
     });
     if ($("btnCapitalTest")) $("btnCapitalTest").addEventListener("click", async function () {
-      if (!backendReady()) { showToast("A execução real na Capital.com roda no Trader Bot do Windows."); return; }
       try {
+        if (nativeCapital()) {
+          await saveNativeCapital();
+          var tested = await window.TraderBotEngine.capitalCall("test", {});
+          if (Engine.resyncCapital) await Engine.resyncCapital(false);
+          maskCapitalFields(tested);
+          paintCapital(tested);
+          if ($("capitalLog")) $("capitalLog").textContent = "Conectada · equity $" + Number(tested.equity || 0).toFixed(2) + " · " + (tested.market_status || "GOLD");
+          showToast("Capital.com conectada");
+          return;
+        }
+        if (!backendReady()) { showToast("Abra o app iPhone para testar a Capital.com."); return; }
         await mexcApi("/api/capital/config", "POST", capitalPayloadIOS());
         var st = await mexcApi("/api/capital/test", "POST");
         paintCapital(st);
@@ -4766,8 +5028,18 @@
       } catch (e) { showToast("Capital.com: " + e.message); }
     });
     if ($("btnCapitalClose")) $("btnCapitalClose").addEventListener("click", async function () {
-      if (!backendReady()) { showToast("A execução real na Capital.com roda no Trader Bot do Windows."); return; }
       try {
+        if (nativeCapital()) {
+          var rows = await window.TraderBotEngine.capitalCall("positions", {});
+          var n = 0;
+          for (var i = 0; i < (rows || []).length; i++) {
+            if (rows[i].deal_id) { await window.TraderBotEngine.capitalCall("close", { deal_id: rows[i].deal_id }); n++; }
+          }
+          if (Engine.resyncCapital) await Engine.resyncCapital(true);
+          showToast("Posições Capital.com fechadas: " + n);
+          return;
+        }
+        if (!backendReady()) { showToast("Abra o app iPhone para fechar posições da Capital.com."); return; }
         var out = await mexcApi("/api/capital/close", "POST");
         paintCapital(out.capital || out);
         showToast("Posições Capital.com fechadas: " + (out.closed || 0));
@@ -4866,7 +5138,7 @@
     runCycle();
   });
 
-  var APP_VERSION = "4.4.0";
+  var APP_VERSION = "4.5.0";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 
@@ -5319,8 +5591,36 @@
     });
   }
 
+  function paintCapitalBoot(st) {
+    if (!st) return;
+    if ($("capitalApiKey") && st.api_key_masked) $("capitalApiKey").placeholder = st.api_key_masked;
+    if ($("capitalEmail") && st.identifier_masked) $("capitalEmail").placeholder = st.identifier_masked;
+    if ($("capitalPass") && st.has_password) $("capitalPass").placeholder = "•••• (salva no Keychain)";
+    if ($("capitalDemo")) $("capitalDemo").value = st.demo === false ? "live" : "demo";
+    if ($("capitalLive")) $("capitalLive").checked = !!st.live_enabled;
+    if (window.renderCapitalCardIOS) window.renderCapitalCardIOS(true, st);
+  }
+
   async function boot() {
     await Engine.loadState();
+    window.__onAppResume = function () {
+      if (!Engine.resyncCapital) return;
+      Engine.resyncCapital(true).then(function () {
+        if ($("capitalSync")) $("capitalSync").textContent = "App retomado · posições e equity ressincronizadas na Capital.com";
+        render();
+      }).catch(function (e) {
+        if ($("capitalSync")) $("capitalSync").textContent = "Falha ao ressincronizar a Capital.com: " + (e.message || e);
+      });
+    };
+    document.addEventListener("visibilitychange", function () {
+      if (document.visibilityState === "visible" && window.__onAppResume) window.__onAppResume();
+    });
+    if (Engine.resyncCapital) {
+      try {
+        var bootCap = await Engine.resyncCapital(false);
+        if (bootCap && bootCap.configured) paintCapitalBoot(bootCap);
+      } catch (e) { /* sem credencial ainda */ }
+    }
     Engine.refreshNewsCalendar(false);
     renderBgButton();
     if (bgSupported() && bgPrefRead()) {
