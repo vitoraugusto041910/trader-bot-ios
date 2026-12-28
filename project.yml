@@ -27,6 +27,9 @@ targets:
           - "Resources/**"
           - "Info.plist"
           - "Assets.xcassets/**"
+          - "TweetNaCl/**"
+      - path: TraderBot/TweetNaCl/tweetnacl.c
+      - path: TraderBot/TweetNaCl/randombytes.c
       - path: TraderBot/Resources/index.html
         buildPhase: resources
       - path: TraderBot/Assets.xcassets
