@@ -12,7 +12,8 @@ jobs:
   build-ipa:
     name: Compilar TraderBot.ipa (iOS, sem assinatura)
     if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
-    runs-on: macos-latest
+    # macos-latest (arm64) ficou sem runner e cancelou o job. macos-26-intel usa outro pool e o mesmo Xcode 26.6.
+    runs-on: macos-26-intel
     steps:
       - name: Baixar o código
         uses: actions/checkout@v4
