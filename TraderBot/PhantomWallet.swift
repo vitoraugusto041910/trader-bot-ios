@@ -305,7 +305,7 @@ final class PhantomWallet {
         var sk = [UInt8](repeating: 0, count: 32)
         let rc = pk.withUnsafeMutableBufferPointer { pkBuf in
             sk.withUnsafeMutableBufferPointer { skBuf in
-                crypto_box_keypair(pkBuf.baseAddress, skBuf.baseAddress)
+                crypto_box_curve25519xsalsa20poly1305_tweet_keypair(pkBuf.baseAddress, skBuf.baseAddress)
             }
         }
         guard rc == 0 else { throw err("não foi possível criar a chave da sessão Phantom") }
@@ -334,7 +334,7 @@ final class PhantomWallet {
                 nonce.withUnsafeBufferPointer { nBuf in
                     pk.withUnsafeBufferPointer { pkBuf in
                         sk.withUnsafeBufferPointer { skBuf in
-                            crypto_box(outBuf.baseAddress, msgBuf.baseAddress, UInt64(padded.count), nBuf.baseAddress, pkBuf.baseAddress, skBuf.baseAddress)
+                            crypto_box_curve25519xsalsa20poly1305_tweet(outBuf.baseAddress, msgBuf.baseAddress, UInt64(padded.count), nBuf.baseAddress, pkBuf.baseAddress, skBuf.baseAddress)
                         }
                     }
                 }
@@ -362,7 +362,7 @@ final class PhantomWallet {
                 nonce.withUnsafeBufferPointer { nBuf in
                     their.withUnsafeBufferPointer { pkBuf in
                         sk.withUnsafeBufferPointer { skBuf in
-                            crypto_box_open(outBuf.baseAddress, boxBuf.baseAddress, UInt64(boxed.count), nBuf.baseAddress, pkBuf.baseAddress, skBuf.baseAddress)
+                            crypto_box_curve25519xsalsa20poly1305_tweet_open(outBuf.baseAddress, boxBuf.baseAddress, UInt64(boxed.count), nBuf.baseAddress, pkBuf.baseAddress, skBuf.baseAddress)
                         }
                     }
                 }
