@@ -663,7 +663,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v4.3.3</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v4.4.0</span>
       <span class="pill-paper" id="modePill">PAPER</span>
     </div>
     <div class="top-right">
@@ -998,9 +998,107 @@
   function profileFor(p) { return RISK_PROFILES[normalizeProfile(p)]; }
   function profileTag(tag, p) { return tag + " · " + profileFor(p).abbr; }
   function rewardMultiple(p) {
-    if (p.id === "aggressive") return 1.6;
-    if (p.id === "conservative") return 2.2;
-    return 2.0;
+    if (p.id === "aggressive") return 1.5;
+    if (p.id === "conservative") return 2.0;
+    return 1.8;
+  }
+  var XAU_MAX_SPREAD = 0.035;
+  function longRSIChase(p) { return p.id === "aggressive" ? 68 : (p.id === "conservative" ? 64 : 66); }
+  function shortRSIChase(p) { return p.id === "aggressive" ? 32 : (p.id === "conservative" ? 36 : 34); }
+  function emaStretchATR(p) { return p.id === "aggressive" ? 1.8 : 1.5; }
+  function deadVolumeFloor(p) { return p.id === "aggressive" ? 0.45 : 0.55; }
+  function breakoutVolumeFloor(p) { return p.id === "aggressive" ? 0.85 : 1.0; }
+  function longChaseReason(p, rsi, price, ema21, atr) {
+    if (rsi >= longRSIChase(p)) return "Topo esticado (RSI " + rsi.toFixed(0) + ") — aguardando pullback na EMA21";
+    if (atr > 0 && ema21 > 0 && price > ema21 && (price - ema21) > emaStretchATR(p) * atr) return "Topo esticado acima da EMA21 (RSI " + rsi.toFixed(0) + ") — aguardando pullback";
+    return "";
+  }
+  function shortChaseReason(p, rsi, price, ema21, atr) {
+    if (rsi <= shortRSIChase(p)) return "Fundo esticado (RSI " + rsi.toFixed(0) + ") — aguardando repique na EMA21";
+    if (atr > 0 && ema21 > 0 && price < ema21 && (ema21 - price) > emaStretchATR(p) * atr) return "Fundo esticado abaixo da EMA21 (RSI " + rsi.toFixed(0) + ") — aguardando repique";
+    return "";
+  }
+  function inXAURollover(now) {
+    var d = new Date(now * 1000);
+    var mins = d.getUTCHours() * 60 + d.getUTCMinutes();
+    return mins >= (21 * 60 + 50) && mins <= (22 * 60 + 15);
+  }
+  function liquidityBlockReason(p, spreadPct, spreadKnown, volRatio, now, forex) {
+    if (forex && inXAURollover(now)) return "Rollover NY (18:50–19:15 BRT) — sem novas entradas em XAUUSD";
+    var limit = forex ? XAU_MAX_SPREAD : p.max_spread_pct;
+    if (spreadKnown && spreadPct >= limit) return "Spread alto (" + Number(spreadPct).toFixed(2) + "%) — aguardando liquidez";
+    if (volRatio > 0 && volRatio < deadVolumeFloor(p)) return "Volume morto (" + Number(volRatio).toFixed(1) + "x) — aguardando liquidez";
+    return "";
+  }
+  function calcVWAP(candles) {
+    var pv = 0, vol = 0, start = Math.max(0, candles.length - 32);
+    for (var i = start; i < candles.length; i++) {
+      var typical = (candles[i].high + candles[i].low + candles[i].close) / 3;
+      var v = candles[i].volume > 0 ? candles[i].volume : 1;
+      pv += typical * v; vol += v;
+    }
+    return vol > 0 ? pv / vol : 0;
+  }
+  function nearAnchor(price, anchor, atr) {
+    if (!(price > 0) || !(anchor > 0)) return false;
+    var band = price * 0.0012;
+    if (atr > 0) band = Math.max(band, 0.45 * atr);
+    return Math.abs(price - anchor) <= band;
+  }
+  function recentSwing(c5, c15, lowSide) {
+    var best = 0;
+    function take(c, n) {
+      if (!c || !c.length) return;
+      n = Math.min(n, c.length);
+      for (var i = c.length - n; i < c.length; i++) {
+        var v = lowSide ? c[i].low : c[i].high;
+        if (!(v > 0)) continue;
+        if (best === 0 || (lowSide ? v < best : v > best)) best = v;
+      }
+    }
+    take(c15, 8); take(c5, 12);
+    return best;
+  }
+  function intradayStopPct(side, price, atr, c5, c15) {
+    if (!(price > 0) || !(atr > 0)) return 0;
+    var dist = 1.2 * atr;
+    if (side === "SHORT") {
+      var sh = recentSwing(c5, c15, false);
+      if (sh > price) dist = (sh - price) + 0.15 * atr;
+    } else {
+      var sl = recentSwing(c5, c15, true);
+      if (sl > 0 && sl < price) dist = (price - sl) + 0.15 * atr;
+    }
+    dist = clampF(dist, 0.9 * atr, 1.8 * atr);
+    return round2(dist / price * 100);
+  }
+  function earlyBreakoutLongJS(p, c5, c15, rsi, vol) {
+    if (rsi >= 65 || vol < breakoutVolumeFloor(p) || c15.length < 8) return false;
+    var hi = c15[c15.length - 8].high;
+    for (var i = c15.length - 8; i < c15.length - 1; i++) if (c15[i].high > hi) hi = c15[i].high;
+    var last = c15[c15.length - 1];
+    if (c5.length && c5[c5.length - 1].close > last.close) last = c5[c5.length - 1];
+    return last.close > hi && last.close > last.open;
+  }
+  function earlyBreakoutShortJS(p, c5, c15, rsi, vol) {
+    if (rsi <= 35 || vol < breakoutVolumeFloor(p) || c15.length < 8) return false;
+    var lo = c15[c15.length - 8].low;
+    for (var i = c15.length - 8; i < c15.length - 1; i++) if (c15[i].low < lo) lo = c15[i].low;
+    var last = c15[c15.length - 1];
+    if (c5.length && c5[c5.length - 1].close < last.close) last = c5[c5.length - 1];
+    return last.close < lo && last.close < last.open;
+  }
+  function pullbackSetup(side, struct15m, price, ema9, ema21, vwap, rsi, atr, momOK, last5) {
+    if (side === "LONG" && (struct15m !== TREND_UP || rsi < 42 || rsi > 63)) return null;
+    if (side === "SHORT" && (struct15m !== TREND_DOWN || rsi < 37 || rsi > 58)) return null;
+    var label = "", boost = 0;
+    if (nearAnchor(price, ema21, atr)) { label = "Pullback EMA21"; boost = 16; }
+    else if (nearAnchor(price, ema9, atr)) { label = "Pullback EMA9"; boost = 14; }
+    else if (nearAnchor(price, vwap, atr)) { label = "Pullback VWAP"; boost = 12; }
+    if (!label) return null;
+    var reject = side === "LONG" ? (last5.close > last5.open) : (last5.close < last5.open);
+    if (!momOK && !reject) return null;
+    return { label: label, boost: boost };
   }
   function atrStopPct(atrPct, p, forex) {
     var minPct = forex ? p.forex_sl_min_pct : p.sl_min_pct;
@@ -1070,7 +1168,7 @@
       if (candidate > pos.stop_loss) { pos.stop_loss = candidate; return true; }
       return false;
     }
-    if (!pos.breakeven_locked && progress + 1e-9 >= 0.38) {
+    if (!pos.breakeven_locked && progress + 1e-9 >= 0.35) {
       var be = short ? pos.entry_price - buf : pos.entry_price + buf;
       if (tighten(be) || (short ? pos.stop_loss <= pos.entry_price - buf : pos.stop_loss >= pos.entry_price + buf)) {
         pos.breakeven_locked = true;
@@ -1083,7 +1181,7 @@
     if (short && support > 0 && px > 0) nearOpp = (px - support) / px * 100 <= 0.35;
     if (!short && resistance > 0 && px > 0) nearOpp = (resistance - px) / px * 100 <= 0.35;
     var lockFrac = 0;
-    if (progress + 1e-9 >= 0.60 || (nearOpp && progress + 1e-9 >= 0.38)) lockFrac = 0.60;
+    if (progress + 1e-9 >= 0.55 || (nearOpp && progress + 1e-9 >= 0.35)) lockFrac = 0.60;
     var reversal = short
       ? (pattern === "Engolfo de alta" || pattern === "Rompimento c/ volume" || pattern === "Rejeição no suporte")
       : (pattern === "Engolfo de baixa" || pattern === "Exaustão no topo" || pattern === "Rejeição na resistência" || pattern === "Perda de estrutura");
@@ -2195,7 +2293,10 @@
 
     var momBullSpot = momentumBull(last5.close, last5.open, ema9_5, ema21_5);
     var momBearSpot = momentumBear(last5.close, last5.open, ema9_5, ema21_5);
-    if (!hasPos && out.spread_ok && out.score >= p.min_buy_score && rsi15 <= p.max_rsi && !bearPat && trendAllowsBuy && profileConfirmsLong(p, t1.trend, t15.trend, momBullSpot, momBearSpot)) {
+    var spotChase = longChaseReason(p, rsi15, lastClose, t15.ema21, atr15);
+    if (pattern === PAT_BREAKOUT && rsi15 < longRSIChase(p) && volRatio15 >= breakoutVolumeFloor(p)) spotChase = "";
+    var spotLiq = liquidityBlockReason(p, spreadPct, spreadKnown, volRatio15, now, false);
+    if (!hasPos && out.spread_ok && !spotChase && !spotLiq && out.score >= p.min_buy_score && rsi15 <= p.max_rsi && !bearPat && trendAllowsBuy && profileConfirmsLong(p, t1.trend, t15.trend, momBullSpot, momBearSpot)) {
       out.should_buy = true;
     }
 
@@ -2235,6 +2336,8 @@
       out.reason = "Tendência de baixa no 1h (nota " + out.score + "/100) — aguardando reversão no suporte";
       return out;
     }
+    if (spotLiq) { out.verdict = VERDICT_AVOID; out.reason = spotLiq; return out; }
+    if (spotChase) { out.verdict = VERDICT_WAIT; out.reason = spotChase; return out; }
     if (rsi15 > p.max_rsi) {
       out.verdict = VERDICT_WAIT;
       out.reason = "RSI " + rsi15.toFixed(0) + " esticado (máx " + p.max_rsi.toFixed(0) + ") — aguardando recuo";
@@ -2404,7 +2507,7 @@
       trend_1h: TREND_FLAT, structure_15m: TREND_FLAT,
       support: 0, resistance: 0, dist_supp_pct: 0, dist_res_pct: 0, rr_ratio: 0,
       pattern: PATTERN_NONE, rsi_15m: 50, rsi_5m: 50, vol_ratio: 1, atr_15m_pct: 0,
-      spread_pct: round2(spreadPct), spread_ok: (!spreadKnown || spreadPct <= prof.forex_max_spread_pct),
+      spread_pct: round2(spreadPct), spread_ok: (!spreadKnown || spreadPct < XAU_MAX_SPREAD),
       reason: "", should_buy: false, should_short: false, should_sell: false, sell_reason: "",
       sl_pct: 0, tp_pct: 0, trail_act_pct: prof.forex_trail_act_pct, trail_dist_pct: prof.forex_trail_dist_pct,
       max_hold_min: prof.max_hold_min, forex_closed: !!forexClosed
@@ -2444,8 +2547,10 @@
     var pattern = detectForexCandlePattern(c15m, use5m, sr.support, sr.resistance, out.dist_supp_pct, out.dist_res_pct, t15.ema9, t15.ema21, rsi15, volRatio15);
     out.pattern = pattern;
 
-    var longSL = atrStopPct(atr15Pct, prof, true);
-    var shortSL = longSL;
+    var longSL = intradayStopPct("LONG", lastClose, atr15, use5m, c15m);
+    var shortSL = intradayStopPct("SHORT", lastClose, atr15, use5m, c15m);
+    if (!(longSL > 0)) longSL = atrStopPct(atr15Pct, prof, true);
+    if (!(shortSL > 0)) shortSL = longSL;
 
     var longRR = longSL > 0 ? round2(out.dist_res_pct / longSL) : 0;
     var shortRR = shortSL > 0 ? round2(out.dist_supp_pct / shortSL) : 0;
@@ -2486,6 +2591,11 @@
     if (longRR >= 2.0) longScore += 6;
     else if (longRR >= 1.2) longScore += 3;
     if (out.dist_supp_pct <= 0.75 && t1.trend !== TREND_DOWN) longScore += 4;
+    var vwap = calcVWAP(c15m);
+    var setupLabel = "";
+    var pbLong = pullbackSetup("LONG", t15.trend, lastClose, t15.ema9, t15.ema21, vwap, rsi15, atr15, momentumBull(last5.close, last5.open, ema9_5, ema21_5), last5);
+    if (pbLong) { longScore += pbLong.boost; setupLabel = pbLong.label; }
+    else if (earlyBreakoutLongJS(prof, use5m, c15m, rsi15, volRatio15)) { longScore += 10; setupLabel = "Rompimento c/ Volume"; }
     longScore = clampInt(longScore, 0, 100);
 
     var shortScore = 45;
@@ -2514,6 +2624,10 @@
     if (shortRR >= 2.0) shortScore += 6;
     else if (shortRR >= 1.2) shortScore += 3;
     if (out.dist_res_pct <= 0.75 && t1.trend !== TREND_UP) shortScore += 4;
+    var shortSetup = "";
+    var pbShort = pullbackSetup("SHORT", t15.trend, lastClose, t15.ema9, t15.ema21, vwap, rsi15, atr15, momentumBear(last5.close, last5.open, ema9_5, ema21_5), last5);
+    if (pbShort) { shortScore += pbShort.boost; shortSetup = pbShort.label; }
+    else if (earlyBreakoutShortJS(prof, use5m, c15m, rsi15, volRatio15)) { shortScore += 10; shortSetup = "Rompimento c/ Volume"; }
     shortScore = clampInt(shortScore, 0, 100);
     out.short_score = shortScore;
 
@@ -2564,21 +2678,26 @@
     var counterLongOK = prof.allow_counter_trend && (pattern === PATTERN_ENGULF_BULL || pattern === PATTERN_REJECT_SUPP || pattern === PATTERN_EXHAUSTION_LOW) && out.dist_supp_pct <= 0.9 && rsi15 <= 36.0 && longScore >= prof.min_buy_score + 12;
     var momBullFx = momentumBull(last5.close, last5.open, ema9_5, ema21_5);
     var momBearFx = momentumBear(last5.close, last5.open, ema9_5, ema21_5);
-    var canBuy = out.spread_ok && longScore >= prof.min_buy_score && rsi15 <= prof.max_rsi && !bearPat && (t1.trend !== TREND_DOWN || counterLongOK || reversalClearsHourlyVeto(prof, bullishReversalLive(t15.trend, momBullFx, rsi15))) && profileConfirmsLong(prof, t1.trend, t15.trend, momBullFx, momBearFx);
+    var liqBlock = liquidityBlockReason(prof, spreadPct, spreadKnown, volRatio15, now, true);
+    var longChase = longChaseReason(prof, rsi15, lastClose, t15.ema21, atr15);
+    var shortChase = shortChaseReason(prof, rsi15, lastClose, t15.ema21, atr15);
+    if (setupLabel === "Rompimento c/ Volume" && rsi15 < longRSIChase(prof)) longChase = "";
+    if (shortSetup === "Rompimento c/ Volume" && rsi15 > shortRSIChase(prof)) shortChase = "";
+    var canBuy = out.spread_ok && !liqBlock && !longChase && longScore >= prof.min_buy_score && rsi15 <= prof.max_rsi && !bearPat && (t1.trend !== TREND_DOWN || counterLongOK || reversalClearsHourlyVeto(prof, bullishReversalLive(t15.trend, momBullFx, rsi15))) && profileConfirmsLong(prof, t1.trend, t15.trend, momBullFx, momBearFx);
 
     var counterShortOK = prof.allow_counter_trend && (pattern === PATTERN_ENGULF_BEAR || pattern === PATTERN_REJECT_RES || pattern === PATTERN_EXHAUSTION) && out.dist_res_pct <= 0.9 && rsi15 >= 64.0 && shortScore >= prof.min_buy_score + 12;
-    var canShort = out.spread_ok && shortScore >= prof.min_buy_score && rsi15 >= prof.min_short_rsi && !bullPat && (t1.trend !== TREND_UP || counterShortOK || reversalClearsHourlyVeto(prof, bearishReversalLive(t15.trend, momBearFx, rsi15))) && profileConfirmsShort(prof, t1.trend, t15.trend, momBullFx, momBearFx);
+    var canShort = out.spread_ok && !liqBlock && !shortChase && shortScore >= prof.min_buy_score && rsi15 >= prof.min_short_rsi && !bullPat && (t1.trend !== TREND_UP || counterShortOK || reversalClearsHourlyVeto(prof, bearishReversalLive(t15.trend, momBearFx, rsi15))) && profileConfirmsShort(prof, t1.trend, t15.trend, momBullFx, momBearFx);
 
     if (canBuy && (!canShort || longScore >= shortScore)) {
       out.should_buy = true; out.direction = "LONG"; out.score = longScore; out.sl_pct = longSL; out.tp_pct = takeProfitPct(longSL, prof); out.rr_ratio = longRR;
       out.verdict = VERDICT_BUY;
-      out.reason = "LONG · " + t1.trend + " no 1h + " + (pattern && pattern !== PATTERN_NONE ? pattern : "Força compradora") + " · RSI " + rsi15.toFixed(0) + " · vol " + volRatio15.toFixed(1) + "x · R:R " + longRR.toFixed(2) + "x";
+      out.reason = "LONG · " + (setupLabel || (pattern && pattern !== PATTERN_NONE ? pattern : "Força compradora")) + " · " + t1.trend + " no 1h · RSI " + rsi15.toFixed(0) + " · vol " + volRatio15.toFixed(1) + "x · R:R " + longRR.toFixed(2) + "x";
       return out;
     }
     if (canShort) {
       out.should_short = true; out.direction = "SHORT"; out.score = shortScore; out.sl_pct = shortSL; out.tp_pct = takeProfitPct(shortSL, prof); out.rr_ratio = shortRR;
       out.verdict = VERDICT_SHORT;
-      out.reason = "SHORT · " + t1.trend + " no 1h + " + (pattern && pattern !== PATTERN_NONE ? pattern : "Força vendedora") + " · RSI " + rsi15.toFixed(0) + " · vol " + volRatio15.toFixed(1) + "x · R:R " + shortRR.toFixed(2) + "x";
+      out.reason = "SHORT · " + (shortSetup || (pattern && pattern !== PATTERN_NONE ? pattern : "Força vendedora")) + " · " + t1.trend + " no 1h · RSI " + rsi15.toFixed(0) + " · vol " + volRatio15.toFixed(1) + "x · R:R " + shortRR.toFixed(2) + "x";
       return out;
     }
 
@@ -2589,11 +2708,13 @@
       out.direction = "LONG"; out.score = longScore; out.sl_pct = longSL; out.tp_pct = takeProfitPct(longSL, prof); out.rr_ratio = longRR;
     }
 
-    if (!out.spread_ok) {
+    if (liqBlock) {
       out.verdict = VERDICT_AVOID;
-      out.reason = "Spread XAUUSD " + spreadPct.toFixed(2) + "% acima do limite (" + prof.forex_max_spread_pct.toFixed(2) + "%)";
+      out.reason = liqBlock;
       return out;
     }
+    if (!preferShort && longChase) { out.verdict = VERDICT_WAIT; out.reason = longChase; return out; }
+    if (preferShort && shortChase) { out.verdict = VERDICT_WAIT; out.reason = shortChase; return out; }
     if (preferShort) {
       if (rsi15 < prof.min_short_rsi) { out.verdict = VERDICT_WAIT; out.reason = "RSI " + rsi15.toFixed(0) + " sobrevendido (mín. " + prof.min_short_rsi.toFixed(0) + " p/ SHORT) — aguardando repique"; return out; }
       if (bullPat) { out.verdict = VERDICT_WAIT; out.reason = "Viés SHORT (" + out.score + "/100), mas padrão " + pattern + " no curto prazo — aguardando confirmação"; return out; }
@@ -4745,7 +4866,7 @@
     runCycle();
   });
 
-  var APP_VERSION = "4.3.4";
+  var APP_VERSION = "4.4.0";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 

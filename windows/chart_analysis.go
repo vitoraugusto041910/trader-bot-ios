@@ -641,8 +641,15 @@ func AnalyzeChart(
 	momBull := momentumBull(last5.Close, last5.Open, ema9_5, ema21_5)
 	momBear := momentumBear(last5.Close, last5.Open, ema9_5, ema21_5)
 
+	spotChase := longChaseReason(prof, rsi15, lastClose, ema21_15, atr15)
+	if pattern == PatternBreakout && rsi15 < longRSIChase(prof) && volRatio15 >= breakoutVolumeFloor(prof) {
+		spotChase = ""
+	}
+	spotLiq := liquidityBlockReason(prof, spreadPct, spreadKnown, volRatio15, now, false)
 	if !hasPos &&
 		out.SpreadOK &&
+		spotChase == "" &&
+		spotLiq == "" &&
 		out.Score >= prof.MinBuyScore &&
 		rsi15 <= prof.MaxRSI &&
 		!bearPat &&
@@ -693,6 +700,16 @@ func AnalyzeChart(
 	if trend1h == TrendDown {
 		out.Verdict = VerdictAvoid
 		out.Reason = fmt.Sprintf("Tendência de baixa no 1h (nota %d/100) — aguardando reversão no suporte", out.Score)
+		return out
+	}
+	if spotLiq != "" {
+		out.Verdict = VerdictAvoid
+		out.Reason = spotLiq
+		return out
+	}
+	if spotChase != "" {
+		out.Verdict = VerdictWait
+		out.Reason = spotChase
 		return out
 	}
 	if rsi15 > prof.MaxRSI {

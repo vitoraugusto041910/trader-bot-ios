@@ -1093,7 +1093,7 @@ func (e *Engine) SimShort(symbol string, amountUSD float64) (*Position, error) {
 	if spot <= 0 {
 		return nil, fmt.Errorf("sem preço ao vivo para %s", tok.Symbol)
 	}
-	if sp, sErr := e.market.GetRoundTripSpreadPct(tok); sErr == nil && sp > prof.ForexMaxSpreadPct {
+	if sp, sErr := e.market.GetRoundTripSpreadPct(tok); sErr == nil && sp >= xauMaxSpreadPct {
 		msg := fmt.Sprintf("⛔ Short manual bloqueado: spread %s %.2f%% > %.2f%% (%s)", tok.Symbol, sp, prof.ForexMaxSpreadPct, prof.Label)
 		e.mu.Lock()
 		e.banner = BannerState{Kind: "stop", Text: msg, TS: nowUnix()}

@@ -209,10 +209,19 @@ func TestChartBuyAndSellDecisions(t *testing.T) {
 		}
 	}
 	// Two-bar consolidation pullback before breakout keeps RSI realistic (~58-64)
-	c15[n15-3].Close = c15[n15-3].Open * 0.992
+	c15[n15-6].Close = c15[n15-6].Open * 0.987
+	c15[n15-6].Low = c15[n15-6].Close * 0.997
+	c15[n15-5].Open = c15[n15-6].Close
+	c15[n15-5].Close = c15[n15-5].Open * 0.988
+	c15[n15-5].Low = c15[n15-5].Close * 0.997
+	c15[n15-4].Open = c15[n15-5].Close
+	c15[n15-4].Close = c15[n15-4].Open * 0.990
+	c15[n15-4].Low = c15[n15-4].Close * 0.997
+	c15[n15-3].Open = c15[n15-4].Close
+	c15[n15-3].Close = c15[n15-3].Open * 0.991
 	c15[n15-3].Low = c15[n15-3].Close * 0.997
 	c15[n15-2].Open = c15[n15-3].Close
-	c15[n15-2].Close = c15[n15-2].Open * 0.994
+	c15[n15-2].Close = c15[n15-2].Open * 0.993
 	c15[n15-2].Low = c15[n15-2].Close * 0.997
 	c15[n15-1] = Candle{TS: c15[n15-1].TS, Open: hi12 * 0.996, High: hi12 * 1.015, Low: hi12 * 0.995, Close: hi12 * 1.011, Volume: 2100}
 	c5[len(c5)-1].Open = hi12 * 1.008
