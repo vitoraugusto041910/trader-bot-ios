@@ -20,7 +20,7 @@ func (e *Engine) capitalExecutesLocked() bool {
 }
 
 func (e *Engine) realBrokerReadyLocked() bool {
-	return e.capitalConfiguredLocked() || e.mexcConfiguredLocked()
+	return e.capitalConfiguredLocked() || e.mexcConfiguredLocked() || phantomWallet.ready()
 }
 
 func (e *Engine) capitalClientSnapshotLocked() *CapitalClient {

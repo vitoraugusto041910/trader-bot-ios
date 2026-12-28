@@ -37,6 +37,7 @@ func startHTTPServer(desk *Desk, port int) (string, *http.Server, error) {
 	registerDexRoutes(mux, desk)
 	registerProfitRoutes(mux, desk)
 	registerTradeModeRoutes(mux, desk)
+	registerPhantomRoutes(mux, desk)
 	registerNewsRoutes(mux, desk)
 
 	mux.HandleFunc("/api/status", func(w http.ResponseWriter, r *http.Request) {

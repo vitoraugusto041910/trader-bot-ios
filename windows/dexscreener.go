@@ -22,8 +22,8 @@ const (
 	rugCacheTTL        = 30 * time.Minute
 	dexTopN            = 8
 	dexBatchSize       = 30
-	dexMinLiquidity    = 50000.0
-	dexMinVolume24h    = 100000.0
+	dexMinLiquidity    = 30000.0
+	dexMinVolume24h    = 40000.0
 	dexMinTxns1h       = 20
 )
 
@@ -181,8 +181,9 @@ type dexPair struct {
 	PriceChange struct {
 		H1 float64 `json:"h1"`
 	} `json:"priceChange"`
-	MarketCap float64 `json:"marketCap"`
-	FDV       float64 `json:"fdv"`
+	MarketCap     float64 `json:"marketCap"`
+	FDV           float64 `json:"fdv"`
+	PairCreatedAt int64   `json:"pairCreatedAt"`
 }
 
 func skipDexMint(mint string) bool {
@@ -250,7 +251,13 @@ func pairPassesQuality(p dexPair) bool {
 	if p.Liquidity.USD < dexMinLiquidity || p.Volume.H24 < dexMinVolume24h {
 		return false
 	}
-	if p.Txns.H1.Buys+p.Txns.H1.Sells < dexMinTxns1h {
+	if p.Txns.H1.Buys+p.Txns.H1.Sells < 12 {
+		return false
+	}
+	if p.PairCreatedAt > 0 && time.Since(time.UnixMilli(p.PairCreatedAt)) < 15*time.Minute {
+		return false
+	}
+	if p.Txns.H1.Sells > 0 && float64(p.Txns.H1.Buys)/float64(p.Txns.H1.Sells) < 0.7 {
 		return false
 	}
 	return true

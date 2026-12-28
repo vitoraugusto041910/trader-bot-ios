@@ -606,7 +606,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85">v4.5.0</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85">v4.6.0</span>
       <span class="pill-paper" id="modePill">PAPER</span>
     </div>
     <div class="top-right">
@@ -768,6 +768,27 @@
         <button type="button" id="btnCapitalClose" class="danger" hidden>Fechar Posição Capital.com</button>
       </div>
       <div id="capitalLog" class="mexc-log">Nenhum evento Capital.com ainda.</div>
+    </div>
+    <div id="phantomCard" class="mexc-card show">
+      <div class="mexc-head">
+        <span class="mexc-title">Phantom / Memecoins · carteira dedicada</span>
+        <span id="phantomPill" class="mexc-pill off">DESCONECTADA</span>
+      </div>
+      <div id="phantomBal" class="mexc-bal">Carteira: --</div>
+      <div class="mexc-grid">
+        <label>RPC HTTPS<input id="phantomRPC" value="https://api.mainnet-beta.solana.com" autocomplete="off"></label>
+        <label>Chave privada dedicada<input id="phantomSecret" type="password" autocomplete="off" placeholder="export base58 · nunca a seed"></label>
+        <label>Slippage %<input id="phantomSlip" type="number" min="0.1" max="15" step="0.1" value="3"></label>
+        <label>Máx. SOL por trade<input id="phantomMax" type="number" min="0.01" max="5" step="0.01" value="0.05"></label>
+        <label>Máx. posições<input id="phantomPos" type="number" min="1" max="4" value="1"></label>
+      </div>
+      <div class="mexc-note">Windows opera memecoin real só no modo automático, com uma carteira Phantom separada e pouco SOL. A chave fica protegida pelo DPAPI. Nunca cole a seed phrase.</div>
+      <div class="mexc-actions">
+        <button type="button" id="btnPhantomSave">Salvar carteira dedicada</button>
+        <button type="button" id="btnPhantomRemove" class="danger">Remover carteira</button>
+        <button type="button" id="btnPhantomSell" class="danger">Vender tudo</button>
+      </div>
+      <div id="phantomScan" class="mexc-log">Memecoins em destaque aparecem no radar DEX.</div>
     </div>
     <div id="mexcCard" class="mexc-card">
       <div class="mexc-head">
@@ -1469,6 +1490,40 @@
     return data;
   }
 
+  async function refreshPhantomWin() {
+    try {
+      var st = await api("/api/phantom/status");
+      var w = st.wallet || {};
+      if ($("phantomPill")) { $("phantomPill").textContent = w.has_secret ? "DEDICADA" : "DESCONECTADA"; $("phantomPill").className = "mexc-pill " + (w.has_secret ? "live" : "off"); }
+      if ($("phantomBal")) $("phantomBal").textContent = w.public_key ? ("Carteira " + w.public_key + " · " + Number(st.sol || 0).toFixed(4) + " SOL") : "Carteira: --";
+      if ($("phantomSecret") && w.has_secret) $("phantomSecret").placeholder = "•••• salva";
+    } catch (e) { /* backend antigo */ }
+  }
+  if ($("btnPhantomSave")) $("btnPhantomSave").addEventListener("click", async function () {
+    try {
+      await api("/api/phantom/config", "POST", {
+        secret: ($("phantomSecret") && $("phantomSecret").value.trim()) || "",
+        rpc_url: ($("phantomRPC") && $("phantomRPC").value.trim()) || "",
+        slippage_bps: Math.round(Number(($("phantomSlip") && $("phantomSlip").value) || 3) * 100),
+        max_sol: Number(($("phantomMax") && $("phantomMax").value) || 0.05),
+        max_positions: Number(($("phantomPos") && $("phantomPos").value) || 1)
+      });
+      if ($("phantomSecret")) $("phantomSecret").value = "";
+      await refreshPhantomWin();
+      showToast("Carteira dedicada salva com DPAPI");
+    } catch (e) { showToast(e.message); }
+  });
+  if ($("btnPhantomRemove")) $("btnPhantomRemove").addEventListener("click", async function () {
+    try { await api("/api/phantom/remove", "POST"); await refreshPhantomWin(); showToast("Carteira removida"); }
+    catch (e) { showToast(e.message); }
+  });
+  if ($("btnPhantomSell")) $("btnPhantomSell").addEventListener("click", async function () {
+    if (!window.confirm("Vender todas as memecoins reais agora?")) return;
+    try { var out = await api("/api/phantom/sell-all", "POST"); showToast("Posições vendidas: " + (out.closed || 0)); }
+    catch (e) { showToast(e.message); }
+  });
+  refreshPhantomWin();
+
   async function poll() {
     try {
       state = await api("/api/status");
@@ -1484,6 +1539,9 @@
     busy = true;
     $("btnToggle").disabled = true;
     try {
+      if (!state.running && state.trade_mode === "real" && state.universe === "memecoins") {
+        if (!window.confirm("Confirmar memecoins reais com a carteira dedicada? Use só uma carteira separada com pouco SOL.")) { busy = false; $("btnToggle").disabled = false; return; }
+      }
       state = await api(state.running ? "/api/stop" : "/api/start", "POST");
       render();
       showToast(state.running ? "Bot iniciado!" : "Bot pausado.");
@@ -1883,7 +1941,7 @@
   if ($("btnUpdate")) $("btnUpdate").addEventListener("click", onUpdateClick);
 
   // ---------------- Botão ↻ Atualizar (auto-update do .exe via /api/update/*) ----------------
-  var APP_VERSION = "4.5.0";
+  var APP_VERSION = "4.6.0";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 

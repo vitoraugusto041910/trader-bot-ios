@@ -24,6 +24,18 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         application.isIdleTimerDisabled = false
     }
 
+    func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
+        if url.scheme == "traderbot" {
+            if let vc = window?.rootViewController as? TraderBotViewController {
+                vc.handlePhantomRedirect(url)
+            } else {
+                PhantomWallet.shared.handleRedirect(url)
+            }
+            return true
+        }
+        return false
+    }
+
     func applicationDidBecomeActive(_ application: UIApplication) {
         if let vc = window?.rootViewController as? TraderBotViewController {
             vc.restoreKeepAwakeIfNeeded()

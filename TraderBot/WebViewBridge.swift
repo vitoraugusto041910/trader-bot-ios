@@ -78,6 +78,7 @@ final class TraderBotViewController: UIViewController, WKNavigationDelegate, WKU
         ucc.add(WeakScriptMessageHandler(self), name: "notifyTrade")
         // v4.5.0: Capital.com direto no iPhone (URLSession + Keychain).
         ucc.add(WeakScriptMessageHandler(self), name: "capitalBridge")
+        ucc.add(WeakScriptMessageHandler(self), name: "phantomBridge")
         // Avisa o JS que este .ipa tem suporte nativo ao segundo plano (o botão só aparece com este sinal).
         let bgSupport = WKUserScript(source: "window.__TRADERBOT_BG_SUPPORTED = true;",
                                      injectionTime: .atDocumentStart,
@@ -164,6 +165,90 @@ final class TraderBotViewController: UIViewController, WKNavigationDelegate, WKU
     func notifyAppResumed() {
         DispatchQueue.main.async { [weak self] in
             self?.webView.evaluateJavaScript("window.__onAppResume && window.__onAppResume();", completionHandler: nil)
+        }
+    }
+
+    func handlePhantomRedirect(_ url: URL) {
+        PhantomWallet.shared.handleRedirect(url)
+    }
+
+    private func handlePhantom(_ body: [String: Any]) {
+        guard let id = body["id"] as? String else { return }
+        let action = (body["action"] as? String) ?? ""
+        Task {
+            do {
+                let value = try await self.runPhantom(action: action, body: body)
+                self.resolve(id: id, ok: true, value: value)
+            } catch {
+                self.resolve(id: id, ok: false, value: error.localizedDescription)
+            }
+        }
+    }
+
+    private func runPhantom(action: String, body: [String: Any]) async throws -> Any {
+        let wallet = PhantomWallet.shared
+        switch action {
+        case "status":
+            return wallet.publicStatus()
+        case "save":
+            wallet.saveSettings(body)
+            return wallet.publicStatus()
+        case "import":
+            return try wallet.importDedicated((body["secret"] as? String) ?? "")
+        case "remove":
+            wallet.removeWallet()
+            return wallet.publicStatus()
+        case "connect":
+            let url = try wallet.connectURL()
+            await MainActor.run {
+                if let link = URL(string: url) { UIApplication.shared.open(link) }
+            }
+            return try await wallet.waitForRedirect()
+        case "balances":
+            return try await wallet.balances()
+        case "buildSwap":
+            let input = (body["input_mint"] as? String) ?? ""
+            let output = (body["output_mint"] as? String) ?? ""
+            var amount = Int(CapitalClient.number(body["amount"]) ?? 0)
+            if amount <= 0 { amount = try await wallet.rawTokenAmount(mint: input) }
+            return try await wallet.buildSwap(inputMint: input, outputMint: output, amount: amount)
+        case "approveSwap":
+            let inputMint = (body["input_mint"] as? String) ?? ""
+            var amount = Int(CapitalClient.number(body["amount"]) ?? 0)
+            if amount <= 0 { amount = try await wallet.rawTokenAmount(mint: inputMint) }
+            let built = try await wallet.buildSwap(
+                inputMint: inputMint,
+                outputMint: (body["output_mint"] as? String) ?? "",
+                amount: amount
+            )
+            let raw = Data(base64Encoded: (built["swap_transaction"] as? String) ?? "") ?? Data()
+            let url = try wallet.signURL(transactionB58: Base58.encode(raw))
+            await MainActor.run {
+                if let link = URL(string: url) { UIApplication.shared.open(link) }
+            }
+            let signed = try await wallet.waitForRedirect()
+            let signedTx = (signed["transaction"] as? String) ?? ""
+            let signedRaw = try Base58.decode(signedTx)
+            let signature = try await wallet.sendRaw(transactionB64: signedRaw.base64EncodedString())
+            return ["signature": signature, "out_amount": built["out_amount"] ?? "", "in_amount": built["in_amount"] ?? ""]
+        case "autoSwap":
+            let inputMint = (body["input_mint"] as? String) ?? ""
+            var amount = Int(CapitalClient.number(body["amount"]) ?? 0)
+            if amount <= 0 { amount = try await wallet.rawTokenAmount(mint: inputMint) }
+            let built = try await wallet.buildSwap(
+                inputMint: inputMint,
+                outputMint: (body["output_mint"] as? String) ?? "",
+                amount: amount
+            )
+            let signed = try wallet.signDedicated(transactionB64: (built["swap_transaction"] as? String) ?? "")
+            let signature = try await wallet.sendRaw(transactionB64: signed)
+            return ["signature": signature, "out_amount": built["out_amount"] ?? "", "in_amount": built["in_amount"] ?? ""]
+        case "sellCheck":
+            let mint = (body["mint"] as? String) ?? ""
+            let amount = Int(CapitalClient.number(body["amount"]) ?? 1)
+            return ["ok": try await wallet.sellRouteOK(mint: mint, amount: amount)]
+        default:
+            throw NSError(domain: "PhantomWallet", code: 2, userInfo: [NSLocalizedDescriptionKey: "ação Phantom desconhecida"])
         }
     }
 
@@ -278,6 +363,8 @@ final class TraderBotViewController: UIViewController, WKNavigationDelegate, WKU
             handleNotifyTrade(body)
         case "capitalBridge":
             handleCapital(body)
+        case "phantomBridge":
+            handlePhantom(body)
         default:
             break
         }

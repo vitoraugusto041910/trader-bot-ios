@@ -663,7 +663,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v4.5.0</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v4.6.0</span>
       <span class="pill-paper" id="modePill">PAPER</span>
     </div>
     <div class="top-right">
@@ -827,6 +827,31 @@
         <button type="button" id="btnCapitalClose" class="danger" hidden>Fechar Posição Capital.com</button>
       </div>
       <div id="capitalLog" class="mexc-log">Credenciais ficam no Keychain. A senha nunca é mostrada de novo.</div>
+    </div>
+    <div id="phantomCard" class="mexc-card show">
+      <div class="mexc-head">
+        <span class="mexc-title">Phantom / Memecoins</span>
+        <span id="phantomPill" class="mexc-pill off">DESCONECTADA</span>
+      </div>
+      <div id="phantomBal" class="mexc-bal">Carteira: --</div>
+      <div class="mexc-grid">
+        <label>Modo
+          <select id="phantomMode"><option value="approve">Aprovar na Phantom</option><option value="dedicated">Automático (carteira dedicada)</option></select>
+        </label>
+        <label>RPC HTTPS<input id="phantomRPC" value="https://api.mainnet-beta.solana.com" autocomplete="off" spellcheck="false"></label>
+        <label>Chave privada dedicada<input id="phantomSecret" type="password" autocomplete="off" placeholder="export base58 · nunca a seed"></label>
+        <label>Slippage %<input id="phantomSlip" type="number" min="0.1" max="15" step="0.1" value="3"></label>
+        <label>Máx. SOL por trade<input id="phantomMax" type="number" min="0.01" max="5" step="0.01" value="0.05"></label>
+        <label>Máx. posições<input id="phantomPos" type="number" min="1" max="4" step="1" value="1"></label>
+      </div>
+      <div class="mexc-note">Use uma carteira separada, só para o bot, com pouco SOL. Nunca cole a seed phrase. No modo aprovar, cada swap abre a Phantom. No modo automático a chave fica só no Keychain.</div>
+      <div class="mexc-actions">
+        <button type="button" id="btnPhantomConnect">Conectar Phantom</button>
+        <button type="button" id="btnPhantomSave">Salvar carteira dedicada</button>
+        <button type="button" id="btnPhantomRemove" class="danger">Remover carteira</button>
+        <button type="button" id="btnPhantomSell" class="danger">Vender tudo</button>
+      </div>
+      <div id="phantomScan" class="mexc-log">Memecoins em destaque: aguardando o radar.</div>
     </div>
     <div id="mexcCard" class="mexc-card">
       <div class="mexc-head">
@@ -1328,7 +1353,10 @@
     var vol = Number((p.volume && p.volume.h24) || 0);
     var buys = p.txns && p.txns.h1 ? Number(p.txns.h1.buys || 0) : 0;
     var sells = p.txns && p.txns.h1 ? Number(p.txns.h1.sells || 0) : 0;
-    return px > 0 && liq >= 50000 && vol >= 100000 && (buys + sells) >= 20;
+    var created = Number(p.pairCreatedAt || 0);
+    var ageMin = created > 0 ? (Date.now() - created) / 60000 : 999;
+    var ratio = sells > 0 ? buys / sells : buys;
+    return px > 0 && liq >= 30000 && vol >= 40000 && (buys + sells) >= 12 && ageMin >= 15 && ratio >= 0.7;
   }
   async function rugSummary(mint) {
     var hit = rugCache[mint];
@@ -2944,7 +2972,7 @@
   function saveState() {
     slots[viewMode] = captureSlot();
     storeSave(STATE_KEY, JSON.stringify({
-      dual: true, view_mode: viewMode, sim: slots.paper, real: slots.real,
+      dual: true, view_mode: uiViewMode, sim: slots.paper, real: slots.real,
       version: STATE_VERSION
     }));
   }
@@ -2956,7 +2984,8 @@
       if (ps && ps.dual) {
         slots.paper = ps.sim || null;
         slots.real = ps.real || null;
-        viewMode = ps.view_mode === "real" ? "real" : "paper";
+        uiViewMode = ps.view_mode === "real" ? "real" : "paper";
+        viewMode = uiViewMode;
         // Livro real antigo sem dealId da Capital.com não pode voltar como posição real.
         if (slots.real) {
           slots.real.running = false;
@@ -3509,8 +3538,42 @@
     return pos;
   }
 
+  async function phantomCall(action, extra) {
+    if (!Native.has("phantomBridge")) throw new Error("esta versão do iPhone ainda não tem a ponte Phantom");
+    return Native.call("phantomBridge", Object.assign({ action: action }, extra || {}), 120000);
+  }
+  async function phantomBuy(tok, strategy, reason, slPct, tpPct, trailAct, trailDist, maxHoldMin, fallbackSpot) {
+    var st = await phantomCall("status");
+    if (!st.connected) throw new Error("conecte a Phantom antes de operar memecoin real");
+    var bal = await phantomCall("balances");
+    var maxSOL = Number(st.max_sol || 0.05);
+    var reserve = Number(st.reserve_sol || 0.01);
+    if (Number(bal.sol || 0) < maxSOL + reserve) throw new Error("SOL insuficiente · mantenha reserva para taxas");
+    var lamports = Math.floor(maxSOL * 1e9);
+    var action = st.mode === "dedicated" ? "autoSwap" : "approveSwap";
+    var fill = await phantomCall(action, { input_mint: "So11111111111111111111111111111111111111112", output_mint: tok.mint, amount: lamports });
+    var px = fallbackSpot > 0 ? fallbackSpot : 0;
+    var pos = {
+      id: fill.signature || nextID("pos"), symbol: tok.symbol, mint: tok.mint, decimals: tok.decimals || 6,
+      side: "LONG", asset_class: "solana", leverage: 1, qty: 0, entry_price: px, current_price: px, peak_price: px,
+      cost_usd: 0, stop_loss: px * (1 - slPct / 100), take_profit: tpPct > 0 ? px * (1 + tpPct / 100) : 0,
+      trail_act_pct: trailAct, trail_dist_pct: trailDist, trailing_active: false, max_hold_min: maxHoldMin,
+      opened_at: nowUnix(), strategy: strategy, route: "Phantom " + (fill.signature || ""), reason: reason,
+      unrealized_usd: 0, unrealized_pct: 0, phantom_real: true, signature: fill.signature || ""
+    };
+    E.positions.push(pos);
+    E.counters.trades++;
+    E.banner = { kind: "buy", text: "✔ COMPRA real " + tok.symbol + " · Phantom · " + (fill.signature || ""), ts: nowUnix() };
+    pushFeed("BUY", "$" + tok.symbol, reason + " · Phantom", fill.signature || "", "green");
+    saveState(); changed();
+    return pos;
+  }
+
   async function executeBuy(tok, amountUSD, strategy, reason, slPct, tpPct, trailAct, trailDist, maxHoldMin, fallbackSpot) {
-    if (viewMode === "real") throw new Error("Operação Real no iPhone envia somente XAUUSD para a Capital.com.");
+    if (viewMode === "real") {
+      if (isForexToken(tok)) throw new Error("Operação Real de XAUUSD usa a Capital.com.");
+      return phantomBuy(tok, strategy, reason, slPct, tpPct, trailAct, trailDist, maxHoldMin, fallbackSpot);
+    }
     var q = await getBuyQuote(tok, amountUSD, fallbackSpot);
     if (!q.price || q.price <= 0) throw new Error("cotação inválida para " + tok.symbol);
     if (E.cashUSD < amountUSD + SOLANA_FEE_USD) throw new Error("saldo insuficiente");
@@ -3536,6 +3599,16 @@
 
   async function executeClose(posID, exitReason, fallbackSpot) {
     if (viewMode === "real") {
+      var memePos = E.positions.find(function (p) { return p.id === posID; });
+      if (memePos && memePos.phantom_real) {
+        var stP = await phantomCall("status");
+        var actionP = stP.mode === "dedicated" ? "autoSwap" : "approveSwap";
+        var sold = await phantomCall(actionP, { input_mint: memePos.mint, output_mint: "So11111111111111111111111111111111111111112", amount: 0 });
+        E.positions = E.positions.filter(function (p) { return p.id !== posID; });
+        E.banner = { kind: "sell", text: exitReason + " " + memePos.symbol + " · Phantom · " + (sold.signature || ""), ts: nowUnix() };
+        saveState(); changed();
+        return { id: sold.signature, symbol: memePos.symbol, exit_reason: exitReason };
+      }
       if (!capitalExecReady()) throw new Error("Operação Real no iPhone exige Capital.com configurada e execução ligada.");
       var realPos = E.positions.find(function (p) { return p.id === posID; });
       if (!realPos || !realPos.deal_id) throw new Error("posição real sem dealId da Capital.com");
@@ -3692,7 +3765,7 @@
     var now = nowUnix();
     for (var i = 0; i < scanTokens.length; i++) {
       var tok = scanTokens[i];
-      if (viewMode === "real" && !isForexToken(tok)) continue;
+      if (viewMode === "real" && !isForexToken(tok) && !(Native.has("phantomBridge"))) continue;
       setStage("Filter");
       var data = await fetchTokenChartData(tok);
       if (!data.haveData) {
@@ -4082,20 +4155,22 @@
       profit_trailing: E.profitTrailDay === localDayKey() && !profitLockedNow(),
       profit_floor_usd: Number(E.profitFloorUSD || 0),
       news: newsStatusNow(),
-      trade_mode: viewMode,
-      view_mode: viewMode,
+      trade_mode: uiViewMode,
+      view_mode: uiViewMode,
       real_equity_usd: capitalMem.equity || 0,
       real_starting_usd: capitalMem.starting || capitalMem.equity || 0,
       real_pnl_usd: (capitalMem.equity || 0) - (capitalMem.starting || capitalMem.equity || 0),
       capital: capitalMem,
-      sim_running: viewMode === "paper" ? !!E.running : !!(slots.paper && slots.paper.running),
-      real_running: viewMode === "real" ? !!E.running : !!(slots.real && slots.real.running)
+      sim_running: uiViewMode === "paper" ? (viewMode === "paper" ? !!E.running : !!(slots.paper && slots.paper.running)) : !!(slots.paper && slots.paper.running),
+      real_running: uiViewMode === "real" ? (viewMode === "real" ? !!E.running : !!(slots.real && slots.real.running)) : !!(slots.real && slots.real.running)
     };
   }
 
   var viewMode = "paper";
+  var uiViewMode = "paper";
   var slots = { paper: null, real: null };
   var swappingMode = false;
+  var tickBothBusy = false;
   function captureSlot() {
     return {
       running: !!E.running, universe: E.universe, profile: E.profile, forexLeverage: E.forexLeverage,
@@ -4146,12 +4221,22 @@
   }
   function switchViewMode(mode) {
     mode = mode === "real" ? "real" : "paper";
-    if (mode === viewMode) return;
+    uiViewMode = mode;
+    if (swappingMode) { saveState(); return; }
+    if (mode === viewMode) { saveState(); changed(); return; }
     slots[viewMode] = captureSlot();
     viewMode = mode;
     if (!slots[viewMode]) slots[viewMode] = mode === "real" ? freshRealSlot() : captureSlot();
     applySlot(slots[viewMode]);
     saveState(); changed();
+  }
+  function showEngineSlot(mode) {
+    mode = mode === "real" ? "real" : "paper";
+    if (viewMode === mode) return;
+    slots[viewMode] = captureSlot();
+    viewMode = mode;
+    if (!slots[viewMode]) slots[viewMode] = mode === "real" ? freshRealSlot() : captureSlot();
+    applySlot(slots[viewMode]);
   }
   async function runModeTick(full) {
     await refreshPricesOnly();
@@ -4161,23 +4246,24 @@
     }
   }
   async function tickBoth(full) {
-    var shown = viewMode;
+    if (tickBothBusy) return;
+    tickBothBusy = true;
     swappingMode = true;
     try {
+      showEngineSlot(uiViewMode);
       await runModeTick(full);
-      slots[shown] = captureSlot();
-      var other = shown === "paper" ? "real" : "paper";
+      slots[viewMode] = captureSlot();
+      var other = uiViewMode === "paper" ? "real" : "paper";
       if (!slots[other] && other === "real") slots[other] = freshRealSlot();
       if (slots[other]) {
-        applySlot(slots[other]);
-        viewMode = other;
+        showEngineSlot(other);
         await runModeTick(full);
         slots[other] = captureSlot();
-        applySlot(slots[shown]);
-        viewMode = shown;
       }
     } finally {
+      showEngineSlot(uiViewMode);
       swappingMode = false;
+      tickBothBusy = false;
       saveState(); changed();
     }
   }
@@ -4194,7 +4280,8 @@
     E: E, status: status, start: start, stop: stop, setMode: setMode, setProfile: setProfile, setUniverse: setUniverse, simShort: simShort, analyzeChart: analyzeChart, analyzeForexChart: analyzeForexChart, isForexMarketClosed: isForexMarketClosed, reset: reset,
     simBuy: simBuy, simClose: simClose, setForexLeverage: setForexLeverage, executeOpen: executeOpen, setStartingBalance: setStartingBalance, runCycle: runCycle, refreshMarketOnly: refreshMarketOnly, refreshPricesOnly: refreshPricesOnly,
     loadState: loadState, saveState: saveState, tick: tick, setOnChange: function (fn) { onChange = fn; },
-    resyncCapital: resyncCapital, capitalMem: function () { return capitalMem; }, capitalCall: capitalCall,
+    uiLocked: function () { return swappingMode || viewMode !== uiViewMode; },
+    resyncCapital: resyncCapital, capitalMem: function () { return capitalMem; }, capitalCall: capitalCall, phantomCall: phantomCall,
     setNewsMode: setNewsMode, refreshNewsCalendar: refreshNewsCalendar,
     _test: {
       ALL_TOKENS: ALL_TOKENS, tokensForUniverse: tokensForUniverse, getPrices: getPrices, getRoundTripSpreadPct: getRoundTripSpreadPct,
@@ -4522,6 +4609,7 @@
 
   var backendTrade = null;
   function render() {
+    if (!backendTrade && Engine.uiLocked && Engine.uiLocked() && state) return;
     state = backendTrade || Engine.status();
     if (!state) return;
 
@@ -4818,6 +4906,10 @@
       if (viewMode === "real" && cap && cap.live_enabled && cap.demo === false) {
         var okLive = window.confirm("Confirmar Operação Real LIVE na Capital.com? O iPhone vai enviar ordens com dinheiro real. Stop e alvo ficam no servidor da corretora.");
         if (!okLive) { showToast("Início em Live cancelado"); return; }
+      }
+      if (viewMode === "real" && Engine.E.universe === "memecoins") {
+        var okMeme = window.confirm("Confirmar memecoins reais com a Phantom? O bot pode comprar tokens voláteis. Use só uma carteira separada com pouco SOL.");
+        if (!okMeme) { showToast("Início de memecoin real cancelado"); return; }
       }
       Engine.start();
       showToast("Bot iniciado · só este modo");
@@ -5138,7 +5230,7 @@
     runCycle();
   });
 
-  var APP_VERSION = "4.5.0";
+  var APP_VERSION = "4.6.0";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 
@@ -5601,7 +5693,62 @@
     if (window.renderCapitalCardIOS) window.renderCapitalCardIOS(true, st);
   }
 
+  function bindPhantomCard() {
+    async function refreshPhantom() {
+      if (!window.TraderBotEngine || !NativeHasPhantom()) return;
+      try {
+        var st = await window.__phantomCall("status");
+        var bal = st.connected ? await window.__phantomCall("balances") : null;
+        if ($("phantomPill")) { $("phantomPill").textContent = st.connected ? "CONECTADA" : "DESCONECTADA"; $("phantomPill").className = "mexc-pill " + (st.connected ? "live" : "off"); }
+        if ($("phantomBal")) $("phantomBal").textContent = st.connected ? ("Carteira " + st.address + " · " + Number((bal && bal.sol) || 0).toFixed(4) + " SOL") : "Carteira: --";
+        if ($("phantomSecret") && st.has_dedicated) $("phantomSecret").placeholder = st.dedicated_masked || "•••• salva no Keychain";
+      } catch (e) { if ($("phantomBal")) $("phantomBal").textContent = "Phantom: " + (e.message || e); }
+    }
+    function NativeHasPhantom() { return window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.phantomBridge; }
+    window.__phantomCall = function (action, extra) {
+      if (!Engine.phantomCall) return Promise.reject(new Error("ponte Phantom indisponível"));
+      return Engine.phantomCall(action, extra);
+    };
+    if ($("btnPhantomConnect")) $("btnPhantomConnect").addEventListener("click", async function () {
+      try { await window.__phantomCall("save", phantomSettings()); await window.__phantomCall("connect"); await refreshPhantom(); showToast("Phantom conectada"); }
+      catch (e) { showToast("Phantom: " + e.message); }
+    });
+    if ($("btnPhantomSave")) $("btnPhantomSave").addEventListener("click", async function () {
+      try {
+        await window.__phantomCall("save", phantomSettings());
+        var secret = ($("phantomSecret") && $("phantomSecret").value.trim()) || "";
+        if (secret) await window.__phantomCall("import", { secret: secret });
+        if ($("phantomSecret")) $("phantomSecret").value = "";
+        await refreshPhantom();
+        showToast("Carteira dedicada salva no Keychain");
+      } catch (e) { showToast("Phantom: " + e.message); }
+    });
+    if ($("btnPhantomRemove")) $("btnPhantomRemove").addEventListener("click", async function () {
+      try { await window.__phantomCall("remove"); await refreshPhantom(); showToast("Carteira removida"); }
+      catch (e) { showToast(e.message); }
+    });
+    if ($("btnPhantomSell")) $("btnPhantomSell").addEventListener("click", async function () {
+      if (!window.confirm("Vender todas as memecoins reais da carteira agora?")) return;
+      try {
+        var positions = (Engine.status().positions || []).filter(function (p) { return p.phantom_real; });
+        for (var i = 0; i < positions.length; i++) await Engine.simClose(positions[i].id);
+        showToast("Venda de emergência enviada");
+      } catch (e) { showToast(e.message); }
+    });
+    refreshPhantom();
+  }
+  function phantomSettings() {
+    return {
+      mode: ($("phantomMode") && $("phantomMode").value) || "approve",
+      rpc_url: ($("phantomRPC") && $("phantomRPC").value.trim()) || "https://api.mainnet-beta.solana.com",
+      slippage_bps: Math.round(Number(($("phantomSlip") && $("phantomSlip").value) || 3) * 100),
+      max_sol: Number(($("phantomMax") && $("phantomMax").value) || 0.05),
+      max_positions: Number(($("phantomPos") && $("phantomPos").value) || 1)
+    };
+  }
+
   async function boot() {
+    bindPhantomCard();
     await Engine.loadState();
     window.__onAppResume = function () {
       if (!Engine.resyncCapital) return;

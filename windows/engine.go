@@ -1136,6 +1136,12 @@ func (e *Engine) executeOpen(tok TokenConfig, side string, amountUSD float64, st
 	if !tok.IsForex() {
 		side = SideLong
 	}
+	e.mu.RLock()
+	realMeme := e.realModeLocked() && !tok.IsForex()
+	e.mu.RUnlock()
+	if realMeme {
+		return e.phantomOpen(tok, strategy, reason, slPct, tpPct, trailAct, trailDist, maxHoldMin, fallbackSpot)
+	}
 	var q QuoteResult
 	if side == SideShort {
 		q = e.market.GetSellQuote(tok, 1.0, fallbackSpot)
@@ -1299,6 +1305,12 @@ func (e *Engine) executeClose(posID, exitReason string, fallbackSpot float64) (*
 	e.mu.RUnlock()
 	if pos == nil {
 		return nil, fmt.Errorf("posição já encerrada")
+	}
+	e.mu.RLock()
+	realMeme := e.realModeLocked() && !pos.IsForex() && strings.HasPrefix(pos.Route, "Phantom")
+	e.mu.RUnlock()
+	if realMeme {
+		return e.phantomClose(*pos, exitReason, fallbackSpot)
 	}
 
 	tok, _ := e.lookupToken(pos.Symbol)
