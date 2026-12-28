@@ -3539,7 +3539,7 @@
   }
 
   async function phantomCall(action, extra) {
-    if (!Native.has("phantomBridge")) throw new Error("esta versão do iPhone ainda não tem a ponte Phantom");
+    if (!Native.has("phantomBridge")) throw new Error("Atualize o app (TraderBot.ipa) para usar a Phantom");
     return Native.call("phantomBridge", Object.assign({ action: action }, extra || {}), 120000);
   }
   async function phantomBuy(tok, strategy, reason, slPct, tpPct, trailAct, trailDist, maxHoldMin, fallbackSpot) {
@@ -4908,6 +4908,10 @@
         if (!okLive) { showToast("Início em Live cancelado"); return; }
       }
       if (viewMode === "real" && Engine.E.universe === "memecoins") {
+        if (!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.phantomBridge)) {
+          showToast("Atualize o app (TraderBot.ipa) para usar a Phantom");
+          return;
+        }
         var okMeme = window.confirm("Confirmar memecoins reais com a Phantom? O bot pode comprar tokens voláteis. Use só uma carteira separada com pouco SOL.");
         if (!okMeme) { showToast("Início de memecoin real cancelado"); return; }
       }
@@ -5695,7 +5699,13 @@
 
   function bindPhantomCard() {
     async function refreshPhantom() {
-      if (!window.TraderBotEngine || !NativeHasPhantom()) return;
+      if (!NativeHasPhantom()) {
+        if ($("phantomPill")) { $("phantomPill").textContent = "ATUALIZE O APP"; $("phantomPill").className = "mexc-pill off"; }
+        if ($("phantomBal")) $("phantomBal").textContent = "Atualize o app (TraderBot.ipa) para usar a Phantom";
+        if ($("phantomScan")) $("phantomScan").textContent = "Atualize o app (TraderBot.ipa) para usar a Phantom";
+        return;
+      }
+      if (!window.TraderBotEngine) return;
       try {
         var st = await window.__phantomCall("status");
         var bal = st.connected ? await window.__phantomCall("balances") : null;
@@ -5706,7 +5716,7 @@
     }
     function NativeHasPhantom() { return window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.phantomBridge; }
     window.__phantomCall = function (action, extra) {
-      if (!Engine.phantomCall) return Promise.reject(new Error("ponte Phantom indisponível"));
+      if (!NativeHasPhantom() || !Engine.phantomCall) return Promise.reject(new Error("Atualize o app (TraderBot.ipa) para usar a Phantom"));
       return Engine.phantomCall(action, extra);
     };
     if ($("btnPhantomConnect")) $("btnPhantomConnect").addEventListener("click", async function () {

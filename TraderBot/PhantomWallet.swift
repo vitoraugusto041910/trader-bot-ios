@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import Security
 import UIKit
 
 /// Carteira Phantom / Solana. A chave dedicada e a sessão ficam no Keychain. A seed phrase nunca é pedida.
@@ -277,7 +278,7 @@ final class PhantomWallet {
             throw NSError(domain: "Phantom", code: 2, userInfo: [NSLocalizedDescriptionKey: "transação Solana sem espaço de assinatura"])
         }
         let message = Data(bytes[(offset + sigCount * 64)...])
-        let key = try Curve25519.Signing.PrivateKey(rawRepresentation: secret.prefix(32))
+        let key = try Curve25519.Signing.PrivateKey(rawRepresentation: Data(secret.prefix(32)))
         let sig = try key.signature(for: message)
         for i in 0..<64 { bytes[offset + i] = sig[i] }
         return Data(bytes)
@@ -468,7 +469,7 @@ final class PhantomWallet {
         }
         if let dedicated = try? Base58.decode(readKey("dedicated")), dedicated.count == 64 {
             dedicatedSecret = dedicated
-            if let key = try? Curve25519.Signing.PrivateKey(rawRepresentation: dedicated.prefix(32)) {
+            if let key = try? Curve25519.Signing.PrivateKey(rawRepresentation: Data(dedicated.prefix(32))) {
                 walletPubkey = Base58.encode(Data(key.publicKey.rawRepresentation))
             }
         }
