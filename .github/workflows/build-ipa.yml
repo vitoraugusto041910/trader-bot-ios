@@ -11,6 +11,7 @@ permissions:
 jobs:
   build-ipa:
     name: Compilar TraderBot.ipa (iOS, sem assinatura)
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     steps:
       - name: Baixar o código
