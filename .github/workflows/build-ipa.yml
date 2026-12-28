@@ -20,6 +20,11 @@ jobs:
 
       - name: Versões do Xcode
         run: |
+          if [ -d /Applications/Xcode_26.6.app ]; then
+            sudo xcode-select -s /Applications/Xcode_26.6.app
+          elif [ -d /Applications/Xcode_26.3.app ]; then
+            sudo xcode-select -s /Applications/Xcode_26.3.app
+          fi
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-version
 
