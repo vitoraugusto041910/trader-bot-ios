@@ -53,6 +53,12 @@ targets:
           - audio
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: false
+        CFBundleURLTypes:
+          - CFBundleURLName: com.vitor.traderbot.phantom
+            CFBundleURLSchemes:
+              - traderbot
+        LSApplicationQueriesSchemes:
+          - phantom
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.vitor.traderbot
@@ -60,6 +66,8 @@ targets:
         MARKETING_VERSION: "1.0"
         CURRENT_PROJECT_VERSION: "1"
         INFOPLIST_FILE: TraderBot/Info.plist
+        SWIFT_OBJC_BRIDGING_HEADER: TraderBot/TraderBot-Bridging-Header.h
+        HEADER_SEARCH_PATHS: $(SRCROOT)/TraderBot/TweetNaCl
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1"
         SUPPORTS_MACCATALYST: NO
