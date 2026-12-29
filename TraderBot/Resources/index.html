@@ -51,7 +51,12 @@
   }
   .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
   #dashPanel { display: none; }
-  #dashPanel.show { display: block; }
+  #dashPanel.show { display: flex; }
+  body.dash-open #modeBar > .ctrl-row:not(.mode-row),
+  body.dash-open #modeBar > :not(.ctrl-row) { display: none; }
+  body.dash-open .hero, body.dash-open .chart-card, body.dash-open .feed-card, body.dash-open .footer-kpi { display: none; }
+  .dash-empty { grid-column: 1 / -1; width: 100%; color: #94a3b8; font-size: 12px; padding: 6px 0; }
+  .dash-day.empty { background: rgba(148,163,184,.12); color: #64748b; }
   .dash-kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
   .dash-kpi { background: rgba(15,23,42,.72); border: 1px solid rgba(148,163,184,.2); border-radius: 8px; padding: 6px; }
   .dash-kpi b { display: block; font-size: 13px; }
@@ -674,7 +679,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v4.8.0</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v4.8.1</span>
       <span class="pill-paper" id="modePill">PAPER</span>
     </div>
     <div class="top-right">
@@ -684,39 +689,12 @@
     </div>
   </header>
 
-  <section id="dashPanel" class="controls">
-    <div class="ctrl-row">
-      <button type="button" id="btnDashClose" class="seg-btn">Voltar</button>
-      <div class="seg-group" id="dashBook">
-        <button type="button" class="seg-btn active" data-book="paper">Simulação</button>
-        <button type="button" class="seg-btn" data-book="real">Real</button>
-      </div>
-    </div>
-    <div class="ctrl-row" id="dashPeriod">
-      <button type="button" class="seg-btn" data-period="7">7d</button>
-      <button type="button" class="seg-btn active" data-period="30">30d</button>
-      <button type="button" class="seg-btn" data-period="90">90d</button>
-      <button type="button" class="seg-btn" data-period="0">Tudo</button>
-    </div>
-    <div id="dashKpis" class="dash-kpis"></div>
-    <div id="dashCal" class="dash-cal"></div>
-    <div id="dashDay" class="mexc-note">Toque um dia para ver os trades.</div>
-    <canvas id="dashChart" width="520" height="140"></canvas>
-    <div id="dashBreaks"></div>
-    <div id="dashDiag" class="mexc-note"></div>
-    <div class="mexc-actions">
-      <button type="button" id="btnDashCsv">Exportar CSV</button>
-      <button type="button" id="btnDashJson">Exportar JSON</button>
-    </div>
-  </section>
 
-  <section class="controls">
-    <div class="ctrl-row">
-      <button type="button" id="btnDash" class="seg-btn">Dashboard</button>
-    </div>
+  <section class="controls" id="modeBar">
     <div class="ctrl-row mode-row" id="tradeModeGroup">
       <button type="button" class="seg-btn active" data-mode="paper"><span class="run-dot" id="simRunDot"></span>Simulação</button>
       <button type="button" class="seg-btn" data-mode="real"><span class="run-dot" id="realRunDot"></span>Real · Capital.com</button>
+      <button type="button" class="seg-btn" id="btnDashTab" data-dash="1">Dashboard</button>
     </div>
     <div class="ctrl-row">
       <button id="btnToggle" class="btn-main start">▶ Iniciar bot</button>
@@ -775,6 +753,31 @@
         <button type="button" class="seg-btn" data-news="off">Desligado</button>
       </div>
       <div class="news-list" id="newsList"></div>
+    </div>
+  </section>
+
+  <section id="dashPanel" class="controls">
+    <div class="ctrl-row">
+      <div class="seg-group" id="dashBook">
+        <button type="button" class="seg-btn active" data-book="paper">Simulação</button>
+        <button type="button" class="seg-btn" data-book="real">Real</button>
+      </div>
+    </div>
+    <div class="ctrl-row" id="dashPeriod">
+      <button type="button" class="seg-btn" data-period="7">7d</button>
+      <button type="button" class="seg-btn active" data-period="30">30d</button>
+      <button type="button" class="seg-btn" data-period="90">90d</button>
+      <button type="button" class="seg-btn" data-period="0">Tudo</button>
+    </div>
+    <div id="dashKpis" class="dash-kpis"></div>
+    <div id="dashCal" class="dash-cal"></div>
+    <div id="dashDay" class="mexc-note">Toque um dia para ver os trades.</div>
+    <canvas id="dashChart" width="520" height="140"></canvas>
+    <div id="dashBreaks"></div>
+    <div id="dashDiag" class="mexc-note"></div>
+    <div class="mexc-actions">
+      <button type="button" id="btnDashCsv">Exportar CSV</button>
+      <button type="button" id="btnDashJson">Exportar JSON</button>
     </div>
   </section>
 
@@ -3104,7 +3107,6 @@
     saveJournal();
   }
   function seedJournalFromTrades(book, trades) {
-    if (journalMem.seeded[book]) return;
     (trades || []).forEach(function (tr) {
       if (!tr || !tr.id) return;
       var rows = journalMem[book] || [];
@@ -4837,8 +4839,9 @@
       var modeBtns = $("tradeModeGroup").querySelectorAll("button[data-mode]");
       for (var mi = 0; mi < modeBtns.length; mi++) {
         var mv = modeBtns[mi].getAttribute("data-mode");
-        modeBtns[mi].className = "seg-btn" + ((realMode ? "real" : "paper") === mv ? " active" : "");
+        modeBtns[mi].className = "seg-btn" + (!dashOpen && (realMode ? "real" : "paper") === mv ? " active" : "");
       }
+      if ($("btnDashTab")) $("btnDashTab").className = "seg-btn" + (dashOpen ? " active" : "");
     }
     if ($("simRunDot")) $("simRunDot").className = "run-dot" + (state.sim_running ? " on" : "");
     if ($("realRunDot")) $("realRunDot").className = "run-dot" + (state.real_running ? " on" : "");
@@ -5399,7 +5402,7 @@
     runCycle();
   });
 
-  var APP_VERSION = "4.8.0";
+  var APP_VERSION = "4.8.1";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 
@@ -5700,6 +5703,7 @@
   if ($("tradeModeGroup")) $("tradeModeGroup").addEventListener("click", async function (ev) {
     var btn = ev.target.closest ? ev.target.closest("button[data-mode]") : null;
     if (!btn) return;
+    if (typeof setDashOpen === "function") setDashOpen(false);
     var mode = btn.getAttribute("data-mode");
     var backend = location.protocol === "http:" || location.protocol === "https:";
     if (backend) {
@@ -5922,8 +5926,27 @@
     };
   }
 
+  var dashOpen = false;
   var dashBook = "paper";
   var dashPeriod = 30;
+  function setDashOpen(on) {
+    dashOpen = !!on;
+    document.body.classList.toggle("dash-open", dashOpen);
+    if ($("dashPanel")) $("dashPanel").className = dashOpen ? "controls show" : "controls";
+    if ($("btnDashTab")) $("btnDashTab").className = "seg-btn" + (dashOpen ? " active" : "");
+    if (dashOpen && $("tradeModeGroup")) {
+      $("tradeModeGroup").querySelectorAll("button[data-mode]").forEach(function (b) { b.className = "seg-btn"; });
+    }
+  }
+  function calendarKeys() {
+    var n = dashPeriod > 0 ? Math.min(dashPeriod, 42) : 42;
+    var out = [], now = new Date();
+    for (var i = n - 1; i >= 0; i--) {
+      var d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+      out.push(d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"));
+    }
+    return out;
+  }
   function dashRows() {
     var rows = Engine.journalRows ? Engine.journalRows(dashBook) : [];
     if (dashPeriod > 0) {
@@ -5963,11 +5986,13 @@
     ].map(function (x) { return '<div class="dash-kpi"><span>' + x[0] + '</span><b>' + x[1] + "</b></div>"; }).join("");
     var maxAbs = 1;
     days.forEach(function (k) { maxAbs = Math.max(maxAbs, Math.abs(byDay[k])); });
-    $("dashCal").innerHTML = days.slice(-42).map(function (k) {
+    var cal = calendarKeys();
+    $("dashCal").innerHTML = (rows.length ? "" : '<div class="dash-empty">Sem trades neste período.</div>') + cal.map(function (k) {
+      if (!Object.prototype.hasOwnProperty.call(byDay, k)) return '<button type="button" class="dash-day empty" data-day="' + k + '">' + k.slice(8) + "</button>";
       var v = byDay[k], a = Math.min(0.85, Math.abs(v) / maxAbs);
       var bg = v >= 0 ? "rgba(34,197,94," + a + ")" : "rgba(239,68,68," + a + ")";
       return '<button type="button" class="dash-day" data-day="' + k + '" style="background:' + bg + '">' + k.slice(8) + "</button>";
-    }).join("") || '<div class="mexc-note">Sem trades neste período.</div>';
+    }).join("");
     drawDashChart(rows);
     $("dashBreaks").innerHTML = breakdownHtml(rows);
     $("dashDiag").innerHTML = diagnosticsHtml(rows);
@@ -6008,7 +6033,7 @@
     }).join("");
   }
   function breakdownHtml(rows) {
-    function table(title, html) { return "<div class='mexc-note'><b>" + title + "</b><table class='dash-table'>" + html + "</table></div>"; }
+    function table(title, html) { return "<div class='mexc-note'><b>" + title + "</b>" + (rows.length ? "<table class='dash-table'>" + html + "</table>" : "<div class='mexc-note'>Sem dados</div>") + "</div>"; }
     return table("Por símbolo", groupPnl(rows, function (r) { return r.symbol; })) +
       table("Por saída", groupPnl(rows, function (r) { return r.exit_reason; })) +
       table("Por estratégia", groupPnl(rows, function (r) { return r.strategy; })) +
@@ -6063,11 +6088,13 @@
     a.href = URL.createObjectURL(blob); a.download = name; a.click();
   }
   function bindDashboard() {
-    if ($("btnDash")) $("btnDash").addEventListener("click", function () {
-      $("dashPanel").className = "controls show";
+    if ($("btnDashTab")) $("btnDashTab").addEventListener("click", function () {
+      var mode = (typeof uiViewMode === "string" && uiViewMode) ? uiViewMode : "paper";
+      dashBook = mode === "real" ? "real" : "paper";
+      if ($("dashBook")) $("dashBook").querySelectorAll("button").forEach(function (x) { x.className = "seg-btn" + (x.getAttribute("data-book") === dashBook ? " active" : ""); });
+      setDashOpen(true);
       renderDashboard();
     });
-    if ($("btnDashClose")) $("btnDashClose").addEventListener("click", function () { $("dashPanel").className = "controls"; });
     if ($("dashBook")) $("dashBook").addEventListener("click", function (ev) {
       var b = ev.target.closest("button[data-book]"); if (!b) return;
       dashBook = b.getAttribute("data-book");

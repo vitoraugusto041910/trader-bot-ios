@@ -341,6 +341,12 @@ func (d *Desk) load() {
 		if d.view == TradeModeReal && !d.real.realBrokerReadyLocked() {
 			d.real.banner = BannerState{Kind: "scan", Text: "Operação Real selecionada · configure Capital.com, MEXC ou a carteira Phantom", TS: nowUnix()}
 		}
+		d.paper.mu.Lock()
+		d.paper.seedJournalLocked()
+		d.paper.mu.Unlock()
+		d.real.mu.Lock()
+		d.real.seedJournalLocked()
+		d.real.mu.Unlock()
 		d.syncClients()
 		d.seedSnaps()
 		return
@@ -377,6 +383,12 @@ func (d *Desk) load() {
 	if d.view == TradeModeReal && !d.real.realBrokerReadyLocked() {
 		d.real.banner = BannerState{Kind: "scan", Text: "Operação Real selecionada · configure Capital.com, MEXC ou a carteira Phantom", TS: nowUnix()}
 	}
+	d.paper.mu.Lock()
+	d.paper.seedJournalLocked()
+	d.paper.mu.Unlock()
+	d.real.mu.Lock()
+	d.real.seedJournalLocked()
+	d.real.mu.Unlock()
 	d.syncClients()
 	d.seedSnaps()
 }

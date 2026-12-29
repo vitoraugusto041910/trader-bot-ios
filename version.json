@@ -1,7 +1,7 @@
 {
-  "version": "4.8.0",
-  "notes": "v4.8.0: dashboard de lucro e perda por dia, em simulação e real, com diário de trades e diagnóstico dos erros do bot.",
+  "version": "4.8.1",
+  "notes": "v4.8.1: Dashboard vira aba ao lado de Operação Real, botões de período passam a responder e o diário da simulação é preenchido com os trades já salvos.",
   "ios_html_url": "https://raw.githubusercontent.com/vitoraugusto041910/trader-bot-ios/main/TraderBot/Resources/index.html",
   "windows_exe_url": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/SolanaTrader.exe",
-  "updated_at": "2026-12-29T19:30:00Z"
+  "updated_at": "2026-12-29T20:10:00Z"
 }

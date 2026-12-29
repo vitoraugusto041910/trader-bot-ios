@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -73,6 +74,12 @@ func loadJournal(statePath string) journalFile {
 	}
 	var file journalFile
 	_ = json.Unmarshal(raw, &file)
+	if file.Sim == nil {
+		file.Sim = []JournalEntry{}
+	}
+	if file.Real == nil {
+		file.Real = []JournalEntry{}
+	}
 	return file
 }
 
@@ -212,11 +219,15 @@ func (e *Engine) seedJournalLocked() {
 	}
 	changed := false
 	for _, tr := range e.trades {
-		if tr.ID == "" || journalHas(rows, tr.ID) {
+		id := tr.ID
+		if id == "" {
+			id = tr.Symbol + "-" + strconv.FormatInt(tr.ClosedAt, 10)
+		}
+		if journalHas(rows, id) {
 			continue
 		}
 		rows = append(rows, JournalEntry{
-			ID: tr.ID, Book: book, Symbol: tr.Symbol, Side: tr.Side, AssetClass: tr.AssetClass, Leverage: tr.Leverage,
+			ID: id, Book: book, Symbol: tr.Symbol, Side: tr.Side, AssetClass: tr.AssetClass, Leverage: tr.Leverage,
 			Strategy: tr.Strategy, EntryPrice: tr.EntryPrice, ExitPrice: tr.ExitPrice, OpenedAt: tr.OpenedAt, ClosedAt: tr.ClosedAt,
 			PnLUSD: tr.PnLUSD, PnLPct: tr.PnLPct, FeeUSD: tr.FeeUSD, ExitReason: tr.ExitReason, Route: tr.Route,
 			DurationS: tr.ClosedAt - tr.OpenedAt,
@@ -245,6 +256,12 @@ func registerJournalRoutes(mux *http.ServeMux, desk *Desk) {
 		journalMu.Lock()
 		file := loadJournal(desk.statePath)
 		journalMu.Unlock()
+		if file.Sim == nil {
+			file.Sim = []JournalEntry{}
+		}
+		if file.Real == nil {
+			file.Real = []JournalEntry{}
+		}
 		writeJSON(w, http.StatusOK, file)
 	})
 }
