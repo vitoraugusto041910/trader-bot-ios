@@ -19,6 +19,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "4.8.2",
+          "buildVersion": "58",
+          "date": "2026-12-29T21:36:37Z",
+          "localizedDescription": "v4.8.2: moedas ficam sempre em 1x, sem liquidação, e a exportação do diário traz todos os campos do trade.",
+          "downloadURL": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/TraderBot-4.8.2.ipa",
+          "size": 530455,
+          "minOSVersion": "15.0"
+        },
+        {
           "version": "4.8.1",
           "buildVersion": "57",
           "date": "2026-12-29T19:35:32Z",
