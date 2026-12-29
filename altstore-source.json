@@ -20,11 +20,11 @@
       "versions": [
         {
           "version": "4.7.0",
-          "buildVersion": "1",
-          "date": "2026-12-29T00:10:00Z",
-          "localizedDescription": "v4.7.0: ponte nativa genérica e atualização pelo AltStore.",
+          "buildVersion": "55",
+          "date": "2026-12-29T00:06:35Z",
+          "localizedDescription": "v4.7.0: ponte nativa genérica no iPhone e atualização do IPA pelo AltStore.",
           "downloadURL": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/TraderBot-4.7.0.ipa",
-          "size": 1,
+          "size": 523859,
           "minOSVersion": "15.0"
         }
       ],
