@@ -30,27 +30,30 @@ type JournalSnap struct {
 }
 
 type JournalEntry struct {
-	ID         string      `json:"id"`
-	Book       string      `json:"book"`
-	Symbol     string      `json:"symbol"`
-	Side       string      `json:"side"`
-	AssetClass string      `json:"asset_class"`
-	Leverage   float64     `json:"leverage"`
-	Strategy   string      `json:"strategy"`
-	EntryPrice float64     `json:"entry_price"`
-	ExitPrice  float64     `json:"exit_price"`
-	OpenedAt   int64       `json:"opened_at"`
-	ClosedAt   int64       `json:"closed_at"`
-	PnLUSD     float64     `json:"pnl_usd"`
-	PnLPct     float64     `json:"pnl_pct"`
-	FeeUSD     float64     `json:"fee_usd"`
-	ExitReason string      `json:"exit_reason"`
-	Route      string      `json:"route"`
-	MFEPct     float64     `json:"mfe_pct"`
-	MAEPct     float64     `json:"mae_pct"`
-	DurationS  int64       `json:"duration_s"`
-	TPPct      float64     `json:"tp_pct"`
-	Entry      JournalSnap `json:"entry"`
+	ID          string      `json:"id"`
+	Book        string      `json:"book"`
+	Symbol      string      `json:"symbol"`
+	Side        string      `json:"side"`
+	AssetClass  string      `json:"asset_class"`
+	Leverage    float64     `json:"leverage"`
+	Strategy    string      `json:"strategy"`
+	Profile     string      `json:"profile,omitempty"`
+	CostUSD     float64     `json:"cost_usd,omitempty"`
+	ProceedsUSD float64     `json:"proceeds_usd,omitempty"`
+	EntryPrice  float64     `json:"entry_price"`
+	ExitPrice   float64     `json:"exit_price"`
+	OpenedAt    int64       `json:"opened_at"`
+	ClosedAt    int64       `json:"closed_at"`
+	PnLUSD      float64     `json:"pnl_usd"`
+	PnLPct      float64     `json:"pnl_pct"`
+	FeeUSD      float64     `json:"fee_usd"`
+	ExitReason  string      `json:"exit_reason"`
+	Route       string      `json:"route"`
+	MFEPct      float64     `json:"mfe_pct"`
+	MAEPct      float64     `json:"mae_pct"`
+	DurationS   int64       `json:"duration_s"`
+	TPPct       float64     `json:"tp_pct"`
+	Entry       JournalSnap `json:"entry"`
 }
 
 type journalFile struct {
@@ -194,7 +197,8 @@ func (e *Engine) appendJournalLocked(tr TradeRecord, pos Position) {
 	}
 	entry := JournalEntry{
 		ID: tr.ID, Book: book, Symbol: tr.Symbol, Side: pos.NormalizedSide(), AssetClass: tr.AssetClass,
-		Leverage: tr.Leverage, Strategy: tr.Strategy, EntryPrice: tr.EntryPrice, ExitPrice: tr.ExitPrice,
+		Leverage: tr.Leverage, Strategy: tr.Strategy, Profile: e.profile, CostUSD: tr.CostUSD, ProceedsUSD: tr.ProceedsUSD,
+		EntryPrice: tr.EntryPrice, ExitPrice: tr.ExitPrice,
 		OpenedAt: tr.OpenedAt, ClosedAt: tr.ClosedAt, PnLUSD: tr.PnLUSD, PnLPct: tr.PnLPct, FeeUSD: tr.FeeUSD,
 		ExitReason: tr.ExitReason, Route: tr.Route, MFEPct: mfe, MAEPct: mae,
 		DurationS: tr.ClosedAt - tr.OpenedAt, TPPct: tpPct, Entry: pos.EntrySnap,
@@ -228,7 +232,7 @@ func (e *Engine) seedJournalLocked() {
 		}
 		rows = append(rows, JournalEntry{
 			ID: id, Book: book, Symbol: tr.Symbol, Side: tr.Side, AssetClass: tr.AssetClass, Leverage: tr.Leverage,
-			Strategy: tr.Strategy, EntryPrice: tr.EntryPrice, ExitPrice: tr.ExitPrice, OpenedAt: tr.OpenedAt, ClosedAt: tr.ClosedAt,
+			Strategy: tr.Strategy, CostUSD: tr.CostUSD, ProceedsUSD: tr.ProceedsUSD, EntryPrice: tr.EntryPrice, ExitPrice: tr.ExitPrice, OpenedAt: tr.OpenedAt, ClosedAt: tr.ClosedAt,
 			PnLUSD: tr.PnLUSD, PnLPct: tr.PnLPct, FeeUSD: tr.FeeUSD, ExitReason: tr.ExitReason, Route: tr.Route,
 			DurationS: tr.ClosedAt - tr.OpenedAt,
 		})

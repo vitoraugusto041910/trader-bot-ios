@@ -242,10 +242,16 @@ func (e *Engine) applyPersistedState(ps PersistedState) {
 		if ps.Positions[i].Leverage <= 0 {
 			ps.Positions[i].Leverage = 1.0
 		}
-		if ps.Positions[i].NotionalUSD <= 0 {
+		if !ps.Positions[i].IsForex() {
+			spotCoinTo1x(&ps.Positions[i])
+		} else if ps.Positions[i].NotionalUSD <= 0 {
 			ps.Positions[i].NotionalUSD = ps.Positions[i].CostUSD * ps.Positions[i].Leverage
 		}
-		ps.Positions[i].LiqPrice = ps.Positions[i].liqPrice()
+		if ps.Positions[i].IsForex() {
+			ps.Positions[i].LiqPrice = ps.Positions[i].liqPrice()
+		} else {
+			ps.Positions[i].LiqPrice = 0
+		}
 	}
 	e.positions = ps.Positions
 	e.trades = ps.Trades
@@ -1168,10 +1174,7 @@ func (e *Engine) executeOpen(tok TokenConfig, side string, amountUSD float64, st
 		entryFee = 0.0
 		assetClass = AssetClassForex
 	} else {
-		e.mu.RLock()
-		leverage = effectiveSpotLeverage(e.forexLeverage)
-		e.mu.RUnlock()
-		slPct = clampForexSLPct(slPct, leverage)
+		leverage = 1
 	}
 	notionalUSD := amountUSD * leverage
 	qty := notionalUSD / q.Price
@@ -1217,7 +1220,9 @@ func (e *Engine) executeOpen(tok TokenConfig, side string, amountUSD float64, st
 		UnrealizedUSD:  0,
 		UnrealizedPct:  0,
 	}
-	pos.LiqPrice = pos.liqPrice()
+	if pos.IsForex() {
+		pos.LiqPrice = pos.liqPrice()
+	}
 	if ps, ok := e.pairs[tok.Symbol]; ok {
 		pos.EntrySnap = snapshotFromPair(ps, q.Price)
 	}
@@ -1508,7 +1513,11 @@ func (e *Engine) updatePositionsMarkLocked(prices map[string]float64) {
 			continue
 		}
 		pos.CurrentPrice = px
-		pos.LiqPrice = pos.liqPrice()
+		if pos.IsForex() {
+			pos.LiqPrice = pos.liqPrice()
+		} else {
+			pos.LiqPrice = 0
+		}
 		if pos.NormalizedSide() == SideShort {
 			if pos.PeakPrice <= 0 || px < pos.PeakPrice {
 				pos.PeakPrice = px

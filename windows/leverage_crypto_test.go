@@ -62,17 +62,16 @@ func TestCryptoManualLeverageOpenAndPnL(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", sym, err)
 		}
-		if pos.Leverage != 10 {
-			t.Fatalf("%s leverage %.0f", sym, pos.Leverage)
+		if pos.Leverage != 1 {
+			t.Fatalf("%s deve abrir em 1x mesmo com seletor 10x, leverage %.0f", sym, pos.Leverage)
 		}
-		if math.Abs(pos.NotionalUSD-200) > 1e-6 {
+		if math.Abs(pos.NotionalUSD-20) > 1e-6 {
 			t.Fatalf("%s notional %.2f", sym, pos.NotionalUSD)
 		}
-		if pos.LiqPrice <= 0 || pos.LiqPrice >= pos.EntryPrice {
-			t.Fatalf("%s liq %.4f entry %.4f", sym, pos.LiqPrice, pos.EntryPrice)
+		if pos.LiqPrice != 0 {
+			t.Fatalf("%s spot não tem liquidação, got %.4f", sym, pos.LiqPrice)
 		}
-		// Stop de 8% em 10x passa de 0.80/L e deve ser apertado para 0.75/L = 7.5%.
-		wantSL := pos.EntryPrice * (1 - 0.075)
+		wantSL := pos.EntryPrice * (1 - 0.09)
 		if math.Abs(pos.StopLoss-wantSL) > 0.02 {
 			t.Fatalf("%s SL %.4f, esperado ~%.4f", sym, pos.StopLoss, wantSL)
 		}
@@ -103,20 +102,48 @@ func TestCryptoLeverageLiquidationCapsLossAtMargin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cashBefore := e.cashUSD
-	crash := pos.LiqPrice * 0.5
+	if pos.Leverage != 1 || pos.LiqPrice != 0 {
+		t.Fatalf("moeda deve ficar 1x sem liquidação: lev=%.0f liq=%.4f", pos.Leverage, pos.LiqPrice)
+	}
+	crash := pos.EntryPrice * 0.5
+	if isLiquidated(*pos, crash) {
+		t.Fatal("posição spot não pode ser liquidada")
+	}
 	e.checkExits(map[string]float64{"WIF": crash})
 	if len(e.positions) != 0 {
-		t.Fatal("deveria liquidar")
+		t.Fatal("o stop deve fechar a moeda no crash")
 	}
-	if len(e.trades) == 0 || e.trades[0].ExitReason != ExitReasonLiquidation {
-		t.Fatalf("motivo: %+v", e.trades)
+	if len(e.trades) == 0 || e.trades[0].ExitReason == ExitReasonLiquidation {
+		t.Fatalf("moeda não pode sair por liquidação: %+v", e.trades)
 	}
-	if e.trades[0].PnLUSD < -pos.CostUSD-1e-6 {
-		t.Fatalf("perda %.2f passou da margem %.2f", e.trades[0].PnLUSD, pos.CostUSD)
+}
+
+func TestLoadedCoinLeverageConvertsAndNeverLiquidates(t *testing.T) {
+	e := newCryptoLevEngine(t)
+	e.applyPersistedState(PersistedState{
+		Version: StateVersion, CashUSD: 80, StartingUSD: 100,
+		Positions: []Position{{
+			ID: "pos-wif", Symbol: "WIF", Side: SideLong, AssetClass: AssetClassSolana,
+			Leverage: 10, CostUSD: 20, EntryPrice: 2, Qty: 100, NotionalUSD: 200,
+			CurrentPrice: 2, PeakPrice: 2, StopLoss: 1.2, LiqPrice: 1.82,
+		}},
+	})
+	if len(e.positions) != 1 {
+		t.Fatalf("posição não carregou: %+v", e.positions)
 	}
-	if e.cashUSD+1e-6 < cashBefore {
-		t.Fatalf("caixa caiu abaixo do saldo após liquidação: %.2f < %.2f", e.cashUSD, cashBefore)
+	pos := e.positions[0]
+	if pos.Leverage != 1 || pos.LiqPrice != 0 {
+		t.Fatalf("load deve converter moeda para 1x: %+v", pos)
+	}
+	if math.Abs(pos.Qty-10) > 1e-9 || math.Abs(pos.CostUSD-20) > 1e-9 {
+		t.Fatalf("qty deve voltar a cost/entry e cost fica: qty=%.4f cost=%.2f", pos.Qty, pos.CostUSD)
+	}
+	if isLiquidated(pos, 0.2) {
+		t.Fatal("moeda convertida não pode liquidar")
+	}
+	e.checkExits(map[string]float64{"WIF": 0.2})
+	if len(e.trades) == 0 || e.trades[0].ExitReason == ExitReasonLiquidation {
+		t.Fatalf("saída de moeda não pode ser liquidação: %+v", e.trades)
 	}
 }
 

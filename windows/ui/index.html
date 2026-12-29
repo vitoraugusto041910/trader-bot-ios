@@ -621,7 +621,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85">v4.8.1</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85">v4.8.2</span>
       <span class="pill-paper" id="modePill">PAPER</span>
     </div>
     <div class="top-right">
@@ -655,7 +655,7 @@
       <button id="btnTestShort" class="btn-test-short" title="Simular venda (SHORT) em XAUUSD com a mão do perfil ativo">⚡ Vender XAU (Short)</button>
     </div>
     <div class="ctrl-row leverage-row" id="leverageRow">
-      <span class="lev-label">Alavancagem:</span>
+      <span class="lev-label">Alavancagem XAU:</span>
       <div class="seg-group lev-group" id="leverageGroup" role="group" aria-label="Alavancagem">
         <button type="button" class="seg-btn" data-lev="0" title="Auto: usa a alavancagem do perfil (2x/3x/5x)">Auto</button>
         <button type="button" class="seg-btn" data-lev="5">5x</button>
@@ -1240,7 +1240,7 @@
       var lv = Number(btns[i].getAttribute("data-lev"));
       var on = lv === set;
       btns[i].className = "seg-btn" + (on ? (lv >= 50 ? " lev-red" : (lv >= 20 ? " lev-amber" : " lev-on")) : "");
-      if (lv === 0) btns[i].title = "Auto: XAU usa o perfil (" + (PROFILES[state && PROFILES[state.profile] ? state.profile : "medium"].xauLev) + "x) · moedas ficam em 1x";
+      if (lv === 0) btns[i].title = "Auto: XAU usa o perfil (" + (PROFILES[state && PROFILES[state.profile] ? state.profile : "medium"].xauLev) + "x). Vale só para XAUUSD.";
     }
   }
 
@@ -1984,7 +1984,7 @@
   if ($("btnUpdate")) $("btnUpdate").addEventListener("click", onUpdateClick);
 
   // ---------------- Botão ↻ Atualizar (auto-update do .exe via /api/update/*) ----------------
-  var APP_VERSION = "4.8.1";
+  var APP_VERSION = "4.8.2";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 
@@ -2371,7 +2371,7 @@
   }
   function tradesAsJournal(list) {
     return (list || []).map(function (t) {
-      return { id: t.id, symbol: t.symbol, side: t.side, strategy: t.strategy, pnl_usd: t.pnl_usd, exit_reason: t.exit_reason, closed_at: t.closed_at, opened_at: t.opened_at, entry_price: t.entry_price, exit_price: t.exit_price };
+      return { id: t.id, book: state && state.trade_mode === "real" ? "real" : "paper", symbol: t.symbol, side: t.side, asset_class: t.asset_class, leverage: t.leverage, strategy: t.strategy, cost_usd: t.cost_usd, proceeds_usd: t.proceeds_usd, pnl_usd: t.pnl_usd, pnl_pct: t.pnl_pct, fee_usd: t.fee_usd, exit_reason: t.exit_reason, route: t.route, closed_at: t.closed_at, opened_at: t.opened_at, entry_price: t.entry_price, exit_price: t.exit_price };
     });
   }
   async function loadDashJournal() {
@@ -2434,12 +2434,63 @@
       $("dashDiag").innerHTML = notes.length ? notes.map(function (n) { return "<div>" + esc(n) + "</div>"; }).join("") : "Poucos dados ainda.";
     }
   }
-  function exportJournal(kind) {
-    var rows = dashRows();
-    var text = kind === "json" ? JSON.stringify(rows, null, 2) : "id,symbol,side,pnl,reason\n" + rows.map(function (r) { return [r.id, r.symbol, r.side, r.pnl_usd, r.exit_reason].join(","); }).join("\n");
+  function isoLocal(ts) {
+    if (!ts) return "";
+    var d = new Date(ts * 1000);
+    function p(n) { return String(n).padStart(2, "0"); }
+    return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds());
+  }
+  function csvNum(v) {
+    if (v === null || v === undefined || v === "") return "";
+    var n = Number(v);
+    if (!isFinite(n)) return "";
+    return String(n).replace(".", ",");
+  }
+  function csvCell(v) {
+    var s = v === null || v === undefined ? "" : String(v);
+    return '"' + s.replace(/"/g, '""') + '"';
+  }
+  function journalExportRow(r) {
+    var en = r.entry || {};
+    var hasSnap = !!(en.reason || en.verdict || en.score || en.rsi_15m || en.setup);
+    var cost = Number(r.cost_usd);
+    var mfe = r.mfe_pct, mae = r.mae_pct;
+    var dur = r.duration_s != null ? Number(r.duration_s) : ((r.closed_at || 0) - (r.opened_at || 0));
+    return {
+      id: r.id || "", book: r.book === "real" ? "real" : "sim", symbol: r.symbol || "", side: r.side || "",
+      asset_class: r.asset_class || "", leverage: r.leverage || "", strategy: r.strategy || "", profile: r.profile || "",
+      opened_at: isoLocal(r.opened_at), opened_at_unix: r.opened_at || "", closed_at: isoLocal(r.closed_at), closed_at_unix: r.closed_at || "",
+      duration_min: dur ? (dur / 60) : "", entry_price: r.entry_price || "", exit_price: r.exit_price || "",
+      cost_usd: r.cost_usd || "", proceeds_usd: r.proceeds_usd || "",
+      pnl_usd: r.pnl_usd == null || r.pnl_usd === "" ? "" : Number(r.pnl_usd).toFixed(2),
+      pnl_pct: r.pnl_pct == null || r.pnl_pct === "" ? "" : r.pnl_pct, fee_usd: r.fee_usd == null ? "" : r.fee_usd,
+      exit_reason: r.exit_reason || "", route: r.route || "",
+      mfe_pct: mfe == null || mfe === "" ? "" : mfe, mfe_usd: (cost > 0 && mfe != null && mfe !== "") ? (cost * Number(mfe) / 100) : "",
+      mae_pct: mae == null || mae === "" ? "" : mae, mae_usd: (cost > 0 && mae != null && mae !== "") ? (cost * Number(mae) / 100) : "",
+      entry_score: hasSnap ? (en.score || "") : "", entry_verdict: hasSnap ? (en.verdict || "") : "", entry_reason: hasSnap ? (en.reason || "") : "",
+      entry_rsi_15m: hasSnap ? (en.rsi_15m || "") : "", entry_ema_dist_atr: hasSnap ? (en.ema_dist_atr || "") : "",
+      entry_atr_pct: hasSnap ? (en.atr_pct || "") : "", entry_spread_pct: hasSnap ? (en.spread_pct || "") : "",
+      entry_trend_1h: hasSnap ? (en.trend_1h || "") : "", entry_vol_ratio: hasSnap ? (en.vol_ratio || "") : "", entry_setup: hasSnap ? (en.setup || "") : ""
+    };
+  }
+  var JOURNAL_CSV_COLS = ["id","book","symbol","side","asset_class","leverage","strategy","profile","opened_at","opened_at_unix","closed_at","closed_at_unix","duration_min","entry_price","exit_price","cost_usd","proceeds_usd","pnl_usd","pnl_pct","fee_usd","exit_reason","route","mfe_pct","mfe_usd","mae_pct","mae_usd","entry_score","entry_verdict","entry_reason","entry_rsi_15m","entry_ema_dist_atr","entry_atr_pct","entry_spread_pct","entry_trend_1h","entry_vol_ratio","entry_setup"];
+  async function exportJournal(kind) {
+    await loadDashJournal();
+    var rows = dashRows().map(journalExportRow);
+    var text, type;
+    if (kind === "json") {
+      text = JSON.stringify(rows, null, 2);
+      type = "application/json";
+    } else {
+      var numCols = { leverage:1, opened_at_unix:1, closed_at_unix:1, duration_min:1, entry_price:1, exit_price:1, cost_usd:1, proceeds_usd:1, pnl_usd:1, pnl_pct:1, fee_usd:1, mfe_pct:1, mfe_usd:1, mae_pct:1, mae_usd:1, entry_score:1, entry_rsi_15m:1, entry_ema_dist_atr:1, entry_atr_pct:1, entry_spread_pct:1, entry_vol_ratio:1 };
+      text = "\uFEFF" + JOURNAL_CSV_COLS.join(";") + "\n" + rows.map(function (r) {
+        return JOURNAL_CSV_COLS.map(function (c) { return csvCell(numCols[c] ? csvNum(r[c]) : r[c]); }).join(";");
+      }).join("\n");
+      type = "text/csv;charset=utf-8";
+    }
     var a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([text], { type: kind === "json" ? "application/json" : "text/csv" }));
-    a.download = "trader-bot-" + dashBook + "." + kind;
+    a.href = URL.createObjectURL(new Blob([text], { type: type }));
+    a.download = "trader-bot-" + (dashBook === "real" ? "real" : "sim") + "." + kind;
     a.click();
   }
   if ($("btnDashTab")) $("btnDashTab").addEventListener("click", async function () {
