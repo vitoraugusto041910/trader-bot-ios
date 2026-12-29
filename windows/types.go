@@ -78,6 +78,8 @@ type Position struct {
 	EntryPrice     float64 `json:"entry_price"`
 	CurrentPrice   float64 `json:"current_price"`
 	PeakPrice      float64 `json:"peak_price"` // highest for LONG, lowest for SHORT
+	TroughPrice    float64 `json:"trough_price,omitempty"`
+	EntrySnap      JournalSnap `json:"entry_snap,omitempty"`
 	CostUSD        float64 `json:"cost_usd"`   // margin / cash committed
 	StopLoss       float64 `json:"stop_loss"`
 	TakeProfit     float64 `json:"take_profit"`

@@ -249,6 +249,7 @@ func (e *Engine) applyPersistedState(ps PersistedState) {
 	}
 	e.positions = ps.Positions
 	e.trades = ps.Trades
+	e.seedJournalLocked()
 	e.feed = ps.Feed
 	e.counters = ps.Counters
 	if ps.CooldownUntil != nil {
@@ -1201,6 +1202,7 @@ func (e *Engine) executeOpen(tok TokenConfig, side string, amountUSD float64, st
 		EntryPrice:     q.Price,
 		CurrentPrice:   q.Price,
 		PeakPrice:      q.Price,
+		TroughPrice:    q.Price,
 		CostUSD:        amountUSD,
 		StopLoss:       sl,
 		TakeProfit:     tp,
@@ -1216,6 +1218,9 @@ func (e *Engine) executeOpen(tok TokenConfig, side string, amountUSD float64, st
 		UnrealizedPct:  0,
 	}
 	pos.LiqPrice = pos.liqPrice()
+	if ps, ok := e.pairs[tok.Symbol]; ok {
+		pos.EntrySnap = snapshotFromPair(ps, q.Price)
+	}
 
 	e.mu.Lock()
 	if e.cashUSD < amountUSD+entryFee {
@@ -1396,6 +1401,7 @@ func (e *Engine) executeClose(posID, exitReason string, fallbackSpot float64) (*
 	if len(e.trades) > 100 {
 		e.trades = e.trades[:100]
 	}
+	e.appendJournalLocked(tr, *pos)
 	if ps, ok := e.pairs[pos.Symbol]; ok {
 		ps.HasPosition = e.hasPositionLocked(pos.Symbol)
 		ps.PositionSide = ""
@@ -1507,6 +1513,9 @@ func (e *Engine) updatePositionsMarkLocked(prices map[string]float64) {
 			if pos.PeakPrice <= 0 || px < pos.PeakPrice {
 				pos.PeakPrice = px
 			}
+			if pos.TroughPrice <= 0 || px > pos.TroughPrice {
+				pos.TroughPrice = px
+			}
 			if pos.TrailActPct > 0 && pos.TrailDistPct > 0 {
 				if pos.PeakPrice <= pos.EntryPrice*(1.0-pos.TrailActPct/100.0) {
 					pos.TrailingActive = true
@@ -1520,6 +1529,9 @@ func (e *Engine) updatePositionsMarkLocked(prices map[string]float64) {
 		} else {
 			if px > pos.PeakPrice {
 				pos.PeakPrice = px
+			}
+			if pos.TroughPrice <= 0 || px < pos.TroughPrice {
+				pos.TroughPrice = px
 			}
 			if pos.TrailActPct > 0 && pos.TrailDistPct > 0 {
 				if pos.PeakPrice >= pos.EntryPrice*(1.0+pos.TrailActPct/100.0) {

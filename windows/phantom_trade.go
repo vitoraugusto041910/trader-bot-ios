@@ -63,7 +63,10 @@ func (e *Engine) phantomOpen(tok TokenConfig, strategy, reason string, slPct, tp
 		Qty: qty, EntryPrice: px, CurrentPrice: px, PeakPrice: px, CostUSD: costUSD,
 		StopLoss: sl, TakeProfit: tp, TrailActPct: trailAct, TrailDistPct: trailDist,
 		MaxHoldMin: maxHoldMin, OpenedAt: nowUnix(), Strategy: strategy,
-		Route: "Phantom " + sig, Reason: reason,
+		Route: "Phantom " + sig, Reason: reason, TroughPrice: px,
+	}
+	if ps, ok := e.pairs[tok.Symbol]; ok {
+		pos.EntrySnap = snapshotFromPair(ps, px)
 	}
 	e.mu.Lock()
 	e.positions = append(e.positions, pos)
@@ -107,6 +110,7 @@ func (e *Engine) phantomClose(pos Position, exitReason string, fallbackSpot floa
 	}
 	e.positions = kept
 	e.trades = append([]TradeRecord{tr}, e.trades...)
+	e.appendJournalLocked(tr, pos)
 	e.banner = BannerState{Kind: "sell", Text: exitReason + " " + pos.Symbol + " · Phantom · " + sig, TS: nowUnix()}
 	e.pushFeedLocked("SELL", "$"+pos.Symbol, exitReason+" · "+sig, fmt.Sprintf("%+.2f", pnl), "green")
 	e.saveStateLocked()

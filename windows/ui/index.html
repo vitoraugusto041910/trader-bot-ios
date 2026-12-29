@@ -47,6 +47,16 @@
     min-height: 100vh;
   }
   .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+  #dashPanel { display: none; }
+  #dashPanel.show { display: block; }
+  .dash-kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .dash-kpi { background: rgba(15,23,42,.72); border: 1px solid rgba(148,163,184,.2); border-radius: 8px; padding: 6px; }
+  .dash-kpi b { display: block; font-size: 13px; }
+  .dash-kpi span { color: #94a3b8; font-size: 10px; }
+  .dash-cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+  .dash-day { min-height: 28px; border-radius: 4px; font-size: 9px; text-align: center; padding-top: 6px; }
+  .dash-table { width: 100%; font-size: 10px; border-collapse: collapse; }
+  #dashChart { width: 100%; height: 140px; background: #0b1220; border-radius: 8px; }
 
   /* Top Header */
   .topbar {
@@ -606,7 +616,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85">v4.7.0</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85">v4.8.0</span>
       <span class="pill-paper" id="modePill">PAPER</span>
     </div>
     <div class="top-right">
@@ -616,7 +626,34 @@
     </div>
   </header>
 
+  <section id="dashPanel" class="controls">
+    <div class="ctrl-row">
+      <button type="button" id="btnDashClose" class="seg-btn">Voltar</button>
+      <div class="seg-group" id="dashBook">
+        <button type="button" class="seg-btn active" data-book="paper">Simulação</button>
+        <button type="button" class="seg-btn" data-book="real">Real</button>
+      </div>
+    </div>
+    <div class="ctrl-row" id="dashPeriod">
+      <button type="button" class="seg-btn" data-period="7">7d</button>
+      <button type="button" class="seg-btn active" data-period="30">30d</button>
+      <button type="button" class="seg-btn" data-period="90">90d</button>
+      <button type="button" class="seg-btn" data-period="0">Tudo</button>
+    </div>
+    <div id="dashKpis" class="dash-kpis"></div>
+    <div id="dashCal" class="dash-cal"></div>
+    <div id="dashDay" class="mexc-note">Toque um dia para ver os trades.</div>
+    <canvas id="dashChart" width="520" height="140"></canvas>
+    <div id="dashBreaks"></div>
+    <div id="dashDiag" class="mexc-note"></div>
+    <div class="mexc-actions">
+      <button type="button" id="btnDashCsv">Exportar CSV</button>
+      <button type="button" id="btnDashJson">Exportar JSON</button>
+    </div>
+  </section>
+
   <section class="controls">
+    <div class="ctrl-row"><button type="button" id="btnDash" class="seg-btn">Dashboard</button></div>
     <div class="ctrl-row mode-row" id="tradeModeGroup">
       <button type="button" class="seg-btn active" data-mode="paper"><span class="run-dot" id="simRunDot"></span>Simulação</button>
       <button type="button" class="seg-btn" data-mode="real"><span class="run-dot" id="realRunDot"></span>Operação Real</button>
@@ -1941,7 +1978,7 @@
   if ($("btnUpdate")) $("btnUpdate").addEventListener("click", onUpdateClick);
 
   // ---------------- Botão ↻ Atualizar (auto-update do .exe via /api/update/*) ----------------
-  var APP_VERSION = "4.7.0";
+  var APP_VERSION = "4.8.0";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 
@@ -2290,6 +2327,96 @@
       busy = false;
     }
   });
+
+  var dashBook = "paper";
+  var dashPeriod = 30;
+  var dashJournal = { sim: [], real: [] };
+  function dashRows() {
+    var rows = (dashBook === "real" ? dashJournal.real : dashJournal.sim) || [];
+    if (dashPeriod > 0) {
+      var cut = Math.floor(Date.now() / 1000) - dashPeriod * 86400;
+      rows = rows.filter(function (r) { return (r.closed_at || 0) >= cut; });
+    }
+    return rows;
+  }
+  function dayKeyLocal(ts) {
+    var d = new Date((ts || 0) * 1000);
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  }
+  async function loadDashJournal() {
+    try { dashJournal = await api("/api/journal"); } catch (e) { dashJournal = { sim: [], real: [] }; }
+  }
+  function renderDashboard() {
+    var rows = dashRows().slice().sort(function (a, b) { return (a.closed_at || 0) - (b.closed_at || 0); });
+    var pnl = 0, wins = 0, gains = 0, losses = 0, winN = 0, lossN = 0, eq = 0, peak = 0, maxDD = 0, streak = 0, byDay = {};
+    rows.forEach(function (r) {
+      var p = Number(r.pnl_usd) || 0;
+      pnl += p;
+      if (p >= 0) { wins++; gains += p; winN++; streak = streak >= 0 ? streak + 1 : 1; }
+      else { losses += -p; lossN++; streak = streak <= 0 ? streak - 1 : -1; }
+      eq += p; if (eq > peak) peak = eq; if (peak - eq > maxDD) maxDD = peak - eq;
+      var k = dayKeyLocal(r.closed_at); byDay[k] = (byDay[k] || 0) + p;
+    });
+    var days = Object.keys(byDay).sort();
+    var best = days.length ? days.reduce(function (a, b) { return byDay[a] >= byDay[b] ? a : b; }) : "--";
+    var worst = days.length ? days.reduce(function (a, b) { return byDay[a] <= byDay[b] ? a : b; }) : "--";
+    var pf = losses > 0 ? gains / losses : (gains > 0 ? 99 : 0);
+    $("dashKpis").innerHTML = [["PnL", "$" + pnl.toFixed(2)], ["Acerto", rows.length ? (wins / rows.length * 100).toFixed(0) + "%" : "--"], ["Profit factor", pf.toFixed(2)], ["Ganho médio", "$" + (winN ? gains / winN : 0).toFixed(2)], ["Perda média", "$" + (lossN ? losses / lossN : 0).toFixed(2)], ["Expectativa", "$" + (rows.length ? pnl / rows.length : 0).toFixed(2)], ["Drawdown", "$" + maxDD.toFixed(2)], ["Melhor dia", best], ["Pior dia", worst], ["Sequência", String(streak)]].map(function (x) { return '<div class="dash-kpi"><span>' + x[0] + "</span><b>" + x[1] + "</b></div>"; }).join("");
+    var maxAbs = 1; days.forEach(function (k) { maxAbs = Math.max(maxAbs, Math.abs(byDay[k])); });
+    $("dashCal").innerHTML = days.slice(-42).map(function (k) {
+      var v = byDay[k], a = Math.min(0.85, Math.abs(v) / maxAbs);
+      return '<button type="button" class="dash-day" data-day="' + k + '" style="background:' + (v >= 0 ? "rgba(34,197,94," + a + ")" : "rgba(239,68,68," + a + ")") + '">' + k.slice(8) + "</button>";
+    }).join("") || "Sem trades neste período.";
+    var c = $("dashChart"), ctx = c.getContext("2d"); ctx.clearRect(0, 0, c.width, c.height);
+    if (rows.length) {
+      var keys = days, cum = 0, cums = [];
+      keys.forEach(function (k) { cum += byDay[k]; cums.push(cum); });
+      var w = c.width / keys.length;
+      keys.forEach(function (k, i) { var h = Math.abs(byDay[k]) / maxAbs * 50; ctx.fillStyle = byDay[k] >= 0 ? "#22c55e" : "#ef4444"; ctx.fillRect(i * w + 1, byDay[k] >= 0 ? 60 - h : 60, Math.max(1, w - 2), h); });
+      var minC = Math.min.apply(null, cums), maxC = Math.max.apply(null, cums), span = Math.max(1, maxC - minC);
+      ctx.strokeStyle = "#38bdf8"; ctx.beginPath();
+      cums.forEach(function (v, i) { var x = i * w + w / 2, y = 130 - (v - minC) / span * 60; if (!i) ctx.moveTo(x, y); else ctx.lineTo(x, y); });
+      ctx.stroke();
+    }
+    function group(title, fn) {
+      var map = {};
+      rows.forEach(function (r) { var k = fn(r) || "?"; if (!map[k]) map[k] = { n: 0, pnl: 0 }; map[k].n++; map[k].pnl += Number(r.pnl_usd) || 0; });
+      return "<div class='mexc-note'><b>" + title + "</b><table class='dash-table'>" + Object.keys(map).sort(function (a, b) { return map[a].pnl - map[b].pnl; }).map(function (k) { return "<tr><td>" + esc(k) + "</td><td>" + map[k].n + "</td><td>$" + map[k].pnl.toFixed(2) + "</td></tr>"; }).join("") + "</table></div>";
+    }
+    $("dashBreaks").innerHTML = group("Por símbolo", function (r) { return r.symbol; }) + group("Por saída", function (r) { return r.exit_reason; }) + group("Por estratégia", function (r) { return r.strategy; }) + group("Por hora", function (r) { return new Date((r.closed_at || 0) * 1000).getHours() + "h"; }) + group("Por dia da semana", function (r) { return ["dom","seg","ter","qua","qui","sex","sáb"][new Date((r.closed_at || 0) * 1000).getDay()]; }) + group("Por lado", function (r) { return r.side; });
+    if (rows.length < 5) $("dashDiag").textContent = "Poucos dados ainda.";
+    else {
+      var notes = [];
+      function add(xs, text) { if (xs.length >= 5) notes.push(text + " · " + xs.length + " trades · $" + xs.reduce(function (s, r) { return s + (Number(r.pnl_usd) || 0); }, 0).toFixed(2)); }
+      add(rows.filter(function (r) { return /STOP/i.test(r.exit_reason || "") && (r.duration_s || 0) <= 1200; }), "Stops em até 20 min");
+      add(rows.filter(function (r) { return (r.pnl_usd || 0) < 0 && (r.tp_pct || 0) > 0 && (r.mfe_pct || 0) >= r.tp_pct * 0.6; }), "Perdedores que chegaram a 60% do alvo");
+      add(rows.filter(function (r) { return /TEMPO/i.test(r.exit_reason || "") && (r.pnl_usd || 0) < 0; }), "Saídas por TEMPO negativas");
+      add(rows.filter(function (r) { return r.entry && (r.entry.spread_pct || 0) >= 0.12; }), "Trades com spread alto");
+      $("dashDiag").innerHTML = notes.length ? notes.map(function (n) { return "<div>" + esc(n) + "</div>"; }).join("") : "Poucos dados ainda.";
+    }
+  }
+  function exportJournal(kind) {
+    var rows = dashRows();
+    var text = kind === "json" ? JSON.stringify(rows, null, 2) : "id,symbol,side,pnl,reason\n" + rows.map(function (r) { return [r.id, r.symbol, r.side, r.pnl_usd, r.exit_reason].join(","); }).join("\n");
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([text], { type: kind === "json" ? "application/json" : "text/csv" }));
+    a.download = "trader-bot-" + dashBook + "." + kind;
+    a.click();
+  }
+  if ($("btnDash")) $("btnDash").addEventListener("click", async function () { await loadDashJournal(); $("dashPanel").className = "controls show"; renderDashboard(); });
+  if ($("btnDashClose")) $("btnDashClose").addEventListener("click", function () { $("dashPanel").className = "controls"; });
+  if ($("dashBook")) $("dashBook").addEventListener("click", function (ev) { var b = ev.target.closest("button[data-book]"); if (!b) return; dashBook = b.getAttribute("data-book"); renderDashboard(); });
+  if ($("dashPeriod")) $("dashPeriod").addEventListener("click", function (ev) { var b = ev.target.closest("button[data-period]"); if (!b) return; dashPeriod = Number(b.getAttribute("data-period")); renderDashboard(); });
+  if ($("dashCal")) $("dashCal").addEventListener("click", function (ev) {
+    var b = ev.target.closest("button[data-day]"); if (!b) return;
+    var day = b.getAttribute("data-day");
+    $("dashDay").innerHTML = dashRows().filter(function (r) { return dayKeyLocal(r.closed_at) === day; }).map(function (r) {
+      var en = r.entry || {};
+      return "<div>" + esc(r.symbol) + " · $" + Number(r.pnl_usd || 0).toFixed(2) + " · " + esc(r.exit_reason || "") + "<br>nota " + (en.score || 0) + " · " + esc(en.reason || "") + "</div>";
+    }).join("") || "Sem trades neste dia.";
+  });
+  if ($("btnDashCsv")) $("btnDashCsv").addEventListener("click", function () { exportJournal("csv"); });
+  if ($("btnDashJson")) $("btnDashJson").addEventListener("click", function () { exportJournal("json"); });
 
   updateClock();
   setInterval(updateClock, 1000);

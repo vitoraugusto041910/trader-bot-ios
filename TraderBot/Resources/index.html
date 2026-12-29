@@ -50,6 +50,17 @@
     min-height: 100vh;
   }
   .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+  #dashPanel { display: none; }
+  #dashPanel.show { display: block; }
+  .dash-kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .dash-kpi { background: rgba(15,23,42,.72); border: 1px solid rgba(148,163,184,.2); border-radius: 8px; padding: 6px; }
+  .dash-kpi b { display: block; font-size: 13px; }
+  .dash-kpi span { color: #94a3b8; font-size: 10px; }
+  .dash-cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+  .dash-day { min-height: 28px; border-radius: 4px; font-size: 9px; text-align: center; padding-top: 6px; }
+  .dash-table { width: 100%; font-size: 10px; border-collapse: collapse; }
+  .dash-table td, .dash-table th { text-align: left; padding: 3px 2px; border-bottom: 1px solid rgba(148,163,184,.15); }
+  #dashChart { width: 100%; height: 140px; background: #0b1220; border-radius: 8px; }
 
   /* Top Header */
   .topbar {
@@ -663,7 +674,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v4.7.0</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v4.8.0</span>
       <span class="pill-paper" id="modePill">PAPER</span>
     </div>
     <div class="top-right">
@@ -673,7 +684,36 @@
     </div>
   </header>
 
+  <section id="dashPanel" class="controls">
+    <div class="ctrl-row">
+      <button type="button" id="btnDashClose" class="seg-btn">Voltar</button>
+      <div class="seg-group" id="dashBook">
+        <button type="button" class="seg-btn active" data-book="paper">Simulação</button>
+        <button type="button" class="seg-btn" data-book="real">Real</button>
+      </div>
+    </div>
+    <div class="ctrl-row" id="dashPeriod">
+      <button type="button" class="seg-btn" data-period="7">7d</button>
+      <button type="button" class="seg-btn active" data-period="30">30d</button>
+      <button type="button" class="seg-btn" data-period="90">90d</button>
+      <button type="button" class="seg-btn" data-period="0">Tudo</button>
+    </div>
+    <div id="dashKpis" class="dash-kpis"></div>
+    <div id="dashCal" class="dash-cal"></div>
+    <div id="dashDay" class="mexc-note">Toque um dia para ver os trades.</div>
+    <canvas id="dashChart" width="520" height="140"></canvas>
+    <div id="dashBreaks"></div>
+    <div id="dashDiag" class="mexc-note"></div>
+    <div class="mexc-actions">
+      <button type="button" id="btnDashCsv">Exportar CSV</button>
+      <button type="button" id="btnDashJson">Exportar JSON</button>
+    </div>
+  </section>
+
   <section class="controls">
+    <div class="ctrl-row">
+      <button type="button" id="btnDash" class="seg-btn">Dashboard</button>
+    </div>
     <div class="ctrl-row mode-row" id="tradeModeGroup">
       <button type="button" class="seg-btn active" data-mode="paper"><span class="run-dot" id="simRunDot"></span>Simulação</button>
       <button type="button" class="seg-btn" data-mode="real"><span class="run-dot" id="realRunDot"></span>Real · Capital.com</button>
@@ -1602,6 +1642,18 @@
     var prev = (viewMode === "real" ? E.positions : ((slots.real && slots.real.positions) || [])) || [];
     var byDeal = {};
     prev.forEach(function (p) { if (p && p.deal_id) byDeal[p.deal_id] = p; });
+    var liveDeals = {};
+    (rows || []).forEach(function (r) { if (r && r.deal_id) liveDeals[r.deal_id] = true; });
+    prev.forEach(function (p) {
+      if (!p || !p.deal_id || liveDeals[p.deal_id]) return;
+      var exitPx = Number(p.current_price) || Number(p.entry_price) || 0;
+      var pnl = p.side === "SHORT" ? (p.entry_price - exitPx) * p.qty : (exitPx - p.entry_price) * p.qty;
+      var tr = { id: "broker-" + p.deal_id, symbol: p.symbol || "XAUUSD", side: p.side, asset_class: p.asset_class, leverage: p.leverage, strategy: p.strategy, entry_price: p.entry_price, exit_price: exitPx, pnl_usd: pnl, pnl_pct: p.cost_usd > 0 ? pnl / p.cost_usd * 100 : 0, fee_usd: 0, exit_reason: "broker close", route: p.route || "Capital.com GOLD", opened_at: p.opened_at, closed_at: nowUnix() };
+      var prevMode = viewMode;
+      viewMode = "real";
+      appendJournal(tr, p);
+      viewMode = prevMode;
+    });
     var book = (rows || []).filter(function (r) { return r && r.deal_id; }).map(function (r) {
       var mapped = brokerPosition(r);
       var old = byDeal[r.deal_id];
@@ -2974,6 +3026,102 @@
   function setStage(stage) { E.activeStage = stage; changed(); }
   function hasPosition(sym) { return E.positions.some(function (p) { return p.symbol === sym; }); }
 
+  var JOURNAL_KEY = "trader_bot_journal_v1";
+  var journalMem = { paper: [], real: [], seeded: {} };
+  function journalBookKey() { return viewMode === "real" ? "real" : "paper"; }
+  function pruneJournalRows(rows) {
+    var cut = nowUnix() - 180 * 24 * 3600;
+    rows = (rows || []).filter(function (r) { return !r.closed_at || r.closed_at >= cut; });
+    if (rows.length > 5000) rows = rows.slice(rows.length - 5000);
+    return rows;
+  }
+  async function loadJournal() {
+    var raw = await storeLoad(JOURNAL_KEY);
+    if (!raw) return;
+    try {
+      var parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object") journalMem = { paper: parsed.paper || [], real: parsed.real || [], seeded: parsed.seeded || {} };
+    } catch (e) { /* ignore */ }
+  }
+  function saveJournal() {
+    journalMem.paper = pruneJournalRows(journalMem.paper);
+    journalMem.real = pruneJournalRows(journalMem.real);
+    storeSave(JOURNAL_KEY, JSON.stringify(journalMem));
+  }
+  function entrySnapshot(symbol) {
+    var ps = E.pairs[symbol] || {};
+    var an = ps.analysis || {};
+    var price = Number(ps.price || 0);
+    var ema = Number(an.ema21 || 0);
+    var atrPct = Number(an.atr_15m_pct || 0);
+    var atr = price > 0 && atrPct > 0 ? price * atrPct / 100 : 0;
+    var dist = (atr > 0 && ema > 0) ? (price - ema) / atr : 0;
+    var reason = String(an.reason || ps.signal_note || "");
+    var pattern = String(an.pattern || "");
+    var setup = "";
+    if (/pullback/i.test(pattern + " " + reason)) setup = "pullback";
+    else if (/romp/i.test(pattern + " " + reason)) setup = "breakout";
+    return {
+      score: Number(an.score || ps.readiness || 0), verdict: an.verdict || "", reason: reason,
+      rsi_15m: Number(an.rsi_15m || ps.rsi || 0), ema_dist_atr: dist, atr_pct: atrPct,
+      spread_pct: Number(ps.spread_pct || an.spread_pct || 0), trend_1h: an.trend_1h || "",
+      vol_ratio: Number(an.vol_ratio || 0), setup: setup
+    };
+  }
+  function stampEntry(pos) {
+    if (!pos) return pos;
+    pos.trough_price = pos.entry_price;
+    pos.entry_snap = entrySnapshot(pos.symbol);
+    return pos;
+  }
+  function excursionOf(pos) {
+    var entry = Number(pos.entry_price) || 0;
+    if (!(entry > 0)) return { mfe: 0, mae: 0 };
+    var peak = Number(pos.peak_price) || entry;
+    var trough = Number(pos.trough_price) || entry;
+    if (pos.side === "SHORT") return { mfe: (entry - peak) / entry * 100, mae: (trough - entry) / entry * 100 };
+    return { mfe: (peak - entry) / entry * 100, mae: (entry - trough) / entry * 100 };
+  }
+  function appendJournal(tr, pos) {
+    if (!tr || !tr.id) return;
+    var book = journalBookKey();
+    var rows = journalMem[book] || [];
+    if (rows.some(function (r) { return r.id === tr.id; })) return;
+    var ex = pos ? excursionOf(pos) : { mfe: 0, mae: 0 };
+    var tpPct = 0;
+    if (pos && pos.entry_price > 0 && pos.take_profit > 0) {
+      tpPct = pos.side === "SHORT" ? (pos.entry_price - pos.take_profit) / pos.entry_price * 100 : (pos.take_profit - pos.entry_price) / pos.entry_price * 100;
+    }
+    rows.push({
+      id: tr.id, book: book, symbol: tr.symbol, side: (pos && pos.side) || tr.side, asset_class: tr.asset_class || "",
+      leverage: tr.leverage || 1, strategy: tr.strategy || "", entry_price: tr.entry_price, exit_price: tr.exit_price,
+      opened_at: tr.opened_at, closed_at: tr.closed_at, pnl_usd: tr.pnl_usd, pnl_pct: tr.pnl_pct, fee_usd: tr.fee_usd || 0,
+      exit_reason: tr.exit_reason, route: tr.route || "", mfe_pct: ex.mfe, mae_pct: ex.mae,
+      duration_s: Math.max(0, (tr.closed_at || 0) - (tr.opened_at || 0)), tp_pct: tpPct,
+      entry: (pos && pos.entry_snap) || {}
+    });
+    journalMem[book] = rows;
+    saveJournal();
+  }
+  function seedJournalFromTrades(book, trades) {
+    if (journalMem.seeded[book]) return;
+    (trades || []).forEach(function (tr) {
+      if (!tr || !tr.id) return;
+      var rows = journalMem[book] || [];
+      if (rows.some(function (r) { return r.id === tr.id; })) return;
+      rows.push({
+        id: tr.id, book: book, symbol: tr.symbol, side: tr.side, asset_class: tr.asset_class || "", leverage: tr.leverage || 1,
+        strategy: tr.strategy || "", entry_price: tr.entry_price, exit_price: tr.exit_price, opened_at: tr.opened_at, closed_at: tr.closed_at,
+        pnl_usd: tr.pnl_usd, pnl_pct: tr.pnl_pct, fee_usd: tr.fee_usd || 0, exit_reason: tr.exit_reason, route: tr.route || "",
+        mfe_pct: 0, mae_pct: 0, duration_s: Math.max(0, (tr.closed_at || 0) - (tr.opened_at || 0)), tp_pct: 0, entry: {}
+      });
+      journalMem[book] = rows;
+    });
+    journalMem.seeded[book] = true;
+    saveJournal();
+  }
+  function journalRows(book) { return (journalMem[book === "real" ? "real" : "paper"] || []).slice(); }
+
   function saveState() {
     slots[viewMode] = captureSlot();
     storeSave(STATE_KEY, JSON.stringify({
@@ -2997,6 +3145,8 @@
           slots.real.positions = (slots.real.positions || []).filter(function (p) { return p && p.deal_id && p.capital_real; });
         }
         if (slots[viewMode]) applySlot(slots[viewMode]);
+        seedJournalFromTrades("paper", (slots.paper && slots.paper.trades) || []);
+        seedJournalFromTrades("real", (slots.real && slots.real.trades) || []);
         return;
       }
       if (validSavedStartingUSD(ps.starting_usd)) E.startingUSD = ps.starting_usd;
@@ -3051,6 +3201,7 @@
       var isFx = pos.asset_class === "forex" || pos.symbol === "XAUUSD";
       if (isShort) {
         if (!pos.peak_price || px < pos.peak_price) pos.peak_price = px;
+        if (!pos.trough_price || px > pos.trough_price) pos.trough_price = px;
         if (pos.trail_act_pct > 0 && pos.trail_dist_pct > 0 && pos.peak_price <= pos.entry_price * (1 - pos.trail_act_pct / 100)) {
           pos.trailing_active = true;
           var trailSLShort = pos.peak_price * (1 + pos.trail_dist_pct / 100);
@@ -3059,6 +3210,7 @@
         pos.unrealized_usd = (pos.entry_price - px) * pos.qty;
       } else {
         if (px > pos.peak_price) pos.peak_price = px;
+        if (!pos.trough_price || px < pos.trough_price) pos.trough_price = px;
         if (pos.trail_act_pct > 0 && pos.trail_dist_pct > 0 && pos.peak_price >= pos.entry_price * (1 + pos.trail_act_pct / 100)) {
           pos.trailing_active = true;
           var trailSL = pos.peak_price * (1 - pos.trail_dist_pct / 100);
@@ -3466,6 +3618,7 @@
       opened_at: nowUnix(), strategy: strategy, route: "Capital.com GOLD", reason: reason,
       unrealized_usd: 0, unrealized_pct: 0, capital_real: true
     };
+    stampEntry(pos);
     E.positions.push(pos);
     E.counters.trades++;
     if (E.pairs.XAUUSD) { E.pairs.XAUUSD.has_position = true; E.pairs.XAUUSD.position_side = side; E.pairs.XAUUSD.price = level; }
@@ -3528,6 +3681,7 @@
     };
     var lp = posLiqPrice(pos);
     if (lp > 0) pos.liq_price = lp;
+    stampEntry(pos);
     if (E.cashUSD < amountUSD + entryFee) throw new Error("saldo insuficiente");
     E.cashUSD -= (amountUSD + entryFee);
     E.positions.push(pos);
@@ -3566,6 +3720,7 @@
       opened_at: nowUnix(), strategy: strategy, route: "Phantom " + (fill.signature || ""), reason: reason,
       unrealized_usd: 0, unrealized_pct: 0, phantom_real: true, signature: fill.signature || ""
     };
+    stampEntry(pos);
     E.positions.push(pos);
     E.counters.trades++;
     E.banner = { kind: "buy", text: "✔ COMPRA real " + tok.symbol + " · Phantom · " + (fill.signature || ""), ts: nowUnix() };
@@ -3591,6 +3746,7 @@
       trail_act_pct: trailAct, trail_dist_pct: trailDist, trailing_active: false, max_hold_min: maxHoldMin,
       opened_at: nowUnix(), strategy: strategy, route: q.route, reason: reason, unrealized_usd: 0, unrealized_pct: 0
     };
+    stampEntry(pos);
     E.cashUSD -= (amountUSD + SOLANA_FEE_USD);
     E.positions.push(pos);
     E.counters.trades++;
@@ -3610,6 +3766,7 @@
         var actionP = stP.mode === "dedicated" ? "autoSwap" : "approveSwap";
         var sold = await phantomCall(actionP, { input_mint: memePos.mint, output_mint: "So11111111111111111111111111111111111111112", amount: 0 });
         E.positions = E.positions.filter(function (p) { return p.id !== posID; });
+        appendJournal({ id: sold.signature || memePos.id, symbol: memePos.symbol, side: "LONG", strategy: memePos.strategy, entry_price: memePos.entry_price, exit_price: memePos.current_price, pnl_usd: 0, pnl_pct: 0, exit_reason: exitReason, route: memePos.route, opened_at: memePos.opened_at, closed_at: nowUnix() }, memePos);
         E.banner = { kind: "sell", text: exitReason + " " + memePos.symbol + " · Phantom · " + (sold.signature || ""), ts: nowUnix() };
         saveState(); changed();
         return { id: sold.signature, symbol: memePos.symbol, exit_reason: exitReason };
@@ -3628,6 +3785,7 @@
         fee_usd: 0, exit_reason: exitReason, route: "Capital.com GOLD", opened_at: realPos.opened_at, closed_at: nowUnix()
       });
       if (E.trades.length > 100) E.trades.length = 100;
+      appendJournal(E.trades[0], realPos);
       E.banner = { kind: pnlReal < 0 ? "stop" : "sell", text: exitReason + " XAUUSD · Capital.com · " + (pnlReal >= 0 ? "+$" : "-$") + Math.abs(pnlReal).toFixed(2), ts: nowUnix() };
       pushFeed(pnlReal < 0 ? "STOP" : "SELL", "XAUUSD", exitReason + " · Capital.com", (pnlReal >= 0 ? "+$" : "-$") + Math.abs(pnlReal).toFixed(2), pnlReal < 0 ? "red" : "green");
       try { await resyncCapital(false); } catch (e) { /* livro local já removeu a posição fechada */ }
@@ -3676,6 +3834,7 @@
     E.cashUSD += netProceeds;
     E.trades.unshift(tr);
     if (E.trades.length > 100) E.trades.length = 100;
+    appendJournal(tr, pos);
     if (E.pairs[pos.symbol]) { E.pairs[pos.symbol].has_position = hasPosition(pos.symbol); E.pairs[pos.symbol].position_side = ""; }
 
     var stopLike = exitReason === "STOP" || exitReason === SELL_REASON_BREAKDOWN || exitReason === EXIT_REASON_LIQUIDATION;
@@ -4285,6 +4444,7 @@
     E: E, status: status, start: start, stop: stop, setMode: setMode, setProfile: setProfile, setUniverse: setUniverse, simShort: simShort, analyzeChart: analyzeChart, analyzeForexChart: analyzeForexChart, isForexMarketClosed: isForexMarketClosed, reset: reset,
     simBuy: simBuy, simClose: simClose, setForexLeverage: setForexLeverage, executeOpen: executeOpen, setStartingBalance: setStartingBalance, runCycle: runCycle, refreshMarketOnly: refreshMarketOnly, refreshPricesOnly: refreshPricesOnly,
     loadState: loadState, saveState: saveState, tick: tick, setOnChange: function (fn) { onChange = fn; },
+    loadJournal: loadJournal, journalRows: journalRows,
     uiLocked: function () { return swappingMode || viewMode !== uiViewMode; },
     resyncCapital: resyncCapital, capitalMem: function () { return capitalMem; }, capitalCall: capitalCall, phantomCall: phantomCall,
     setNewsMode: setNewsMode, refreshNewsCalendar: refreshNewsCalendar,
@@ -5239,7 +5399,7 @@
     runCycle();
   });
 
-  var APP_VERSION = "4.7.0";
+  var APP_VERSION = "4.8.0";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 
@@ -5762,8 +5922,182 @@
     };
   }
 
+  var dashBook = "paper";
+  var dashPeriod = 30;
+  function dashRows() {
+    var rows = Engine.journalRows ? Engine.journalRows(dashBook) : [];
+    if (dashPeriod > 0) {
+      var cut = Math.floor(Date.now() / 1000) - dashPeriod * 86400;
+      rows = rows.filter(function (r) { return (r.closed_at || 0) >= cut; });
+    }
+    return rows;
+  }
+  function dayKeyLocal(ts) {
+    var d = new Date((ts || 0) * 1000);
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  }
+  function renderDashboard() {
+    var rows = dashRows().slice().sort(function (a, b) { return (a.closed_at || 0) - (b.closed_at || 0); });
+    var pnl = 0, wins = 0, gains = 0, losses = 0, winN = 0, lossN = 0, eq = 0, peak = 0, maxDD = 0, streak = 0;
+    var byDay = {};
+    rows.forEach(function (r) {
+      var p = Number(r.pnl_usd) || 0;
+      pnl += p;
+      if (p >= 0) { wins++; gains += p; winN++; streak = streak >= 0 ? streak + 1 : 1; }
+      else { losses += -p; lossN++; streak = streak <= 0 ? streak - 1 : -1; }
+      eq += p; if (eq > peak) peak = eq; if (peak - eq > maxDD) maxDD = peak - eq;
+      var k = dayKeyLocal(r.closed_at);
+      byDay[k] = (byDay[k] || 0) + p;
+    });
+    var days = Object.keys(byDay).sort();
+    var best = days.length ? days.reduce(function (a, b) { return byDay[a] >= byDay[b] ? a : b; }) : "--";
+    var worst = days.length ? days.reduce(function (a, b) { return byDay[a] <= byDay[b] ? a : b; }) : "--";
+    var pf = losses > 0 ? gains / losses : (gains > 0 ? 99 : 0);
+    var avgW = winN ? gains / winN : 0, avgL = lossN ? losses / lossN : 0;
+    var exp = rows.length ? pnl / rows.length : 0;
+    $("dashKpis").innerHTML = [
+      ["PnL", "$" + pnl.toFixed(2)], ["Acerto", rows.length ? (wins / rows.length * 100).toFixed(0) + "%" : "--"],
+      ["Profit factor", pf.toFixed(2)], ["Ganho médio", "$" + avgW.toFixed(2)], ["Perda média", "$" + avgL.toFixed(2)],
+      ["Expectativa", "$" + exp.toFixed(2)], ["Drawdown", "$" + maxDD.toFixed(2)], ["Melhor dia", best],
+      ["Pior dia", worst], ["Sequência", String(streak)]
+    ].map(function (x) { return '<div class="dash-kpi"><span>' + x[0] + '</span><b>' + x[1] + "</b></div>"; }).join("");
+    var maxAbs = 1;
+    days.forEach(function (k) { maxAbs = Math.max(maxAbs, Math.abs(byDay[k])); });
+    $("dashCal").innerHTML = days.slice(-42).map(function (k) {
+      var v = byDay[k], a = Math.min(0.85, Math.abs(v) / maxAbs);
+      var bg = v >= 0 ? "rgba(34,197,94," + a + ")" : "rgba(239,68,68," + a + ")";
+      return '<button type="button" class="dash-day" data-day="' + k + '" style="background:' + bg + '">' + k.slice(8) + "</button>";
+    }).join("") || '<div class="mexc-note">Sem trades neste período.</div>';
+    drawDashChart(rows);
+    $("dashBreaks").innerHTML = breakdownHtml(rows);
+    $("dashDiag").innerHTML = diagnosticsHtml(rows);
+  }
+  function drawDashChart(rows) {
+    var c = $("dashChart"); if (!c) return;
+    var ctx = c.getContext("2d");
+    ctx.clearRect(0, 0, c.width, c.height);
+    if (!rows.length) return;
+    var byDay = {};
+    rows.forEach(function (r) { var k = dayKeyLocal(r.closed_at); byDay[k] = (byDay[k] || 0) + (Number(r.pnl_usd) || 0); });
+    var keys = Object.keys(byDay).sort();
+    var maxAbs = 1, cum = 0, cums = [];
+    keys.forEach(function (k) { maxAbs = Math.max(maxAbs, Math.abs(byDay[k])); cum += byDay[k]; cums.push(cum); });
+    var w = c.width / keys.length;
+    keys.forEach(function (k, i) {
+      var h = Math.abs(byDay[k]) / maxAbs * 50;
+      ctx.fillStyle = byDay[k] >= 0 ? "#22c55e" : "#ef4444";
+      ctx.fillRect(i * w + 1, byDay[k] >= 0 ? 60 - h : 60, Math.max(1, w - 2), h);
+    });
+    var minC = Math.min.apply(null, cums), maxC = Math.max.apply(null, cums), span = Math.max(1, maxC - minC);
+    ctx.strokeStyle = "#38bdf8"; ctx.beginPath();
+    cums.forEach(function (v, i) {
+      var x = i * w + w / 2, y = 130 - (v - minC) / span * 60;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+  }
+  function groupPnl(rows, keyFn) {
+    var map = {};
+    rows.forEach(function (r) {
+      var k = keyFn(r) || "?";
+      if (!map[k]) map[k] = { n: 0, pnl: 0 };
+      map[k].n++; map[k].pnl += Number(r.pnl_usd) || 0;
+    });
+    return Object.keys(map).sort(function (a, b) { return map[a].pnl - map[b].pnl; }).map(function (k) {
+      return "<tr><td>" + esc(k) + "</td><td>" + map[k].n + "</td><td>$" + map[k].pnl.toFixed(2) + "</td></tr>";
+    }).join("");
+  }
+  function breakdownHtml(rows) {
+    function table(title, html) { return "<div class='mexc-note'><b>" + title + "</b><table class='dash-table'>" + html + "</table></div>"; }
+    return table("Por símbolo", groupPnl(rows, function (r) { return r.symbol; })) +
+      table("Por saída", groupPnl(rows, function (r) { return r.exit_reason; })) +
+      table("Por estratégia", groupPnl(rows, function (r) { return r.strategy; })) +
+      table("Por hora", groupPnl(rows, function (r) { return String(new Date((r.closed_at || 0) * 1000).getHours()) + "h"; })) +
+      table("Por dia da semana", groupPnl(rows, function (r) { return ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"][new Date((r.closed_at || 0) * 1000).getDay()]; })) +
+      table("Por lado", groupPnl(rows, function (r) { return r.side; }));
+  }
+  function diagnosticsHtml(rows) {
+    if (rows.length < 5) return "Poucos dados ainda.";
+    var notes = [];
+    function add(condRows, text) {
+      if (condRows.length < 5) return;
+      var impact = condRows.reduce(function (s, r) { return s + (Number(r.pnl_usd) || 0); }, 0);
+      notes.push(text + " · " + condRows.length + " trades · $" + impact.toFixed(2));
+    }
+    add(rows.filter(function (r) { return /STOP/i.test(r.exit_reason || "") && (r.duration_s || 0) <= 20 * 60; }), "Stops em até 20 min: entrada cedo ou stop curto");
+    add(rows.filter(function (r) { return (r.pnl_usd || 0) < 0 && (r.tp_pct || 0) > 0 && (r.mfe_pct || 0) >= r.tp_pct * 0.6; }), "Perdedores que chegaram a 60% do alvo e voltaram: faltou parcial ou breakeven");
+    var fomo = rows.filter(function (r) { return (r.entry && ((r.entry.rsi_15m || 0) >= 68 || Math.abs(r.entry.ema_dist_atr || 0) >= 1.5)); });
+    var rest = rows.filter(function (r) { return fomo.indexOf(r) < 0; });
+    if (fomo.length >= 5 && rest.length >= 5) {
+      var wr = function (xs) { return xs.filter(function (r) { return (r.pnl_usd || 0) >= 0; }).length / xs.length * 100; };
+      notes.push("FOMO (RSI alto ou longe da EMA21): acerto " + wr(fomo).toFixed(0) + "% contra " + wr(rest).toFixed(0) + "% nos demais · " + fomo.length + " trades");
+    }
+    var bySym = {}, byHour = {};
+    rows.forEach(function (r) {
+      bySym[r.symbol] = (bySym[r.symbol] || 0) + (Number(r.pnl_usd) || 0);
+      var h = new Date((r.closed_at || 0) * 1000).getHours();
+      byHour[h] = (byHour[h] || 0) + (Number(r.pnl_usd) || 0);
+    });
+    var worstSym = Object.keys(bySym).sort(function (a, b) { return bySym[a] - bySym[b]; })[0];
+    var worstHour = Object.keys(byHour).sort(function (a, b) { return byHour[a] - byHour[b]; })[0];
+    if (worstSym) notes.push("Pior símbolo: " + worstSym + " · $" + bySym[worstSym].toFixed(2));
+    if (worstHour) notes.push("Pior hora: " + worstHour + "h · $" + byHour[worstHour].toFixed(2));
+    add(rows.filter(function (r) { return /TEMPO/i.test(r.exit_reason || "") && (r.pnl_usd || 0) < 0; }), "Saídas por TEMPO negativas");
+    add(rows.filter(function (r) { return r.entry && (r.entry.spread_pct || 0) >= 0.12; }), "Trades com spread alto");
+    var cluster = 0, run = 0;
+    rows.forEach(function (r) { if ((r.pnl_usd || 0) < 0) { run++; if (run >= 3) cluster++; } else run = 0; });
+    if (cluster >= 5) notes.push("Sequências de 3+ perdas: " + cluster + " trades depois de perdas seguidas");
+    return notes.length ? notes.map(function (n) { return "<div>" + esc(n) + "</div>"; }).join("") : "Poucos dados ainda.";
+  }
+  function exportJournal(kind) {
+    var rows = dashRows();
+    var blob, name;
+    if (kind === "json") { blob = new Blob([JSON.stringify(rows, null, 2)], { type: "application/json" }); name = "trader-bot-" + dashBook + ".json"; }
+    else {
+      var head = "id,symbol,side,strategy,entry,exit,pnl,reason,opened,closed";
+      var lines = rows.map(function (r) { return [r.id, r.symbol, r.side, r.strategy, r.entry_price, r.exit_price, r.pnl_usd, r.exit_reason, r.opened_at, r.closed_at].join(","); });
+      blob = new Blob([head + "\n" + lines.join("\n")], { type: "text/csv" });
+      name = "trader-bot-" + dashBook + ".csv";
+    }
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  }
+  function bindDashboard() {
+    if ($("btnDash")) $("btnDash").addEventListener("click", function () {
+      $("dashPanel").className = "controls show";
+      renderDashboard();
+    });
+    if ($("btnDashClose")) $("btnDashClose").addEventListener("click", function () { $("dashPanel").className = "controls"; });
+    if ($("dashBook")) $("dashBook").addEventListener("click", function (ev) {
+      var b = ev.target.closest("button[data-book]"); if (!b) return;
+      dashBook = b.getAttribute("data-book");
+      $("dashBook").querySelectorAll("button").forEach(function (x) { x.className = "seg-btn" + (x === b ? " active" : ""); });
+      renderDashboard();
+    });
+    if ($("dashPeriod")) $("dashPeriod").addEventListener("click", function (ev) {
+      var b = ev.target.closest("button[data-period]"); if (!b) return;
+      dashPeriod = Number(b.getAttribute("data-period"));
+      $("dashPeriod").querySelectorAll("button").forEach(function (x) { x.className = "seg-btn" + (x === b ? " active" : ""); });
+      renderDashboard();
+    });
+    if ($("dashCal")) $("dashCal").addEventListener("click", function (ev) {
+      var b = ev.target.closest("button[data-day]"); if (!b) return;
+      var day = b.getAttribute("data-day");
+      var rows = dashRows().filter(function (r) { return dayKeyLocal(r.closed_at) === day; });
+      $("dashDay").innerHTML = rows.map(function (r) {
+        var en = r.entry || {};
+        return "<div>" + esc(r.symbol) + " · " + esc(r.side || "") + " · $" + Number(r.pnl_usd || 0).toFixed(2) + " · " + esc(r.exit_reason || "") +
+          "<br>nota " + (en.score || 0) + " · RSI " + Number(en.rsi_15m || 0).toFixed(0) + " · " + esc(en.reason || "") + "</div>";
+      }).join("") || "Sem trades neste dia.";
+    });
+    if ($("btnDashCsv")) $("btnDashCsv").addEventListener("click", function () { exportJournal("csv"); });
+    if ($("btnDashJson")) $("btnDashJson").addEventListener("click", function () { exportJournal("json"); });
+  }
+
   async function boot() {
     bindPhantomCard();
+    bindDashboard();
+    if (Engine.loadJournal) await Engine.loadJournal();
     await Engine.loadState();
     window.__onAppResume = function () {
       if (!Engine.resyncCapital) return;
