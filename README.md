@@ -5,7 +5,7 @@ Aplicativo **nativo de iOS** (Swift + WKWebView em tela cheia, sem barra do Safa
 - **Nome na tela inicial:** Trader Bot
 - **Bundle ID:** `com.vitor.traderbot`
 - **iOS mínimo:** 15.0 (iPhone)
-- **Modo:** `SIMULAÇÃO · PAPER` com **US$ 100 fictícios**, e **Operação Real** com Capital.com direto no iPhone. A v4.6.0 corrige a troca automática da aba Simulação/Real e adiciona memecoins reais com Phantom: no iPhone, aprovação na Phantom ou carteira dedicada no Keychain; no Windows, carteira dedicada protegida por DPAPI. Nunca use a seed phrase.
+- **Modo:** `SIMULAÇÃO · PAPER` com **US$ 100 fictícios**, e **Operação Real** com Capital.com direto no iPhone. A v4.7.0 adiciona uma ponte nativa genérica, para recursos novos poderem chegar só pelo HTML, e uma fonte AltStore para atualizar o IPA em um toque: `https://raw.githubusercontent.com/vitoraugusto041910/trader-bot-ios/main/altstore-source.json`.
 
 ## O que tem no app
 

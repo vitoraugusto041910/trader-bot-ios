@@ -1,7 +1,7 @@
 {
-  "version": "4.6.0",
-  "notes": "v4.6.0: corrige a troca automática de aba no iPhone e adiciona memecoins reais com a carteira Phantom.",
+  "version": "4.7.0",
+  "notes": "v4.7.0: ponte nativa genérica no iPhone e atualização do IPA pelo AltStore.",
   "ios_html_url": "https://raw.githubusercontent.com/vitoraugusto041910/trader-bot-ios/main/TraderBot/Resources/index.html",
   "windows_exe_url": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/SolanaTrader.exe",
-  "updated_at": "2026-12-28T20:23:43-03:00"
+  "updated_at": "2026-12-29T00:02:54Z"
 }

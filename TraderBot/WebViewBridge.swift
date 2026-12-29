@@ -79,6 +79,8 @@ final class TraderBotViewController: UIViewController, WKNavigationDelegate, WKU
         // v4.5.0: Capital.com direto no iPhone (URLSession + Keychain).
         ucc.add(WeakScriptMessageHandler(self), name: "capitalBridge")
         ucc.add(WeakScriptMessageHandler(self), name: "phantomBridge")
+        // v4.7.0: ponte genérica. As pontes antigas continuam registradas.
+        ucc.add(WeakScriptMessageHandler(self), name: "nativeBridge")
         // Avisa o JS que este .ipa tem suporte nativo ao segundo plano (o botão só aparece com este sinal).
         let bgSupport = WKUserScript(source: "window.__TRADERBOT_BG_SUPPORTED = true;",
                                      injectionTime: .atDocumentStart,
@@ -170,6 +172,27 @@ final class TraderBotViewController: UIViewController, WKNavigationDelegate, WKU
 
     func handlePhantomRedirect(_ url: URL) {
         PhantomWallet.shared.handleRedirect(url)
+        deliverNativeURL(url)
+    }
+
+    /// Entrega qualquer URL de retorno ao HTML, sem substituir o tratamento da Phantom.
+    func deliverNativeURL(_ url: URL) {
+        let literal = Self.jsonLiteral(url.absoluteString)
+        DispatchQueue.main.async { [weak self] in
+            self?.webView.evaluateJavaScript("window.__onNativeURL && window.__onNativeURL(\(literal));", completionHandler: nil)
+        }
+    }
+
+    private func handleNativeBridge(_ body: [String: Any]) {
+        guard let id = body["id"] as? String else { return }
+        Task {
+            do {
+                let value = try await NativeBridge.handle(body)
+                self.resolve(id: id, ok: true, value: value)
+            } catch {
+                self.resolve(id: id, ok: false, value: error.localizedDescription)
+            }
+        }
     }
 
     private func handlePhantom(_ body: [String: Any]) {
@@ -365,6 +388,8 @@ final class TraderBotViewController: UIViewController, WKNavigationDelegate, WKU
             handleCapital(body)
         case "phantomBridge":
             handlePhantom(body)
+        case "nativeBridge":
+            handleNativeBridge(body)
         default:
             break
         }

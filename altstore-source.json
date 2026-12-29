@@ -1,0 +1,38 @@
+{
+  "name": "Trader Bot",
+  "identifier": "com.vitor.traderbot.source",
+  "subtitle": "Fonte AltStore do Trader Bot",
+  "description": "Atualizações do Trader Bot para AltStore.",
+  "iconURL": "https://raw.githubusercontent.com/vitoraugusto041910/trader-bot-ios/main/TraderBot/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png",
+  "website": "https://github.com/vitoraugusto041910/trader-bot-ios",
+  "tintColor": "#38BDF8",
+  "nsfw": false,
+  "apps": [
+    {
+      "name": "Trader Bot",
+      "bundleIdentifier": "com.vitor.traderbot",
+      "developerName": "Vitor Augusto",
+      "subtitle": "Simulação e operação real no iPhone",
+      "localizedDescription": "Trader Bot para iPhone. A interface atualiza pelo próprio app; uma versão nativa nova pode ser instalada pelo AltStore.",
+      "iconURL": "https://raw.githubusercontent.com/vitoraugusto041910/trader-bot-ios/main/TraderBot/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png",
+      "tintColor": "#38BDF8",
+      "category": "utilities",
+      "versions": [
+        {
+          "version": "4.7.0",
+          "buildVersion": "1",
+          "date": "2026-12-29T00:10:00Z",
+          "localizedDescription": "v4.7.0: ponte nativa genérica e atualização pelo AltStore.",
+          "downloadURL": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/TraderBot-4.7.0.ipa",
+          "size": 1,
+          "minOSVersion": "15.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      }
+    }
+  ],
+  "news": []
+}

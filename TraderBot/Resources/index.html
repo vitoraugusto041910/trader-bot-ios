@@ -663,7 +663,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v4.6.0</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v4.7.0</span>
       <span class="pill-paper" id="modePill">PAPER</span>
     </div>
     <div class="top-right">
@@ -1516,6 +1516,11 @@
           reject(e);
         }
       });
+    },
+    invoke: function (op, payload, timeoutMs) {
+      var body = payload || {};
+      body.op = op;
+      return this.call("nativeBridge", body, timeoutMs || 30000);
     },
     resolve: function (id, ok, value) {
       var p = this.pending[id];
@@ -5234,7 +5239,7 @@
     runCycle();
   });
 
-  var APP_VERSION = "4.6.0";
+  var APP_VERSION = "4.7.0";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 
