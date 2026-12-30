@@ -20,11 +20,11 @@
       "versions": [
         {
           "version": "4.10.0",
-          "buildVersion": "61",
-          "date": "2026-12-30T11:47:47Z",
+          "buildVersion": "62",
+          "date": "2026-12-30T11:51:10Z",
           "localizedDescription": "v4.10.0: Todos passa a ranquear ouro, Capital.com, majors, DEX e tokens da Phantom conforme o risco do perfil.",
           "downloadURL": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/TraderBot-4.10.0.ipa",
-          "size": 535817,
+          "size": 535933,
           "minOSVersion": "15.0"
         },
         {
