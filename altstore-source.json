@@ -19,6 +19,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "4.12.1",
+          "buildVersion": "66",
+          "date": "2026-12-30T16:03:52Z",
+          "localizedDescription": "v4.12.1: o aviso do segundo plano sai da fileira de botões e aparece só como toast ao ligar o modo e ao voltar do bloqueio.",
+          "downloadURL": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/TraderBot-4.12.1.ipa",
+          "size": 545012,
+          "minOSVersion": "15.0"
+        },
+        {
           "version": "4.12.0",
           "buildVersion": "64",
           "date": "2026-12-30T15:34:22Z",
@@ -79,15 +88,6 @@
           "localizedDescription": "v4.8.1: Dashboard vira aba ao lado de Operação Real, botões de período passam a responder e o diário da simulação é preenchido com os trades já salvos.",
           "downloadURL": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/TraderBot-4.8.1.ipa",
           "size": 529450,
-          "minOSVersion": "15.0"
-        },
-        {
-          "version": "4.8.0",
-          "buildVersion": "56",
-          "date": "2026-12-29T19:24:39Z",
-          "localizedDescription": "v4.8.0: dashboard de lucro e perda por dia, em simulação e real, com diário de trades e diagnóstico dos erros do bot.",
-          "downloadURL": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/TraderBot-4.8.0.ipa",
-          "size": 529013,
           "minOSVersion": "15.0"
         }
       ],
