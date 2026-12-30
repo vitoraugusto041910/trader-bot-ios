@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"time"
 )
 
 func (e *Engine) phantomOpen(tok TokenConfig, strategy, reason string, slPct, tpPct, trailAct, trailDist float64, maxHoldMin int, fallbackSpot float64) (*Position, error) {
@@ -67,6 +68,10 @@ func (e *Engine) phantomOpen(tok TokenConfig, strategy, reason string, slPct, tp
 		StopLoss: sl, TakeProfit: tp, TrailActPct: trailAct, TrailDistPct: trailDist,
 		MaxHoldMin: maxHoldMin, OpenedAt: nowUnix(), Strategy: strategy,
 		Route: "Phantom " + sig, Reason: reason, TroughPrice: px,
+	}
+	if hit, ok := strongestNews(recentNewsFor(e.cryptoNewsSnapshot(), tok.Symbol, time.Now())); ok {
+		pos.NewsImpact = hit.Impact
+		pos.NewsHeadline = hit.Title
 	}
 	if ps, ok := e.pairs[tok.Symbol]; ok {
 		pos.EntrySnap = snapshotFromPair(ps, px)

@@ -781,6 +781,12 @@ func (e *Engine) RunCycle() {
 	e.lastError = ""
 	profID := normalizeProfile(e.profile)
 	prof := profileFor(profID)
+	newsItems := e.cryptoNewsSnapshot()
+	marketHigh, marketWhy := marketRiskHigh(newsItems, time.Now())
+	if marketHigh && normalizeNewsMode(e.newsMode) != NewsModeOff && profID == ProfileAggressive {
+		profID = ProfileMedium
+		prof = profileFor(profID)
+	}
 	for sym, px := range prices {
 		if ps, ok := e.pairs[sym]; ok {
 			ps.Price = px
@@ -901,6 +907,25 @@ func (e *Engine) RunCycle() {
 				e.mu.Unlock()
 				continue
 			}
+		} else {
+			e.mu.Lock()
+			mode := e.newsModeLocked()
+			e.mu.Unlock()
+			dec := cryptoEntryDecision(mode, tok.Symbol, newsItems, time.Now(), an.ShouldBuy)
+			if dec.Block {
+				e.mu.Lock()
+				e.counters.Blocked++
+				e.pushFeedLocked("FILTER", displaySymbol(tok.Symbol), dec.Reason, "BLOQ", "red")
+				e.mu.Unlock()
+				continue
+			}
+			if dec.Boost > 0 {
+				an.Score += dec.Boost
+				if an.Score > 100 {
+					an.Score = 100
+				}
+				an.Reason = dec.Reason + " · " + an.Reason
+			}
 		}
 
 		// Cooldown guard after stop-out on same token
@@ -942,8 +967,14 @@ func (e *Engine) RunCycle() {
 		if risk := e.radarRiskLocked(tok.Symbol); risk > 0 {
 			orderUSD = sizeForRisk(orderUSD, risk)
 		}
+		if marketHigh && normalizeNewsMode(e.newsMode) != NewsModeOff {
+			orderUSD *= 0.5
+		}
 		tag := profileTag("Gráfico", profID)
 		reason := fmt.Sprintf("Nota %d/100 · %s", an.Score, an.Reason)
+		if marketHigh && marketWhy != "" && normalizeNewsMode(e.newsMode) != NewsModeOff {
+			reason += " · Risco de mercado alto · " + marketWhy
+		}
 		entrySide := SideLong
 		if an.ShouldShort && tok.IsForex() {
 			entrySide = SideShort
@@ -1015,8 +1046,54 @@ func (e *Engine) checkExits(prices map[string]float64) {
 				reason = "TEMPO"
 			}
 		}
+		if reason == "" {
+			e.mu.RLock()
+			mode := e.newsModeLocked()
+			e.mu.RUnlock()
+			dec := cryptoPositionDecision(mode, pos.Symbol, e.cryptoNewsSnapshot(), time.Now())
+			if dec.Exit {
+				reason = dec.Reason
+				e.mu.Lock()
+				for i := range e.positions {
+					if e.positions[i].ID == pos.ID {
+						e.positions[i].NewsImpact = dec.Impact
+						e.positions[i].NewsHeadline = dec.Headline
+					}
+				}
+				e.mu.Unlock()
+			} else if dec.Tighten {
+				e.tightenStopForNews(pos.ID, px, dec)
+			}
+		}
 		if reason != "" {
 			_, _ = e.executeClose(pos.ID, reason, px)
+		}
+	}
+}
+
+func (e *Engine) tightenStopForNews(posID string, px float64, dec cryptoNewsDecision) {
+	if px <= 0 {
+		return
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for i := range e.positions {
+		pos := &e.positions[i]
+		if pos.ID != posID || pos.StopLoss <= 0 {
+			continue
+		}
+		pos.NewsImpact = dec.Impact
+		pos.NewsHeadline = dec.Headline
+		if pos.NormalizedSide() == SideShort {
+			tight := px + (pos.StopLoss-px)*0.45
+			if tight < pos.StopLoss && tight > px {
+				pos.StopLoss = tight
+			}
+		} else {
+			tight := px - (px-pos.StopLoss)*0.45
+			if tight > pos.StopLoss && tight < px {
+				pos.StopLoss = tight
+			}
 		}
 	}
 }
@@ -1265,6 +1342,12 @@ func (e *Engine) executeOpen(tok TokenConfig, side string, amountUSD float64, st
 	}
 	if pos.IsForex() {
 		pos.LiqPrice = pos.liqPrice()
+	}
+	if !pos.IsForex() {
+		if hit, ok := strongestNews(recentNewsFor(e.cryptoNewsSnapshot(), tok.Symbol, time.Now())); ok {
+			pos.NewsImpact = hit.Impact
+			pos.NewsHeadline = hit.Title
+		}
 	}
 	if ps, ok := e.pairs[tok.Symbol]; ok {
 		pos.EntrySnap = snapshotFromPair(ps, q.Price)

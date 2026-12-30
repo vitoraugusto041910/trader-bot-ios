@@ -264,6 +264,16 @@
   .news-badge.live { color: #fecaca; background: rgba(239, 68, 68, 0.14); border-color: rgba(239, 68, 68, 0.4); }
   .news-next, .news-list { font-family: var(--mono); font-size: 10px; color: #cbd5e1; margin-top: 6px; overflow-wrap: anywhere; line-height: 1.35; }
   .news-list div { margin-top: 2px; }
+  .news-tabs { display: grid; grid-template-columns: 1fr 1fr; margin-top: 6px; }
+  .news-tabs .seg-btn { padding: 5px 4px; font-size: 10px; }
+  .news-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+  .news-tools label { font-family: var(--mono); font-size: 10px; color: #cbd5e1; display: inline-flex; align-items: center; gap: 4px; }
+  .news-item { display: grid; grid-template-columns: 18px 1fr; gap: 4px; margin-top: 5px; }
+  .news-item a { color: #e2e8f0; text-decoration: none; }
+  .news-meta { color: #94a3b8; font-size: 9px; }
+  .news-crypto-list { max-height: 168px; overflow: auto; }
+  .news-token { width: 92px; font-family: var(--mono); font-size: 10px; color: #e2e8f0; background: #0b1220; border: 1px solid rgba(148,163,184,.3); border-radius: 6px; padding: 3px 6px; }
+
   .news-mode { display: grid; grid-template-columns: 1fr 1fr 1fr; margin-top: 6px; min-width: 0; }
   .news-mode .seg-btn { padding: 5px 4px; font-size: 10px; min-width: 0; }
   .mt5-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -684,7 +694,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v4.12.1</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v4.13.0</span>
       <span class="pill-paper" id="modePill">PAPER</span>
     </div>
     <div class="top-right">
@@ -750,16 +760,31 @@
     <div id="profitProgress" class="profit-progress">Meta diária desligada</div>
     <div class="news-radar" id="newsRadar">
       <div class="news-radar-head">
-        <div class="news-radar-title">Radar de Notícias (USD / Ouro)</div>
+        <div class="news-radar-title">Radar de Notícias</div>
         <div class="news-badge" id="newsBadge">Escudo</div>
       </div>
-      <div class="news-next" id="newsNext">Carregando calendário...</div>
+      <div class="seg-group news-tabs" id="newsTabGroup">
+        <button type="button" class="seg-btn active" data-news-tab="crypto">Cripto / Solana</button>
+        <button type="button" class="seg-btn" data-news-tab="macro">USD / Ouro</button>
+      </div>
       <div class="seg-group news-mode" id="newsModeGroup">
         <button type="button" class="seg-btn" data-news="hunter">Caçador</button>
         <button type="button" class="seg-btn active" data-news="shield">Escudo</button>
         <button type="button" class="seg-btn" data-news="off">Desligado</button>
       </div>
-      <div class="news-list" id="newsList"></div>
+      <div id="newsCryptoPane">
+        <div class="news-next" id="newsCryptoNext">Lendo fontes públicas...</div>
+        <div class="news-tools">
+          <label><input id="newsHeldOnly" type="checkbox"> minhas posições</label>
+          <label><input id="newsNotify" type="checkbox"> avisar posição</label>
+          <input id="newsPanicToken" class="news-token" type="password" placeholder="CryptoPanic" title="Token opcional da CryptoPanic">
+        </div>
+        <div class="news-list news-crypto-list" id="newsCryptoList"></div>
+      </div>
+      <div id="newsMacroPane" hidden>
+        <div class="news-next" id="newsNext">Carregando calendário...</div>
+        <div class="news-list" id="newsList"></div>
+      </div>
     </div>
   </section>
 
@@ -3203,6 +3228,7 @@
     dailyProfitTarget: 0, profitSmart: true, profitLockDay: "", profitResumeDay: "", profitNotifyDay: "", profitHitPnL: 0,
     profitPeakUSD: 0, profitPeakDay: "", profitTrailDay: "", profitFloorUSD: 0,
     newsMode: "shield", newsEvents: [], newsError: "", newsFetchedAt: 0,
+    cryptoNewsItems: [], cryptoNewsError: "", cryptoNewsAt: 0, cryptoNewsBusy: false,
     newsRefKey: "", newsRefPrice: 0, newsFiredKey: "", newsLastPrice: 0, newsHunterBypass: false
   };
   ALL_TOKENS.forEach(function (t) {
@@ -3270,6 +3296,11 @@
     if (!pos) return pos;
     pos.trough_price = pos.entry_price;
     pos.entry_snap = entrySnapshot(pos.symbol);
+    var hit = strongestNewsJS(recentNewsForJS(E.cryptoNewsItems || [], pos.symbol, nowUnix()));
+    if (hit) {
+      pos.news_impact = hit.impact;
+      pos.news_headline = hit.title;
+    }
     return pos;
   }
   function excursionOf(pos) {
@@ -3295,7 +3326,7 @@
       leverage: tr.leverage || 1, strategy: tr.strategy || "", profile: E.profile || "", cost_usd: tr.cost_usd, proceeds_usd: tr.proceeds_usd,
       entry_price: tr.entry_price, exit_price: tr.exit_price,
       opened_at: tr.opened_at, closed_at: tr.closed_at, pnl_usd: tr.pnl_usd, pnl_pct: tr.pnl_pct, fee_usd: tr.fee_usd || 0,
-      exit_reason: tr.exit_reason, route: tr.route || "", venue: tr.venue || (pos && pos.venue) || "", risk_level: (pos && pos.risk_level) || "", mfe_pct: ex.mfe, mae_pct: ex.mae,
+      exit_reason: tr.exit_reason, route: tr.route || "", venue: tr.venue || (pos && pos.venue) || "", risk_level: (pos && pos.risk_level) || "", news_impact: (pos && pos.news_impact) || 0, news_headline: (pos && pos.news_headline) || "", mfe_pct: ex.mfe, mae_pct: ex.mae,
       duration_s: Math.max(0, (tr.closed_at || 0) - (tr.opened_at || 0)), tp_pct: tpPct,
       entry: (pos && pos.entry_snap) || {}
     });
@@ -3511,6 +3542,7 @@
     var prices;
     await refreshDexRadar(false);
     await refreshNewsCalendar(false);
+    kickCryptoNews();
     try { prices = await getPrices(trackedTokens()); }
     catch (e) { E.connected = false; E.lastError = String(e.message || e); changed(); return; }
     E.connected = true; E.lastError = "";
@@ -3722,11 +3754,17 @@
       var hu = activeNewsEvent(NEWS_HUNTER_ARM_SEC, NEWS_HUNTER_FIRE_SEC);
       if (hu) badge = E.newsFiredKey === newsEventKey(hu) ? "Caçador disparado" : "Caçador armado — aguardando estouro";
     }
+    var risk = marketRiskHighJS(E.cryptoNewsItems || [], nowUnix());
+    if (risk.high && mode !== "off") badge = "Risco de mercado alto";
     return {
       mode: mode, badge: badge, events: events,
       next_title: events.length ? events[0].title : "",
       next_unix: events.length ? events[0].unix : 0,
-      updated_at: E.newsFetchedAt || 0, last_error: E.newsError || ""
+      updated_at: E.newsFetchedAt || 0, last_error: E.newsError || "",
+      crypto: (E.cryptoNewsItems || []).slice(0, 24),
+      crypto_updated_at: E.cryptoNewsAt ? Math.floor(E.cryptoNewsAt / 1000) : 0,
+      crypto_error: E.cryptoNewsError || "",
+      market_risk: risk.high ? ("Risco de mercado alto" + (risk.why ? " · " + risk.why : "")) : ""
     };
   }
   async function refreshNewsCalendar(force) {
@@ -3747,6 +3785,275 @@
     E.newsMode = normalizeNewsMode(mode);
     saveState(); changed();
   }
+
+  var CRYPTO_NEWS_FEEDS = [
+    { name: "CoinDesk", url: "https://www.coindesk.com/arc/outboundfeeds/rss/" },
+    { name: "Cointelegraph", url: "https://cointelegraph.com/rss" },
+    { name: "The Block", url: "https://www.theblock.co/rss.xml" },
+    { name: "Decrypt", url: "https://decrypt.co/feed" },
+    { name: "Solana Status", url: "https://status.solana.com/history.rss" },
+    { name: "Blockworks", url: "https://blockworks.com/feed" },
+    { name: "Rekt", url: "https://rekt.news/feed" }
+  ];
+  var CORE_NEWS_ASSETS = [
+    { symbol: "SOL", name: "solana" }, { symbol: "WIF", name: "dogwifhat" }, { symbol: "FARTCOIN", name: "fartcoin" },
+    { symbol: "BOME", name: "book of meme" }, { symbol: "BONK", name: "bonk" }, { symbol: "POPCAT", name: "popcat" },
+    { symbol: "MEW", name: "cat in a dogs world" }, { symbol: "JUP", name: "jupiter" }, { symbol: "RAY", name: "raydium" },
+    { symbol: "BTC", name: "bitcoin" }, { symbol: "ETH", name: "ethereum" }
+  ];
+  var CRYPTO_NEWS_RULES = [
+    { kind: "exploit", tone: "bear", impact: -3, words: ["exploit", "exploited", "hack", "hacked", "hacker", "ataque hacker", "drained", "stolen funds"] },
+    { kind: "rug", tone: "bear", impact: -3, words: ["rug pull", "rugpull", "rug-pull", "rugged"] },
+    { kind: "delisting", tone: "bear", impact: -2, words: ["delist", "delisting", "delisted", "deslistagem"] },
+    { kind: "depeg", tone: "bear", impact: -3, words: ["depeg", "depegged", "lost its peg"] },
+    { kind: "outage", tone: "bear", impact: -2, words: ["outage", "halted", "halt", "network down", "mainnet down", "degraded performance", "cluster instability"] },
+    { kind: "lawsuit", tone: "bear", impact: -2, words: ["lawsuit", "sues", "sued", "sec charges", "sec lawsuit"] },
+    { kind: "unlock", tone: "bear", impact: -1, words: ["token unlock", "unlocks", "desbloqueio"] },
+    { kind: "whale", tone: "bear", impact: -2, words: ["whale dump", "whale sold", "whale sells"] },
+    { kind: "listing", tone: "bull", impact: 3, words: ["lists", "listing", "listed on", "listagem", "will list"] },
+    { kind: "etf", tone: "bull", impact: 3, words: ["etf approval", "etf approved", "approves etf", "etf aprovado"] },
+    { kind: "partnership", tone: "bull", impact: 2, words: ["partnership", "partners with", "parceria"] },
+    { kind: "upgrade", tone: "bull", impact: 2, words: ["mainnet launch", "mainnet", "network upgrade", "upgrade"] },
+    { kind: "buyback", tone: "bull", impact: 2, words: ["buyback", "buy back", "token burn", "recompra", "queima"] },
+    { kind: "inflow", tone: "bull", impact: 1, words: ["inflow", "inflows", "etf inflow"] }
+  ];
+  function newsWordMatch(text, word) {
+    word = String(word || "").toLowerCase().trim();
+    if (!word) return false;
+    var re = new RegExp("(^|[^a-z0-9])" + word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "([^a-z0-9]|$)");
+    return re.test(String(text || "").toLowerCase());
+  }
+  function newsAssetMentioned(text, asset) {
+    var sym = String(asset.symbol || "").toUpperCase();
+    if (!sym) return false;
+    var lower = String(text || "").toLowerCase();
+    if (lower.indexOf("$" + sym.toLowerCase()) >= 0) return true;
+    var name = String(asset.name || "").toLowerCase().trim();
+    if (name && name !== sym.toLowerCase() && name.length >= 4 && newsWordMatch(lower, name)) return true;
+    if (sym.length > 4 && newsWordMatch(lower, sym.toLowerCase())) return true;
+    return false;
+  }
+  function mapNewsAssetsJS(text, extra) {
+    var seen = {}, out = [];
+    function add(sym) {
+      sym = String(sym || "").toUpperCase();
+      if (!sym || seen[sym]) return;
+      seen[sym] = true;
+      out.push(sym);
+    }
+    CORE_NEWS_ASSETS.forEach(function (a) { if (newsAssetMentioned(text, a)) add(a.symbol); });
+    (extra || []).forEach(function (a) { if (newsAssetMentioned(text, a)) add(a.symbol); });
+    return out.sort();
+  }
+  function classifyCryptoHeadline(title, source, extra, nowSec, published) {
+    var text = String(title || "").toLowerCase();
+    var item = { source: source || "", title: String(title || ""), published: published || 0, assets: mapNewsAssetsJS(title, extra), tone: "neutral", impact: 0, confidence: 0.35, kind: "", url: "" };
+    var best = 0, kind = "", tone = "neutral";
+    CRYPTO_NEWS_RULES.forEach(function (rule) {
+      rule.words.forEach(function (w) {
+        if (text.indexOf(w) >= 0 && (Math.abs(rule.impact) > Math.abs(best) || (Math.abs(rule.impact) === Math.abs(best) && rule.tone === "bear"))) {
+          best = rule.impact; kind = rule.kind; tone = rule.tone;
+        }
+      });
+    });
+    item.impact = best; item.kind = kind; item.tone = tone;
+    if (best !== 0) {
+      item.confidence = 0.62 + (item.assets.length ? 0.18 : 0) + (Math.abs(best) >= 3 ? 0.1 : 0);
+      if (item.confidence > 0.95) item.confidence = 0.95;
+    }
+    if (source === "Solana Status") {
+      item.market_risk = text.indexOf("resolved") < 0;
+      if (item.market_risk && item.impact > -2) { item.impact = -2; item.tone = "bear"; item.kind = "outage"; item.confidence = 0.8; }
+      if (item.assets.indexOf("SOL") < 0) item.assets.push("SOL");
+    }
+    item.decayed = decayNewsImpact(item.impact, published, nowSec);
+    item.id = String(item.title || "").toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 80);
+    return item;
+  }
+  function decayNewsImpact(impact, published, nowSec) {
+    if (!impact || !published) return impact || 0;
+    var ageH = Math.max(0, (nowSec - published) / 3600);
+    if (ageH >= 48) return 0;
+    return impact * Math.max(0.15, 1 - ageH / 48);
+  }
+  function recentNewsForJS(items, symbol, nowSec) {
+    var cut = nowSec - 6 * 3600;
+    symbol = String(symbol || "").toUpperCase();
+    return (items || []).filter(function (it) {
+      if (it.published && it.published < cut) return false;
+      return (it.assets || []).indexOf(symbol) >= 0;
+    });
+  }
+  function strongestNewsJS(items) {
+    if (!items || !items.length) return null;
+    var best = items[0];
+    items.forEach(function (it) {
+      if (Math.abs(it.impact) > Math.abs(best.impact) || (Math.abs(it.impact) === Math.abs(best.impact) && it.published > best.published)) best = it;
+    });
+    return best;
+  }
+  function cryptoEntryDecisionJS(mode, symbol, items, nowSec, technicalBuy) {
+    mode = normalizeNewsMode(mode);
+    var d = { block: false, boost: 0, impact: 0, headline: "", reason: "" };
+    if (mode === "off") return d;
+    var hit = strongestNewsJS(recentNewsForJS(items, symbol, nowSec));
+    if (!hit) return d;
+    d.impact = hit.impact; d.headline = hit.title;
+    if (hit.impact <= -1 && hit.tone === "bear") {
+      d.block = true;
+      d.reason = "Escudo: notícia negativa — " + (hit.kind || "risco") + " em " + symbol + " · " + hit.title;
+      return d;
+    }
+    if (mode === "hunter" && technicalBuy && hit.impact >= 2 && hit.tone === "bull") {
+      d.boost = hit.impact >= 3 ? 6 : 4;
+      d.reason = "Caçador: catalisador positivo · " + hit.title;
+    }
+    return d;
+  }
+  function cryptoPositionDecisionJS(mode, symbol, items, nowSec) {
+    mode = normalizeNewsMode(mode);
+    var d = { exit: false, tighten: false, impact: 0, headline: "", reason: "" };
+    if (mode === "off") return d;
+    var hit = strongestNewsJS(recentNewsForJS(items, symbol, nowSec));
+    if (!hit || hit.tone !== "bear" || hit.impact > -2) return d;
+    d.impact = hit.impact; d.headline = hit.title; d.tighten = true;
+    d.reason = "Escudo: notícia negativa — " + (hit.kind || "risco") + " em " + symbol + " · " + hit.title;
+    if (hit.impact <= -3 || hit.kind === "exploit" || hit.kind === "rug" || hit.kind === "delisting" || hit.kind === "depeg") d.exit = true;
+    return d;
+  }
+  function marketRiskHighJS(items, nowSec) {
+    var cut = nowSec - 6 * 3600, riskN = 0, headline = "";
+    for (var i = 0; i < (items || []).length; i++) {
+      var it = items[i];
+      if (it.published && it.published < cut) continue;
+      if (it.source === "Solana Status" && it.market_risk) return { high: true, why: it.title };
+      if (it.kind === "exploit" || it.kind === "outage" || it.kind === "depeg") {
+        riskN++;
+        if (!headline) headline = it.title;
+      }
+    }
+    return { high: riskN >= 3, why: headline };
+  }
+  function parseFeedTimeJS(raw) {
+    var t = Date.parse(String(raw || ""));
+    return isFinite(t) ? Math.floor(t / 1000) : 0;
+  }
+  function parseCryptoFeedJS(source, xmlText) {
+    var out = [];
+    try {
+      var doc = new DOMParser().parseFromString(String(xmlText || ""), "text/xml");
+      var nodes = doc.querySelectorAll("item");
+      if (!nodes.length) nodes = doc.querySelectorAll("entry");
+      for (var i = 0; i < nodes.length && i < 40; i++) {
+        var n = nodes[i];
+        var title = (n.querySelector("title") && n.querySelector("title").textContent) || "";
+        title = title.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+        if (!title) continue;
+        var linkEl = n.querySelector("link");
+        var link = "";
+        if (linkEl) link = linkEl.getAttribute("href") || linkEl.textContent || "";
+        var when = (n.querySelector("pubDate") && n.querySelector("pubDate").textContent) || (n.querySelector("published") && n.querySelector("published").textContent) || (n.querySelector("updated") && n.querySelector("updated").textContent) || "";
+        out.push({ source: source, title: title, url: String(link || "").trim(), published: parseFeedTimeJS(when) });
+      }
+    } catch (e) { /* feed inválido */ }
+    return out;
+  }
+  async function httpGetTextNews(url) {
+    if (typeof Native !== "undefined" && Native.has && Native.has("nativeFetch")) {
+      var r = await Native.call("nativeFetch", { url: url }, 12000);
+      var status = Number(r.status);
+      if (status < 200 || status >= 300) throw new Error("HTTP " + status);
+      return String(r.body || "");
+    }
+    var resp = await fetch(url);
+    if (!resp.ok) throw new Error("HTTP " + resp.status);
+    return await resp.text();
+  }
+  function extraNewsAssets() {
+    var extra = [];
+    try {
+      var meta = E.dexMeta || {};
+      Object.keys(meta).forEach(function (k) {
+        var c = meta[k] || {};
+        extra.push({ symbol: c.symbol || k, name: c.name || "" });
+      });
+      (E.positions || []).forEach(function (p) { extra.push({ symbol: p.symbol, name: "" }); });
+    } catch (e) { /* ignore */ }
+    return extra;
+  }
+  function kickCryptoNews() {
+    if (E.cryptoNewsBusy) return;
+    var fresh = E.cryptoNewsAt && (Date.now() - E.cryptoNewsAt) < 7 * 60 * 1000 && !E.cryptoNewsError;
+    if (fresh) return;
+    E.cryptoNewsBusy = true;
+    refreshCryptoNews().catch(function () {}).then(function () { E.cryptoNewsBusy = false; });
+  }
+  async function refreshCryptoNews() {
+    var nowSec = Math.floor(Date.now() / 1000);
+    var extra = extraNewsAssets();
+    var collected = [];
+    var failed = [];
+    var jobs = CRYPTO_NEWS_FEEDS.map(function (feed) {
+      return httpGetTextNews(feed.url).then(function (text) {
+        parseCryptoFeedJS(feed.name, text).forEach(function (raw) {
+          var item = classifyCryptoHeadline(raw.title, feed.name, extra, nowSec, raw.published);
+          item.url = raw.url;
+          collected.push(item);
+        });
+      }).catch(function () { failed.push(feed.name); });
+    });
+    var token = "";
+    try { token = localStorage.getItem("traderbot_cryptopanic") || ""; } catch (e) { token = ""; }
+    if (token) {
+      jobs.push(httpGetTextNews("https://cryptopanic.com/api/v1/posts/?auth_token=" + encodeURIComponent(token) + "&public=true").then(function (text) {
+        var parsed = JSON.parse(text);
+        (parsed.results || []).forEach(function (row) {
+          var item = classifyCryptoHeadline(row.title, "CryptoPanic", extra, nowSec, parseFeedTimeJS(row.published_at));
+          item.url = row.url || "";
+          (row.currencies || []).forEach(function (c) {
+            var code = String(c.code || "").toUpperCase();
+            if (code && item.assets.indexOf(code) < 0) item.assets.push(code);
+          });
+          collected.push(item);
+        });
+      }).catch(function () { failed.push("CryptoPanic"); }));
+    }
+    await Promise.all(jobs);
+    var seen = {}, kept = [];
+    collected.sort(function (a, b) { return (b.published || 0) - (a.published || 0); });
+    collected.forEach(function (it) {
+      var key = (it.url || it.title || "").toLowerCase();
+      if (!key || seen[key]) return;
+      if (it.published && nowSec - it.published > 48 * 3600) return;
+      seen[key] = true;
+      kept.push(it);
+    });
+    if (kept.length) E.cryptoNewsItems = kept.slice(0, 80);
+    E.cryptoNewsError = (!kept.length && failed.length) ? ("falha nas fontes: " + failed.join(", ")) : (failed.length ? ("algumas fontes falharam: " + failed.join(", ")) : "");
+    E.cryptoNewsAt = Date.now();
+    maybeNotifyHeldNews();
+    if (typeof changed === "function") changed();
+  }
+  function maybeNotifyHeldNews() {
+    var on = false;
+    try { on = localStorage.getItem("traderbot_news_notify") === "1"; } catch (e) { on = false; }
+    if (!on) return;
+    var held = {};
+    (E.positions || []).forEach(function (p) { held[String(p.symbol || "").toUpperCase()] = true; });
+    var seen = {};
+    try { seen = JSON.parse(localStorage.getItem("traderbot_news_notified") || "{}") || {}; } catch (e) { seen = {}; }
+    var nowSec = Math.floor(Date.now() / 1000);
+    (E.cryptoNewsItems || []).forEach(function (it) {
+      if (Math.abs(it.impact || 0) < 2) return;
+      if (it.published && nowSec - it.published > 6 * 3600) return;
+      var hit = (it.assets || []).some(function (sym) { return held[sym]; });
+      if (!hit || seen[it.id]) return;
+      seen[it.id] = nowSec;
+      if (typeof notifyTradeEvent === "function") notifyTradeEvent("Trader Bot — notícia", (it.impact < 0 ? "Risco" : "Catalisador") + " · " + it.title);
+    });
+    try { localStorage.setItem("traderbot_news_notified", JSON.stringify(seen)); } catch (e) { /* ignore */ }
+  }
+
   async function maybeFireNewsHunter(price) {
     if (!(price > 0)) return;
     await refreshNewsCalendar(false);
@@ -4089,6 +4396,24 @@
         else if (pos.take_profit > 0 && px >= pos.take_profit) reason = "ALVO";
         else if (pos.max_hold_min > 0 && now - pos.opened_at >= pos.max_hold_min * 60) reason = "TEMPO";
       }
+      if (!reason) {
+        var newsExit = cryptoPositionDecisionJS(E.newsMode, pos.symbol, E.cryptoNewsItems || [], now);
+        if (newsExit.exit) {
+          reason = newsExit.reason;
+          pos.news_impact = newsExit.impact;
+          pos.news_headline = newsExit.headline;
+        } else if (newsExit.tighten && pos.stop_loss > 0 && px > 0) {
+          pos.news_impact = newsExit.impact;
+          pos.news_headline = newsExit.headline;
+          if (pos.side === "SHORT") {
+            var tightS = px + (pos.stop_loss - px) * 0.45;
+            if (tightS < pos.stop_loss && tightS > px) pos.stop_loss = tightS;
+          } else {
+            var tightL = px - (px - pos.stop_loss) * 0.45;
+            if (tightL > pos.stop_loss && tightL < px) pos.stop_loss = tightL;
+          }
+        }
+      }
       if (reason) { try { await executeClose(pos.id, reason, px); } catch (e) { /* ignore */ } }
     }
   }
@@ -4113,6 +4438,7 @@
     await refreshDexRadar(false);
     refreshOpportunityRadar(false).catch(function () {});
     await refreshNewsCalendar(false);
+    kickCryptoNews();
     var prices;
     try { prices = await getPrices(trackedTokens()); }
     catch (e) {
@@ -4132,6 +4458,11 @@
 
     var profID = normalizeProfile(E.profile);
     var prof = profileFor(profID);
+    var newsRisk = marketRiskHighJS(E.cryptoNewsItems || [], nowUnix());
+    if (newsRisk.high && normalizeNewsMode(E.newsMode) !== "off" && profID === "aggressive") {
+      profID = "medium";
+      prof = profileFor(profID);
+    }
     var seen = {}, scanTokens = [];
     tokensForUniverse(E.universe).forEach(function (t) { seen[t.symbol] = true; scanTokens.push(t); });
     E.positions.forEach(function (pos) {
@@ -4188,6 +4519,17 @@
           pushFeed("FILTER", "XAUUSD", newsWhy, "BLOQ", "red");
           changed(); continue;
         }
+      } else {
+        var cryptoDec = cryptoEntryDecisionJS(E.newsMode, tok.symbol, E.cryptoNewsItems || [], now, !!an.should_buy);
+        if (cryptoDec.block) {
+          E.counters.blocked++;
+          pushFeed("FILTER", "$" + tok.symbol, cryptoDec.reason, "BLOQ", "red");
+          changed(); continue;
+        }
+        if (cryptoDec.boost > 0) {
+          an.score = Math.min(100, an.score + cryptoDec.boost);
+          an.reason = cryptoDec.reason + " · " + an.reason;
+        }
       }
 
       var cdUntil = E.cooldownUntil[tok.symbol] || 0;
@@ -4218,8 +4560,10 @@
 
       setStage("Sniper");
       var orderUSD = positionSizeUSD(equityNow(), E.cashUSD, prof);
+      if (newsRisk.high && normalizeNewsMode(E.newsMode) !== "off") orderUSD *= 0.5;
       var tag = profileTag("Gráfico", profID);
       var reason = "Nota " + an.score + "/100 · " + an.reason;
+      if (newsRisk.high && newsRisk.why && normalizeNewsMode(E.newsMode) !== "off") reason += " · Risco de mercado alto · " + newsRisk.why;
       try {
         var entrySide = (an.should_short && isForexToken(tok)) ? "SHORT" : "LONG";
       await executeOpen(tok, entrySide, orderUSD, tag, reason, an.sl_pct, an.tp_pct, an.trail_act_pct, an.trail_dist_pct, an.max_hold_min, spotPx);
@@ -4692,12 +5036,13 @@
     loadJournal: loadJournal, journalRows: journalRows,
     uiLocked: function () { return swappingMode || viewMode !== uiViewMode; },
     resyncCapital: resyncCapital, capitalMem: function () { return capitalMem; }, capitalCall: capitalCall, phantomCall: phantomCall,
-    setNewsMode: setNewsMode, refreshNewsCalendar: refreshNewsCalendar,
+    setNewsMode: setNewsMode, refreshNewsCalendar: refreshNewsCalendar, refreshCryptoNews: refreshCryptoNews,
     _test: {
       ALL_TOKENS: ALL_TOKENS, tokensForUniverse: tokensForUniverse, getPrices: getPrices, getRoundTripSpreadPct: getRoundTripSpreadPct,
       getBuyQuote: getBuyQuote, getSellQuote: getSellQuote, getCandles: getCandles,
       closedCandles: closedCandles, analyzeChart: analyzeChart, analyzeTimeframeTrend: analyzeTimeframeTrend,
       detectSupportResistance: detectSupportResistance, detectCandlePattern: detectCandlePattern,
+      classifyCryptoHeadline: classifyCryptoHeadline, cryptoEntryDecisionJS: cryptoEntryDecisionJS, cryptoPositionDecisionJS: cryptoPositionDecisionJS,
       calcRSI: calcRSI, calcATR: calcATR, calcADX: calcADX, calcEMA: calcEMA, normalizeAndFillCandles: normalizeAndFillCandles,
       updatePositionsMark: updatePositionsMark, checkExits: checkExits, executeClose: executeClose,
       RISK_PROFILES: RISK_PROFILES, profileFor: profileFor, normalizeProfile: normalizeProfile, positionSizeUSD: positionSizeUSD, profileTag: profileTag,
@@ -5655,7 +6000,7 @@
     runCycle();
   });
 
-  var APP_VERSION = "4.12.1";
+  var APP_VERSION = "4.13.0";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 
@@ -5912,8 +6257,54 @@
     var d = new Date(Number(unix || 0) * 1000);
     return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
   }
+  
+  var newsTab = "crypto";
+  function newsAgo(unix) {
+    var sec = Math.max(0, Math.floor(Date.now() / 1000) - Number(unix || 0));
+    if (!unix) return "";
+    if (sec < 90) return "agora";
+    if (sec < 3600) return Math.floor(sec / 60) + " min";
+    if (sec < 86400) return Math.floor(sec / 3600) + " h";
+    return Math.floor(sec / 86400) + " d";
+  }
+  function newsImpactBadge(impact) {
+    if (impact > 0) return "🟢";
+    if (impact < 0) return "🔴";
+    return "⚪";
+  }
+  function heldNewsSymbols(st) {
+    var held = {};
+    ((st && st.positions) || []).forEach(function (p) { held[String(p.symbol || "").toUpperCase()] = true; });
+    return held;
+  }
+  function renderCryptoNewsPane(st) {
+    var news = (st && st.news) || {};
+    var items = news.crypto || [];
+    var heldOnly = $("newsHeldOnly") && $("newsHeldOnly").checked;
+    var held = heldNewsSymbols(st);
+    if (heldOnly) items = items.filter(function (it) { return (it.assets || []).some(function (s) { return held[s]; }); });
+    if ($("newsCryptoNext")) {
+      $("newsCryptoNext").textContent = news.market_risk || (news.crypto_error ? news.crypto_error : (items.length ? (items.length + " notícias recentes") : "Nenhuma notícia cripto no cache"));
+    }
+    if ($("newsCryptoList")) {
+      $("newsCryptoList").innerHTML = items.slice(0, 8).map(function (it) {
+        var title = esc(it.title || "");
+        var link = it.url ? '<a href="' + esc(it.url) + '" target="_blank" rel="noopener">' + title + "</a>" : title;
+        var assets = (it.assets || []).slice(0, 4).join(" ");
+        return '<div class="news-item"><span>' + newsImpactBadge(it.impact) + '</span><div>' + link + '<div class="news-meta">' + esc(it.source || "") + " · " + newsAgo(it.published) + (assets ? " · " + esc(assets) : "") + "</div></div></div>";
+      }).join("");
+    }
+    if ($("newsCryptoPane")) $("newsCryptoPane").hidden = newsTab !== "crypto";
+    if ($("newsMacroPane")) $("newsMacroPane").hidden = newsTab !== "macro";
+    if ($("newsTabGroup")) {
+      var tabs = $("newsTabGroup").querySelectorAll("button[data-news-tab]");
+      for (var t = 0; t < tabs.length; t++) tabs[t].className = "seg-btn" + (tabs[t].getAttribute("data-news-tab") === newsTab ? " active" : "");
+    }
+  }
+
   function renderNewsRadarIOS(st) {
     if (!$("newsRadar") || !st) return;
+    renderCryptoNewsPane(st);
     var news = st.news || {};
     var mode = news.mode || "shield";
     var badge = news.badge || (mode === "hunter" ? "Caçador" : (mode === "off" ? "Desligado" : "Escudo"));
@@ -5947,6 +6338,30 @@
       }
     }
   }
+  
+  if ($("newsTabGroup")) $("newsTabGroup").addEventListener("click", function (ev) {
+    var btn = ev.target.closest ? ev.target.closest("button[data-news-tab]") : null;
+    if (!btn) return;
+    newsTab = btn.getAttribute("data-news-tab") || "crypto";
+    render();
+  });
+  if ($("newsHeldOnly")) $("newsHeldOnly").addEventListener("change", function () { render(); });
+  if ($("newsNotify")) {
+    try { $("newsNotify").checked = localStorage.getItem("traderbot_news_notify") === "1"; } catch (e) {}
+    $("newsNotify").addEventListener("change", function () {
+      try { localStorage.setItem("traderbot_news_notify", $("newsNotify").checked ? "1" : "0"); } catch (e) {}
+    });
+  }
+  if ($("newsPanicToken")) $("newsPanicToken").addEventListener("change", function () {
+    var token = $("newsPanicToken").value.trim();
+    try { localStorage.setItem("traderbot_cryptopanic", token); } catch (e) {}
+    if (location.protocol === "http:" || location.protocol === "https:") {
+      fetch("/api/news/cryptopanic", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: token }) }).catch(function () {});
+    } else if (window.Engine && Engine.refreshCryptoNews) {
+      Engine.refreshCryptoNews();
+    }
+  });
+
   if ($("newsModeGroup")) $("newsModeGroup").addEventListener("click", async function (ev) {
     var btn = ev.target.closest ? ev.target.closest("button[data-news]") : null;
     if (!btn) return;
@@ -6361,7 +6776,8 @@
       table("Por dia da semana", groupPnl(rows, function (r) { return ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"][new Date((r.closed_at || 0) * 1000).getDay()]; })) +
       table("Por lado", groupPnl(rows, function (r) { return r.side; })) +
       table("Por venue", groupPnl(rows, function (r) { return r.venue; })) +
-      table("Por risco", groupPnl(rows, function (r) { return r.risk_level; }));
+      table("Por risco", groupPnl(rows, function (r) { return r.risk_level; })) +
+      table("Por notícia", groupPnl(rows, function (r) { return (r.news_headline || r.news_impact) ? "influenciado por notícia" : "sem notícia"; }));
   }
   function diagnosticsHtml(rows) {
     if (rows.length < 5) return "Poucos dados ainda.";
@@ -6433,10 +6849,10 @@
       entry_rsi_15m: hasSnap ? (en.rsi_15m || "") : "", entry_ema_dist_atr: hasSnap ? (en.ema_dist_atr || "") : "",
       entry_atr_pct: hasSnap ? (en.atr_pct || "") : "", entry_spread_pct: hasSnap ? (en.spread_pct || "") : "",
       entry_trend_1h: hasSnap ? (en.trend_1h || "") : "", entry_vol_ratio: hasSnap ? (en.vol_ratio || "") : "", entry_setup: hasSnap ? (en.setup || "") : "",
-      venue: r.venue || "", risk_level: r.risk_level || ""
+      venue: r.venue || "", risk_level: r.risk_level || "", news_impact: r.news_impact == null ? "" : r.news_impact, news_headline: r.news_headline || ""
     };
   }
-  var JOURNAL_CSV_COLS = ["id","book","symbol","side","asset_class","leverage","strategy","profile","opened_at","opened_at_unix","closed_at","closed_at_unix","duration_min","entry_price","exit_price","cost_usd","proceeds_usd","pnl_usd","pnl_pct","fee_usd","exit_reason","route","mfe_pct","mfe_usd","mae_pct","mae_usd","entry_score","entry_verdict","entry_reason","entry_rsi_15m","entry_ema_dist_atr","entry_atr_pct","entry_spread_pct","entry_trend_1h","entry_vol_ratio","entry_setup","venue","risk_level"];
+  var JOURNAL_CSV_COLS = ["id","book","symbol","side","asset_class","leverage","strategy","profile","opened_at","opened_at_unix","closed_at","closed_at_unix","duration_min","entry_price","exit_price","cost_usd","proceeds_usd","pnl_usd","pnl_pct","fee_usd","exit_reason","route","mfe_pct","mfe_usd","mae_pct","mae_usd","entry_score","entry_verdict","entry_reason","entry_rsi_15m","entry_ema_dist_atr","entry_atr_pct","entry_spread_pct","entry_trend_1h","entry_vol_ratio","entry_setup","venue","risk_level","news_impact","news_headline"];
   function exportJournal(kind) {
     var rows = dashRows().map(journalExportRow);
     var blob, name;
@@ -6530,6 +6946,7 @@
       } catch (e) { /* sem credencial ainda */ }
     }
     Engine.refreshNewsCalendar(false);
+    kickCryptoNews();
     renderBgButton();
     if (bgSupported() && bgPrefRead()) {
       try { bgModeOn = await applyBgMode(true, false); } catch (e) { bgModeOn = false; }

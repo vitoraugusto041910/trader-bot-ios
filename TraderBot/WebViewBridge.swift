@@ -32,7 +32,16 @@ final class TraderBotViewController: UIViewController, WKNavigationDelegate, WKU
         "nfs.faireconomy.media",
         "www.okx.com",
         "api.kraken.com",
-        "forex-data-feed.swissquote.com"
+        "forex-data-feed.swissquote.com",
+        "www.coindesk.com",
+        "cointelegraph.com",
+        "www.theblock.co",
+        "decrypt.co",
+        "status.solana.com",
+        "blockworks.com",
+        "blockworks.co",
+        "rekt.news",
+        "cryptopanic.com"
     ]
 
     private lazy var session: URLSession = {

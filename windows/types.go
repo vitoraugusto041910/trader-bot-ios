@@ -95,6 +95,8 @@ type Position struct {
 	Strategy          string      `json:"strategy"`
 	Route             string      `json:"route"`
 	Reason            string      `json:"reason"`
+	NewsImpact        int         `json:"news_impact,omitempty"`
+	NewsHeadline      string      `json:"news_headline,omitempty"`
 	Venue             string      `json:"venue,omitempty"`
 	RiskLevel         string      `json:"risk_level,omitempty"`
 	Epic              string      `json:"epic,omitempty"`

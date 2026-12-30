@@ -271,6 +271,16 @@
   .news-badge.live { color: #fecaca; background: rgba(239, 68, 68, 0.14); border-color: rgba(239, 68, 68, 0.4); }
   .news-next, .news-list { font-family: var(--mono); font-size: 10px; color: #cbd5e1; margin-top: 6px; overflow-wrap: anywhere; line-height: 1.35; }
   .news-list div { margin-top: 2px; }
+  .news-tabs { display: grid; grid-template-columns: 1fr 1fr; margin-top: 6px; }
+  .news-tabs .seg-btn { padding: 5px 4px; font-size: 10px; }
+  .news-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+  .news-tools label { font-family: var(--mono); font-size: 10px; color: #cbd5e1; display: inline-flex; align-items: center; gap: 4px; }
+  .news-item { display: grid; grid-template-columns: 18px 1fr; gap: 4px; margin-top: 5px; }
+  .news-item a { color: #e2e8f0; text-decoration: none; }
+  .news-meta { color: #94a3b8; font-size: 9px; }
+  .news-crypto-list { max-height: 168px; overflow: auto; }
+  .news-token { width: 92px; font-family: var(--mono); font-size: 10px; color: #e2e8f0; background: #0b1220; border: 1px solid rgba(148,163,184,.3); border-radius: 6px; padding: 3px 6px; }
+
   .news-mode { display: grid; grid-template-columns: 1fr 1fr 1fr; margin-top: 6px; min-width: 0; }
   .news-mode .seg-btn { padding: 5px 4px; font-size: 10px; min-width: 0; }
 
@@ -621,7 +631,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85">v4.12.1</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85">v4.13.0</span>
       <span class="pill-paper" id="modePill">PAPER</span>
     </div>
     <div class="top-right">
@@ -685,16 +695,31 @@
     <div id="profitProgress" class="profit-progress">Meta diária desligada</div>
     <div class="news-radar" id="newsRadar">
       <div class="news-radar-head">
-        <div class="news-radar-title">Radar de Notícias (USD / Ouro)</div>
+        <div class="news-radar-title">Radar de Notícias</div>
         <div class="news-badge" id="newsBadge">Escudo</div>
       </div>
-      <div class="news-next" id="newsNext">Carregando calendário...</div>
+      <div class="seg-group news-tabs" id="newsTabGroup">
+        <button type="button" class="seg-btn active" data-news-tab="crypto">Cripto / Solana</button>
+        <button type="button" class="seg-btn" data-news-tab="macro">USD / Ouro</button>
+      </div>
       <div class="seg-group news-mode" id="newsModeGroup">
         <button type="button" class="seg-btn" data-news="hunter">Caçador</button>
         <button type="button" class="seg-btn active" data-news="shield">Escudo</button>
         <button type="button" class="seg-btn" data-news="off">Desligado</button>
       </div>
-      <div class="news-list" id="newsList"></div>
+      <div id="newsCryptoPane">
+        <div class="news-next" id="newsCryptoNext">Lendo fontes públicas...</div>
+        <div class="news-tools">
+          <label><input id="newsHeldOnly" type="checkbox"> minhas posições</label>
+          <label><input id="newsNotify" type="checkbox"> avisar posição</label>
+          <input id="newsPanicToken" class="news-token" type="password" placeholder="CryptoPanic" title="Token opcional da CryptoPanic">
+        </div>
+        <div class="news-list news-crypto-list" id="newsCryptoList"></div>
+      </div>
+      <div id="newsMacroPane" hidden>
+        <div class="news-next" id="newsNext">Carregando calendário...</div>
+        <div class="news-list" id="newsList"></div>
+      </div>
     </div>
   </section>
 
@@ -2025,7 +2050,7 @@
   if ($("btnUpdate")) $("btnUpdate").addEventListener("click", onUpdateClick);
 
   // ---------------- Botão ↻ Atualizar (auto-update do .exe via /api/update/*) ----------------
-  var APP_VERSION = "4.12.1";
+  var APP_VERSION = "4.13.0";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 
@@ -2249,8 +2274,54 @@
     var d = new Date(Number(unix || 0) * 1000);
     return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
   }
+  
+  var newsTab = "crypto";
+  function newsAgo(unix) {
+    var sec = Math.max(0, Math.floor(Date.now() / 1000) - Number(unix || 0));
+    if (!unix) return "";
+    if (sec < 90) return "agora";
+    if (sec < 3600) return Math.floor(sec / 60) + " min";
+    if (sec < 86400) return Math.floor(sec / 3600) + " h";
+    return Math.floor(sec / 86400) + " d";
+  }
+  function newsImpactBadge(impact) {
+    if (impact > 0) return "🟢";
+    if (impact < 0) return "🔴";
+    return "⚪";
+  }
+  function heldNewsSymbols(st) {
+    var held = {};
+    ((st && st.positions) || []).forEach(function (p) { held[String(p.symbol || "").toUpperCase()] = true; });
+    return held;
+  }
+  function renderCryptoNewsPane(st) {
+    var news = (st && st.news) || {};
+    var items = news.crypto || [];
+    var heldOnly = $("newsHeldOnly") && $("newsHeldOnly").checked;
+    var held = heldNewsSymbols(st);
+    if (heldOnly) items = items.filter(function (it) { return (it.assets || []).some(function (s) { return held[s]; }); });
+    if ($("newsCryptoNext")) {
+      $("newsCryptoNext").textContent = news.market_risk || (news.crypto_error ? news.crypto_error : (items.length ? (items.length + " notícias recentes") : "Nenhuma notícia cripto no cache"));
+    }
+    if ($("newsCryptoList")) {
+      $("newsCryptoList").innerHTML = items.slice(0, 8).map(function (it) {
+        var title = esc(it.title || "");
+        var link = it.url ? '<a href="' + esc(it.url) + '" target="_blank" rel="noopener">' + title + "</a>" : title;
+        var assets = (it.assets || []).slice(0, 4).join(" ");
+        return '<div class="news-item"><span>' + newsImpactBadge(it.impact) + '</span><div>' + link + '<div class="news-meta">' + esc(it.source || "") + " · " + newsAgo(it.published) + (assets ? " · " + esc(assets) : "") + "</div></div></div>";
+      }).join("");
+    }
+    if ($("newsCryptoPane")) $("newsCryptoPane").hidden = newsTab !== "crypto";
+    if ($("newsMacroPane")) $("newsMacroPane").hidden = newsTab !== "macro";
+    if ($("newsTabGroup")) {
+      var tabs = $("newsTabGroup").querySelectorAll("button[data-news-tab]");
+      for (var t = 0; t < tabs.length; t++) tabs[t].className = "seg-btn" + (tabs[t].getAttribute("data-news-tab") === newsTab ? " active" : "");
+    }
+  }
+
   function renderNewsRadar(st) {
     if (!$("newsRadar") || !st) return;
+    renderCryptoNewsPane(st);
     var news = st.news || {};
     var mode = news.mode || "shield";
     var badge = news.badge || (mode === "hunter" ? "Caçador" : (mode === "off" ? "Desligado" : "Escudo"));
@@ -2284,6 +2355,30 @@
       }
     }
   }
+  
+  if ($("newsTabGroup")) $("newsTabGroup").addEventListener("click", function (ev) {
+    var btn = ev.target.closest ? ev.target.closest("button[data-news-tab]") : null;
+    if (!btn) return;
+    newsTab = btn.getAttribute("data-news-tab") || "crypto";
+    render();
+  });
+  if ($("newsHeldOnly")) $("newsHeldOnly").addEventListener("change", function () { render(); });
+  if ($("newsNotify")) {
+    try { $("newsNotify").checked = localStorage.getItem("traderbot_news_notify") === "1"; } catch (e) {}
+    $("newsNotify").addEventListener("change", function () {
+      try { localStorage.setItem("traderbot_news_notify", $("newsNotify").checked ? "1" : "0"); } catch (e) {}
+    });
+  }
+  if ($("newsPanicToken")) $("newsPanicToken").addEventListener("change", function () {
+    var token = $("newsPanicToken").value.trim();
+    try { localStorage.setItem("traderbot_cryptopanic", token); } catch (e) {}
+    if (location.protocol === "http:" || location.protocol === "https:") {
+      fetch("/api/news/cryptopanic", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: token }) }).catch(function () {});
+    } else if (window.Engine && Engine.refreshCryptoNews) {
+      Engine.refreshCryptoNews();
+    }
+  });
+
   if ($("newsModeGroup")) $("newsModeGroup").addEventListener("click", async function (ev) {
     var btn = ev.target.closest ? ev.target.closest("button[data-news]") : null;
     if (!btn || busy) return;
@@ -2463,7 +2558,7 @@
       var body = rows.length ? "<table class='dash-table'>" + Object.keys(map).sort(function (a, b) { return map[a].pnl - map[b].pnl; }).map(function (k) { return "<tr><td>" + esc(k) + "</td><td>" + map[k].n + "</td><td>$" + map[k].pnl.toFixed(2) + "</td></tr>"; }).join("") + "</table>" : "<div class='mexc-note'>Sem dados</div>";
       return "<div class='mexc-note'><b>" + title + "</b>" + body + "</div>";
     }
-    $("dashBreaks").innerHTML = group("Por símbolo", function (r) { return r.symbol; }) + group("Por saída", function (r) { return r.exit_reason; }) + group("Por estratégia", function (r) { return r.strategy; }) + group("Por hora", function (r) { return new Date((r.closed_at || 0) * 1000).getHours() + "h"; }) + group("Por dia da semana", function (r) { return ["dom","seg","ter","qua","qui","sex","sáb"][new Date((r.closed_at || 0) * 1000).getDay()]; }) + group("Por lado", function (r) { return r.side; }) + group("Por venue", function (r) { return r.venue; }) + group("Por risco", function (r) { return r.risk_level; });
+    $("dashBreaks").innerHTML = group("Por símbolo", function (r) { return r.symbol; }) + group("Por saída", function (r) { return r.exit_reason; }) + group("Por estratégia", function (r) { return r.strategy; }) + group("Por hora", function (r) { return new Date((r.closed_at || 0) * 1000).getHours() + "h"; }) + group("Por dia da semana", function (r) { return ["dom","seg","ter","qua","qui","sex","sáb"][new Date((r.closed_at || 0) * 1000).getDay()]; }) + group("Por lado", function (r) { return r.side; }) + group("Por venue", function (r) { return r.venue; }) + group("Por risco", function (r) { return r.risk_level; }) + group("Por notícia", function (r) { return (r.news_headline || r.news_impact) ? "influenciado por notícia" : "sem notícia"; });
     if (rows.length < 5) $("dashDiag").textContent = "Poucos dados ainda.";
     else {
       var notes = [];
@@ -2512,10 +2607,10 @@
       entry_rsi_15m: hasSnap ? (en.rsi_15m || "") : "", entry_ema_dist_atr: hasSnap ? (en.ema_dist_atr || "") : "",
       entry_atr_pct: hasSnap ? (en.atr_pct || "") : "", entry_spread_pct: hasSnap ? (en.spread_pct || "") : "",
       entry_trend_1h: hasSnap ? (en.trend_1h || "") : "", entry_vol_ratio: hasSnap ? (en.vol_ratio || "") : "", entry_setup: hasSnap ? (en.setup || "") : "",
-      venue: r.venue || "", risk_level: r.risk_level || ""
+      venue: r.venue || "", risk_level: r.risk_level || "", news_impact: r.news_impact == null ? "" : r.news_impact, news_headline: r.news_headline || ""
     };
   }
-  var JOURNAL_CSV_COLS = ["id","book","symbol","side","asset_class","leverage","strategy","profile","opened_at","opened_at_unix","closed_at","closed_at_unix","duration_min","entry_price","exit_price","cost_usd","proceeds_usd","pnl_usd","pnl_pct","fee_usd","exit_reason","route","mfe_pct","mfe_usd","mae_pct","mae_usd","entry_score","entry_verdict","entry_reason","entry_rsi_15m","entry_ema_dist_atr","entry_atr_pct","entry_spread_pct","entry_trend_1h","entry_vol_ratio","entry_setup","venue","risk_level"];
+  var JOURNAL_CSV_COLS = ["id","book","symbol","side","asset_class","leverage","strategy","profile","opened_at","opened_at_unix","closed_at","closed_at_unix","duration_min","entry_price","exit_price","cost_usd","proceeds_usd","pnl_usd","pnl_pct","fee_usd","exit_reason","route","mfe_pct","mfe_usd","mae_pct","mae_usd","entry_score","entry_verdict","entry_reason","entry_rsi_15m","entry_ema_dist_atr","entry_atr_pct","entry_spread_pct","entry_trend_1h","entry_vol_ratio","entry_setup","venue","risk_level","news_impact","news_headline"];
   async function exportJournal(kind) {
     await loadDashJournal();
     var rows = dashRows().map(journalExportRow);

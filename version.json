@@ -1,7 +1,7 @@
 {
-  "version": "4.12.1",
-  "notes": "v4.12.1: o aviso do segundo plano sai da fileira de botões e aparece só como toast ao ligar o modo e ao voltar do bloqueio.",
+  "version": "4.13.0",
+  "notes": "v4.13.0: o Radar de Notícias lê fontes cripto e Solana e usa Escudo, Caçador ou Desligado nas decisões.",
   "ios_html_url": "https://raw.githubusercontent.com/vitoraugusto041910/trader-bot-ios/main/TraderBot/Resources/index.html",
   "windows_exe_url": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/SolanaTrader.exe",
-  "updated_at": "2026-12-30T16:05:00Z"
+  "updated_at": "2026-12-30T16:40:00Z"
 }
