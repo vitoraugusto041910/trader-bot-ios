@@ -19,6 +19,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "4.9.0",
+          "buildVersion": "59",
+          "date": "2026-12-30T03:44:45Z",
+          "localizedDescription": "v4.9.0: universo automático por perfil, radar de oportunidades e roteamento real entre Capital.com e Phantom.",
+          "downloadURL": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/TraderBot-4.9.0.ipa",
+          "size": 534564,
+          "minOSVersion": "15.0"
+        },
+        {
           "version": "4.8.2",
           "buildVersion": "58",
           "date": "2026-12-29T21:36:37Z",
