@@ -329,10 +329,8 @@ func tokensForUniverse(univ string) []TokenConfig {
 			if !t.IsForex() && (t.Group == "majors" || t.Group == "both") {
 				out = append(out, t)
 			}
-		case "all":
-			if !t.IsForex() {
-				out = append(out, t)
-			}
+		case "all", "auto":
+			out = append(out, t)
 		default: // "memecoins"
 			if !t.IsForex() && (t.Group == "memecoins" || t.Group == "both") {
 				out = append(out, t)

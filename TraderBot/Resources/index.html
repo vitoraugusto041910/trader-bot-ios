@@ -681,7 +681,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v4.9.1</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v4.10.0</span>
       <span class="pill-paper" id="modePill">PAPER</span>
     </div>
     <div class="top-right">
@@ -706,10 +706,9 @@
     </div>
     <div class="ctrl-row">
       <div class="seg-group" id="univGroup">
-        <button class="seg-btn active" data-univ="auto">Automático</button>
         <button class="seg-btn" data-univ="memecoins">Memecoins</button>
         <button class="seg-btn" data-univ="majors">Majors</button>
-        <button class="seg-btn" data-univ="all">Todos</button>
+        <button class="seg-btn active" data-univ="all">Todos</button>
         <button class="seg-btn gold-tab" data-univ="forex">Ouro (XAU)</button>
       </div>
     </div>
@@ -810,7 +809,7 @@
         <button type="button" id="btnDexWatch">Adicionar</button>
       </div>
     </div>
-    <div id="oppRadar" class="dex-radar show"><div class="dex-radar-row"><span class="dex-radar-title">Radar de oportunidades</span></div><div id="oppRadarList" class="mexc-note">Aguardando o primeiro ciclo.</div></div>
+    <div id="oppRadar" class="dex-radar show"><div class="dex-radar-row"><span class="dex-radar-title">Radar de oportunidades</span><button type="button" class="seg-btn radar-chip active" data-venue="">Todas</button><button type="button" class="seg-btn radar-chip" data-venue="capital">Capital</button><button type="button" class="seg-btn radar-chip" data-venue="dex">DEX</button><button type="button" class="seg-btn radar-chip" data-venue="phantom">Phantom</button></div><div id="oppRadarList" class="mexc-note">Aguardando o primeiro ciclo.</div></div>
     <div class="pair-header">
       <div id="pairTabs" class="pair-tabs"></div>
       <div class="pair-price-box">
@@ -1356,14 +1355,20 @@
       var liq = isForexToken(t) || t.group === "majors" || t.group === "both" ? 20000000 : 8000000;
       var gate = profileAllowsJS(profile, venue, kind, liq, 9000, true);
       var risk = riskScoreJS(isForexToken(t) ? 0.4 : 1.2, liq, 0.05, 9000, "safe");
-      rows.push({ symbol: t.symbol, venue: venue, risk_score: risk, risk_level: riskLevelJS(risk), opportunity: 50, picked: gate.ok, why: gate.why });
+      var pot = (isForexToken(t) ? 0.8 : 1.9);
+      var ev = pot * 0.55 - risk * (normalizeProfile(profile) === "conservative" ? 0.08 : (normalizeProfile(profile) === "aggressive" ? 0.01 : 0.03)) + (normalizeProfile(profile) === "aggressive" ? pot * 0.35 : 0);
+      if (gate.ok && (risk > (normalizeProfile(profile) === "conservative" ? 38 : (normalizeProfile(profile) === "aggressive" ? 82 : 62)) || ev <= 0)) gate = { ok: false, why: "risco ou valor esperado fora do perfil" };
+      rows.push({ symbol: t.symbol, venue: venue, risk_score: risk, risk_level: riskLevelJS(risk), opportunity: 50, potential: pot, ev: ev, picked: gate.ok, why: gate.why });
     });
     ((typeof E !== "undefined" && E && E.dynTokens) || []).forEach(function (t) {
       var ps = E.pairs[t.symbol] || {};
       var gate = profileAllowsJS(profile, "dex", "memecoins", Number(ps.liquidity_usd || 0), 48, false);
       if (ps.rug_status === "danger") gate = { ok: false, why: "RugCheck marcou risco" };
       var risk = riskScoreJS(3, Number(ps.liquidity_usd || 0), Number(ps.spread_pct || 0.2), 48, ps.rug_status);
-      rows.push({ symbol: t.symbol, venue: "dex", risk_score: risk, risk_level: riskLevelJS(risk), opportunity: Number(ps.readiness || 40), picked: gate.ok, why: gate.why });
+      var potD = 3.2 + Math.max(0, Number(ps.change_pct || 0)) * 0.15;
+      var evD = potD * 0.5 - risk * (normalizeProfile(profile) === "aggressive" ? 0.01 : 0.05) + (normalizeProfile(profile) === "aggressive" ? potD * 0.35 : 0);
+      if (gate.ok && evD <= 0) gate = { ok: false, why: "valor esperado não positivo" };
+      rows.push({ symbol: t.symbol, venue: t.venue || "dex", risk_score: risk, risk_level: riskLevelJS(risk), opportunity: Number(ps.readiness || 40), potential: potD, ev: evD, picked: gate.ok, why: gate.why });
     });
     if (capitalBridgeReady() && capitalMem.configured) {
       for (var i = 0; i < CAPITAL_WATCH.length; i++) {
@@ -1393,16 +1398,25 @@
     try {
       if (Native.has("phantomBridge")) {
         var bal = await phantomCall("balances");
-        (bal.tokens || []).forEach(function (tk) {
+        var held = bal.tokens || [];
+        for (var hi = 0; hi < held.length; hi++) {
+          var tk = held[hi];
           var mint = tk.mint || tk.address;
-          if (!mint) return;
-          rows.push({ symbol: String(mint).slice(0, 6).toUpperCase(), venue: "phantom", risk_score: 20, risk_level: "baixo", opportunity: 45, picked: true, why: "saldo na Phantom · acompanhado para saída" });
-        });
+          if (!mint) continue;
+          var sym = String(tk.symbol || "").toUpperCase() || String(mint).slice(0, 6).toUpperCase();
+          try {
+            var px = await httpGetJSON("https://api.dexscreener.com/latest/dex/tokens/" + mint, false);
+            var pair = bestPair((px && px.pairs) || [], mint);
+            if (pair && pair.baseToken && pair.baseToken.symbol) sym = cleanSym(pair.baseToken.symbol, mint);
+            if (pair) ensureDynPair(candFromPair(pair));
+          } catch (eSym) { /* mantém o símbolo curto se a DexScreener falhar */ }
+          rows.push({ symbol: sym, venue: "phantom", risk_score: 28, risk_level: "baixo", opportunity: 48, potential: 2.4, ev: 0.8, picked: true, why: "saldo na Phantom · candidato de compra" });
+        }
       }
     } catch (eP) { /* carteira ainda não conectada */ }
     var n = normalizeProfile(profile) === "conservative" ? 12 : (normalizeProfile(profile) === "aggressive" ? 30 : 20);
     var picked = 0;
-    rows.sort(function (a, b) { return (b.opportunity - b.risk_score * 0.4) - (a.opportunity - a.risk_score * 0.4); });
+    rows.sort(function (a, b) { return Number(b.ev || 0) - Number(a.ev || 0); });
     rows.forEach(function (r) {
       if (!r.picked) return;
       picked++;
@@ -1412,7 +1426,7 @@
     radarAt = Date.now();
   }
   function tokensForUniverse(univ) {
-    if (univ === "auto") {
+    if (univ === "auto" || univ === "all") {
       var seenA = {}, outA = [];
       function addA(t) { if (t && !seenA[t.symbol]) { seenA[t.symbol] = true; outA.push(t); } }
       radarRows.forEach(function (r) { if (r.picked) addA(findToken(r.symbol) || (capitalSpec(r.symbol) ? { symbol: r.symbol, mint: r.symbol, decimals: 2, pool: capitalSpec(r.symbol).epic, epic: capitalSpec(r.symbol).epic, group: "forex", asset_class: "forex" } : null)); });
@@ -1583,7 +1597,7 @@
         cands.push(cand);
       }
       cands.sort(function (a, b) { return b.score - a.score; });
-      cands = cands.slice(0, 8);
+      cands = cands.slice(0, 20);
       var held = {};
       (E.positions || []).forEach(function (p) { held[p.symbol] = true; });
       var next = [], used = {};
@@ -3141,7 +3155,7 @@
   }
 
   var E = {
-    running: false, universe: "auto", mode: CHART_MODE, profile: DEFAULT_PROFILE, forexLeverage: 0,
+    running: false, universe: "all", mode: CHART_MODE, profile: DEFAULT_PROFILE, forexLeverage: 0,
     solGateOK: true, solGateNote: "Análise Gráfica multi-tempo (1h · 15m · 5m)",
     cashUSD: STARTING_BALANCE, startingUSD: STARTING_BALANCE, positions: [], trades: [], feed: [],
     counters: { analyzed: 0, skipped: 0, blocked: 0, trades: 0 },
@@ -3299,7 +3313,7 @@
       }
       if (validSavedStartingUSD(ps.starting_usd)) E.startingUSD = ps.starting_usd;
       if (typeof ps.cash_usd === "number" && ps.cash_usd >= 0) E.cashUSD = ps.cash_usd;
-      if (ps.universe === "memecoins" || ps.universe === "majors" || ps.universe === "all" || ps.universe === "forex" || ps.universe === "auto") E.universe = ps.universe;
+      if (ps.universe === "memecoins" || ps.universe === "majors" || ps.universe === "all" || ps.universe === "forex" || ps.universe === "auto") E.universe = ps.universe === "auto" ? "all" : ps.universe;
       E.mode = CHART_MODE;
       E.profile = normalizeProfile(ps.profile);
       E.forexLeverage = normalizeForexLeverageSetting(ps.forex_leverage);
@@ -5275,6 +5289,12 @@
     render();
   });
 
+  if ($("oppRadar")) $("oppRadar").addEventListener("click", function (ev) {
+    var chip = ev.target.closest ? ev.target.closest("button[data-venue]") : null;
+    if (!chip) return;
+    $("oppRadar").querySelectorAll(".radar-chip").forEach(function (b) { b.className = "seg-btn radar-chip" + (b === chip ? " active" : ""); });
+    renderOppRadarIOS(state);
+  });
   $("univGroup").addEventListener("click", function (ev) {
     var b = ev.target.closest("button[data-univ]");
     if (!b) return;
@@ -5591,7 +5611,7 @@
     runCycle();
   });
 
-  var APP_VERSION = "4.9.1";
+  var APP_VERSION = "4.10.0";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 
@@ -5635,9 +5655,12 @@
     var box = $("oppRadarList");
     if (!box) return;
     var rows = (st && st.radar) || [];
+    var chip = document.querySelector("#oppRadar .radar-chip.active");
+    var venue = chip ? chip.getAttribute("data-venue") : "";
+    if (venue) rows = rows.filter(function (r) { return r.venue === venue; });
     if (!rows.length) { box.textContent = "Radar ainda sem candidatos."; return; }
     box.innerHTML = rows.slice(0, 12).map(function (r) {
-      return "<div>" + esc(r.venue || "") + " · " + esc(r.symbol) + " · risco " + esc(r.risk_level || "") + " · nota " + Number(r.opportunity || 0).toFixed(0) + " · " + (r.picked ? "escolhido" : "recusado") + " · " + esc(r.why || "") + "</div>";
+      return "<div>" + esc(r.venue || "") + " · " + esc(r.symbol) + " · risco " + esc(r.risk_level || "") + " · potencial " + Number(r.potential || 0).toFixed(1) + "% · EV " + Number(r.ev || 0).toFixed(2) + " · " + (r.picked ? "escolhido" : "recusado") + " · " + esc(r.why || "") + "</div>";
     }).join("");
   }
   function renderDexRadarIOS(st, pair) {

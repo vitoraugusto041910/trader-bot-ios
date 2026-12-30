@@ -621,7 +621,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85">v4.9.0</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85">v4.10.0</span>
       <span class="pill-paper" id="modePill">PAPER</span>
     </div>
     <div class="top-right">
@@ -644,10 +644,9 @@
     </div>
     <div class="ctrl-row">
       <div class="seg-group" id="univGroup">
-        <button class="seg-btn active" data-univ="auto">Automático</button>
         <button class="seg-btn" data-univ="memecoins">Memecoins</button>
         <button class="seg-btn" data-univ="majors">Majors</button>
-        <button class="seg-btn" data-univ="all">Todos</button>
+        <button class="seg-btn active" data-univ="all">Todos</button>
         <button class="seg-btn gold-tab" data-univ="forex">Ouro (XAU)</button>
       </div>
     </div>
@@ -748,7 +747,7 @@
         <button type="button" id="btnDexWatch">Adicionar</button>
       </div>
     </div>
-    <div id="oppRadar" class="dex-radar show"><div class="dex-radar-row"><span class="dex-radar-title">Radar de oportunidades</span></div><div id="oppRadarList" class="mexc-note">Aguardando o primeiro ciclo.</div></div>
+    <div id="oppRadar" class="dex-radar show"><div class="dex-radar-row"><span class="dex-radar-title">Radar de oportunidades</span><button type="button" class="seg-btn radar-chip active" data-venue="">Todas</button><button type="button" class="seg-btn radar-chip" data-venue="capital">Capital</button><button type="button" class="seg-btn radar-chip" data-venue="dex">DEX</button><button type="button" class="seg-btn radar-chip" data-venue="phantom">Phantom</button></div><div id="oppRadarList" class="mexc-note">Aguardando o primeiro ciclo.</div></div>
     <div class="pair-header">
       <div id="pairTabs" class="pair-tabs"></div>
       <div class="pair-price-box">
@@ -1747,13 +1746,22 @@
     } catch (e) { showToast("Meta: " + e.message); }
   });
 
+  if ($("oppRadar")) $("oppRadar").addEventListener("click", function (ev) {
+    var chip = ev.target.closest ? ev.target.closest("button[data-venue]") : null;
+    if (!chip) return;
+    $("oppRadar").querySelectorAll(".radar-chip").forEach(function (b) { b.className = "seg-btn radar-chip" + (b === chip ? " active" : ""); });
+    renderOppRadar(state);
+  });
   function renderOppRadar(st) {
     var box = $("oppRadarList");
     if (!box) return;
     var rows = (st && st.radar) || [];
+    var chip = document.querySelector("#oppRadar .radar-chip.active");
+    var venue = chip ? chip.getAttribute("data-venue") : "";
+    if (venue) rows = rows.filter(function (r) { return r.venue === venue; });
     if (!rows.length) { box.textContent = "Radar ainda sem candidatos."; return; }
     box.innerHTML = rows.slice(0, 12).map(function (r) {
-      return "<div>" + esc(r.venue || "") + " · " + esc(r.symbol) + " · risco " + esc(r.risk_level || "") + " · nota " + Number(r.opportunity || 0).toFixed(0) + " · " + (r.picked ? "escolhido" : "recusado") + " · " + esc(r.why || "") + "</div>";
+      return "<div>" + esc(r.venue || "") + " · " + esc(r.symbol) + " · risco " + esc(r.risk_level || "") + " · potencial " + Number(r.potential || 0).toFixed(1) + "% · EV " + Number(r.ev || 0).toFixed(2) + " · " + (r.picked ? "escolhido" : "recusado") + " · " + esc(r.why || "") + "</div>";
     }).join("");
   }
   function renderDexRadar(st, pair) {
@@ -1996,7 +2004,7 @@
   if ($("btnUpdate")) $("btnUpdate").addEventListener("click", onUpdateClick);
 
   // ---------------- Botão ↻ Atualizar (auto-update do .exe via /api/update/*) ----------------
-  var APP_VERSION = "4.9.0";
+  var APP_VERSION = "4.10.0";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 

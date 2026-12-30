@@ -118,7 +118,7 @@ func NewEngine() *Engine {
 		market:        NewMarketClient(),
 		statePath:     resolveStatePath(),
 		running:       false,
-		universe:      "auto",
+		universe:      "all",
 		mode:          ChartMode,
 		profile:       DefaultProfile,
 		solGateOK:     true,
@@ -222,6 +222,9 @@ func (e *Engine) applyPersistedState(ps PersistedState) {
 	}
 	if ps.Universe == "memecoins" || ps.Universe == "majors" || ps.Universe == "all" || ps.Universe == "forex" || ps.Universe == "auto" {
 		e.universe = ps.Universe
+		if e.universe == "auto" {
+			e.universe = "all"
+		}
 	}
 	// v3.0: migrate any legacy mode/strategy cleanly to unified Chart Analysis mode
 	e.mode = ChartMode
@@ -909,6 +912,13 @@ func (e *Engine) RunCycle() {
 			continue
 		}
 
+		if venueCrowded(e, tok) {
+			e.mu.Lock()
+			e.counters.Blocked++
+			e.pushFeedLocked("FILTER", displaySymbol(tok.Symbol), "limite de posições nesta venue", "BLOQ", "red")
+			e.mu.Unlock()
+			continue
+		}
 		if openCount >= prof.MaxOpen {
 			e.mu.Lock()
 			e.counters.Blocked++

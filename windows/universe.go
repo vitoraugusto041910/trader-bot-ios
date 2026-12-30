@@ -19,6 +19,9 @@ type RadarRow struct {
 	RiskLevel   string  `json:"risk_level"`
 	RiskScore   float64 `json:"risk_score"`
 	Opportunity float64 `json:"opportunity"`
+	Potential   float64 `json:"potential"`
+	EV          float64 `json:"ev"`
+	Category    string  `json:"category,omitempty"`
 	RankScore   float64 `json:"rank_score"`
 	Picked      bool    `json:"picked"`
 	Why         string  `json:"why"`
@@ -174,14 +177,55 @@ func profileAllows(profile, venue, kind string, liquidity, ageHours float64, cor
 }
 
 func rankScore(opportunity, risk float64, profile string) float64 {
-	penalty := 0.55
+	return expectedValue(opportunity, risk, 0.08, opportunity, profile)
+}
+
+func potentialScore(atrPct, momentum, volumeRatio float64, setup string) float64 {
+	pot := math.Max(0.2, atrPct) * 1.6
+	pot += math.Max(-2, math.Min(6, momentum)) * 0.35
+	if volumeRatio > 1.2 {
+		pot += math.Min(3, (volumeRatio-1)*2)
+	}
+	if setup == "breakout" {
+		pot += 1.2
+	} else if setup == "pullback" {
+		pot += 0.6
+	}
+	return math.Round(pot*100) / 100
+}
+
+func profileRiskCap(profile string) float64 {
 	switch normalizeProfile(profile) {
 	case ProfileConservative:
-		penalty = 0.85
+		return 38
 	case ProfileAggressive:
-		penalty = 0.25
+		return 82
+	default:
+		return 62
 	}
-	return opportunity - risk*penalty
+}
+
+func expectedValue(potential, risk, cost, analysis float64, profile string) float64 {
+	win := math.Max(0.15, math.Min(0.85, analysis/100))
+	ev := potential*win - cost - risk*0.01
+	switch normalizeProfile(profile) {
+	case ProfileConservative:
+		ev -= risk * 0.08
+	case ProfileAggressive:
+		ev += potential * 0.35
+	}
+	return math.Round(ev*100) / 100
+}
+
+func scoreCandidate(potential, risk, cost, analysis float64, profile string) (float64, bool, string) {
+	if risk > profileRiskCap(profile) {
+		return expectedValue(potential, risk, cost, analysis, profile), false, "risco acima do teto do perfil"
+	}
+	ev := expectedValue(potential, risk, cost, analysis, profile)
+	if ev <= 0 {
+		return ev, false, "valor esperado não positivo"
+	}
+	return ev, true, "valor esperado positivo"
 }
 
 func sizeForRisk(base, risk float64) float64 {
@@ -265,7 +309,15 @@ func (e *Engine) buildRadar(profile string, capitalOK bool, client *CapitalClien
 		if tok.IsForex() {
 			risk = riskScore(0.4, liq, 0.02, age, 0, "", 5)
 		}
-		rows = append(rows, RadarRow{Symbol: tok.Symbol, Venue: venue, RiskScore: risk, RiskLevel: riskLevelOf(risk), Opportunity: 50, RankScore: rankScore(50, risk, profile), Picked: ok, Why: why, Liquidity: liq, AgeHours: age})
+		pot := potentialScore(1.2, 0.4, 1.1, "pullback")
+		if tok.IsForex() {
+			pot = potentialScore(0.5, 0.2, 1.0, "pullback")
+		}
+		ev, evOK, evWhy := scoreCandidate(pot, risk, 0.08, 55, profile)
+		if ok && !evOK {
+			ok, why = false, evWhy
+		}
+		rows = append(rows, RadarRow{Symbol: tok.Symbol, Venue: venue, Category: kind, RiskScore: risk, RiskLevel: riskLevelOf(risk), Opportunity: 50, Potential: pot, EV: ev, RankScore: ev, Picked: ok, Why: why, Liquidity: liq, AgeHours: age})
 	}
 	if e.dex != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
@@ -278,13 +330,40 @@ func (e *Engine) buildRadar(profile string, capitalOK bool, client *CapitalClien
 				ok, why = false, "RugCheck marcou risco"
 			}
 			risk := riskScore(3, c.LiquidityUSD, 0.2, age, 15, c.RugStatus, 1)
-			rows = append(rows, RadarRow{Symbol: c.Symbol, Venue: "dex", RiskScore: risk, RiskLevel: riskLevelOf(risk), Opportunity: c.Score, RankScore: rankScore(c.Score, risk, profile), Picked: ok, Why: why, Liquidity: c.LiquidityUSD, AgeHours: age})
+			pot := potentialScore(3.5, c.ChangeH1, 1.4, "breakout")
+			ev, evOK, evWhy := scoreCandidate(pot, risk, 0.25, math.Min(90, c.Score), profile)
+			if ok && !evOK {
+				ok, why = false, evWhy
+			}
+			rows = append(rows, RadarRow{Symbol: c.Symbol, Venue: "dex", Category: "memecoins", RiskScore: risk, RiskLevel: riskLevelOf(risk), Opportunity: c.Score, Potential: pot, EV: ev, RankScore: ev, Picked: ok, Why: why, Liquidity: c.LiquidityUSD, AgeHours: age})
 		}
 		e.mergeGeckoTrending(&rows, profile)
 	}
+	specs := append([]capitalSpec(nil), capitalWatchlist...)
+	if capitalOK && client != nil {
+		ctxSearch, cancelSearch := context.WithTimeout(context.Background(), 10*time.Second)
+		for _, term := range []string{"USD", "GOLD", "US100", "BTC"} {
+			found, err := client.SearchMarkets(ctxSearch, term)
+			if err != nil {
+				continue
+			}
+			for _, m := range found {
+				if m.MarketStatus != "" && !strings.EqualFold(m.MarketStatus, "TRADEABLE") {
+					continue
+				}
+				specs = append(specs, capitalSpec{Epic: m.Epic, Symbol: m.Epic, Kind: capitalKind(m.Epic)})
+			}
+		}
+		cancelSearch()
+	}
 	if capitalOK && client != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
-		for _, spec := range capitalWatchlist {
+		seenEpic := map[string]bool{}
+		for _, spec := range specs {
+			if seenEpic[spec.Epic] {
+				continue
+			}
+			seenEpic[spec.Epic] = true
 			mkt, err := client.Market(ctx, spec.Epic)
 			ok, why := profileAllows(profile, "capital", spec.Kind, 20_000_000, 24*400, true)
 			if err != nil {
@@ -297,14 +376,19 @@ func (e *Engine) buildRadar(profile string, capitalOK bool, client *CapitalClien
 				spread = (mkt.Offer - mkt.Bid) / ((mkt.Offer + mkt.Bid) / 2) * 100
 			}
 			risk := riskScore(0.5, 20_000_000, spread, 24*400, 0, "", mkt.Leverage)
-			rows = append(rows, RadarRow{Symbol: spec.Symbol, Venue: "capital", RiskScore: risk, RiskLevel: riskLevelOf(risk), Opportunity: 55, RankScore: rankScore(55, risk, profile), Picked: ok, Why: why, Liquidity: 20_000_000})
+			pot := potentialScore(0.6, 0.2, 1, "pullback")
+			ev, evOK, evWhy := scoreCandidate(pot, risk, math.Max(0.02, spread), 58, profile)
+			if ok && !evOK {
+				ok, why = false, evWhy
+			}
+			rows = append(rows, RadarRow{Symbol: spec.Symbol, Venue: "capital", Category: spec.Kind, RiskScore: risk, RiskLevel: riskLevelOf(risk), Opportunity: 55, Potential: pot, EV: ev, RankScore: ev, Picked: ok, Why: why, Liquidity: 20_000_000})
 			e.ensureCapitalPair(spec, mkt)
 		}
 		cancel()
 		e.rememberCapitalSession(client)
 	}
 	e.addPhantomHoldings(&rows, profile)
-	sort.Slice(rows, func(i, j int) bool { return rows[i].RankScore > rows[j].RankScore })
+	sort.Slice(rows, func(i, j int) bool { return rows[i].EV > rows[j].EV })
 	limit := profileScanN(profile)
 	picked := 0
 	for i := range rows {
@@ -388,11 +472,39 @@ func (e *Engine) addPhantomHoldings(rows *[]RadarRow, profile string) {
 	}
 	mints := phantomWallet.heldMints()
 	for _, mint := range mints {
-		sym := mint
+		if skipDexMint(mint) {
+			continue
+		}
+		sym, pool, liq := mint, "", 0.0
 		if len(sym) > 6 {
 			sym = strings.ToUpper(sym[:6])
 		}
-		*rows = append(*rows, RadarRow{Symbol: sym, Venue: "phantom", RiskScore: 20, RiskLevel: "baixo", Opportunity: 45, RankScore: rankScore(45, 20, profile), Picked: true, Why: "saldo já está na Phantom · acompanhado para saída"})
+		if e.dex != nil {
+			ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+			found, err := e.dex.Search(ctx, mint)
+			cancel()
+			if err == nil && len(found) > 0 {
+				sym = found[0].Symbol
+				pool = found[0].PairAddress
+				liq = found[0].LiquidityUSD
+			}
+		}
+		ok, why := profileAllows(profile, "dex", "memecoins", liq, 72, false)
+		if liq <= 0 {
+			ok, why = true, "saldo na Phantom · liquidez ainda não lida"
+		}
+		risk := riskScore(2.5, liq, 0.2, 72, 12, "unknown", 1)
+		pot := potentialScore(2.8, 0.5, 1.2, "pullback")
+		ev, evOK, evWhy := scoreCandidate(pot, risk, 0.2, 50, profile)
+		if ok && !evOK {
+			ok, why = false, evWhy
+		}
+		*rows = append(*rows, RadarRow{Symbol: sym, Venue: "phantom", Category: "wallet", RiskScore: risk, RiskLevel: riskLevelOf(risk), Opportunity: 50, Potential: pot, EV: ev, RankScore: ev, Picked: ok, Why: why, Liquidity: liq})
+		if pool != "" {
+			e.mu.Lock()
+			e.dynTokens = append(e.dynTokens, TokenConfig{Symbol: sym, Mint: mint, Decimals: 6, Pool: pool, Group: "memecoins", AssetClass: AssetClassSolana, Venue: "phantom"})
+			e.mu.Unlock()
+		}
 	}
 }
 
@@ -534,8 +646,32 @@ func mergeCapitalBook(prev, capital []Position) []Position {
 	return out
 }
 
+func venueCrowded(e *Engine, tok TokenConfig) bool {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	venue := venueForToken(tok, e.realModeLocked())
+	if !tok.IsForex() && tok.Group != "majors" {
+		venue = "dex"
+	}
+	n := 0
+	for _, pos := range e.positions {
+		pv := pos.Venue
+		if pv == "" {
+			pv = venueOf(pos, pos.Route)
+		}
+		if pv == venue || (venue == "dex" && pv == "phantom") {
+			n++
+		}
+	}
+	capN := 2
+	if normalizeProfile(e.profile) == ProfileConservative {
+		capN = 1
+	}
+	return n >= capN
+}
+
 func (e *Engine) radarTokensLocked() []TokenConfig {
-	if e.universe != "auto" {
+	if e.universe != "auto" && e.universe != "all" {
 		return e.universeTokensLocked()
 	}
 	seen := map[string]bool{}

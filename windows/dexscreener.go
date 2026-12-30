@@ -20,7 +20,7 @@ const (
 	RugCheckBaseURL    = "https://api.rugcheck.xyz"
 	dexScanTTL         = 3 * time.Minute
 	rugCacheTTL        = 30 * time.Minute
-	dexTopN            = 8
+	dexTopN            = 20
 	dexBatchSize       = 30
 	dexMinLiquidity    = 30000.0
 	dexMinVolume24h    = 40000.0
@@ -335,6 +335,19 @@ func (c *DexScreenerClient) fetchMintList(ctx context.Context) ([]string, error)
 	profErr := c.getJSON(ctx, c.http(), c.base()+"/token-profiles/latest/v1", &profiles)
 	if profErr == nil {
 		add(profiles)
+	}
+	for _, q := range []string{"SOL", "pump"} {
+		var searched struct {
+			Pairs []dexPair `json:"pairs"`
+		}
+		if c.getJSON(ctx, c.http(), c.base()+"/latest/dex/search?q="+q, &searched) == nil {
+			for _, p := range searched.Pairs {
+				if p.ChainID == "solana" && p.BaseToken.Address != "" && !seen[p.BaseToken.Address] && !skipDexMint(p.BaseToken.Address) {
+					seen[p.BaseToken.Address] = true
+					out = append(out, p.BaseToken.Address)
+				}
+			}
+		}
 	}
 	if len(out) == 0 {
 		if boostErr != nil {

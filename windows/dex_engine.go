@@ -108,7 +108,7 @@ func (e *Engine) priceTokens() []TokenConfig {
 }
 
 func (e *Engine) universeTokensLocked() []TokenConfig {
-	if e.universe == "auto" {
+	if e.universe == "auto" || e.universe == "all" {
 		return e.radarTokensLocked()
 	}
 	base := tokensForUniverse(e.universe)
