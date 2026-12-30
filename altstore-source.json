@@ -19,6 +19,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "4.14.0",
+          "buildVersion": "70",
+          "date": "2026-12-30T19:57:07Z",
+          "localizedDescription": "v4.14.0: o radar pontua cada ativo com os próprios dados, escolhe só o que cabe no perfil e o gráfico tenta outra fonte quando as velas falham.",
+          "downloadURL": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/TraderBot-4.14.0.ipa",
+          "size": 553785,
+          "minOSVersion": "15.0"
+        },
+        {
           "version": "4.13.0",
           "buildVersion": "68",
           "date": "2026-12-30T16:38:32Z",
@@ -79,15 +88,6 @@
           "localizedDescription": "v4.9.0: universo automático por perfil, radar de oportunidades e roteamento real entre Capital.com e Phantom.",
           "downloadURL": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/TraderBot-4.9.0.ipa",
           "size": 534564,
-          "minOSVersion": "15.0"
-        },
-        {
-          "version": "4.8.2",
-          "buildVersion": "58",
-          "date": "2026-12-29T21:36:37Z",
-          "localizedDescription": "v4.8.2: moedas ficam sempre em 1x, sem liquidação, e a exportação do diário traz todos os campos do trade.",
-          "downloadURL": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/TraderBot-4.8.2.ipa",
-          "size": 530455,
           "minOSVersion": "15.0"
         }
       ],
