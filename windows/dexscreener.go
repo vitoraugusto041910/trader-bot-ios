@@ -80,6 +80,9 @@ type DexCandidate struct {
 	GmgnURL      string  `json:"gmgn_url"`
 	Decimals     int     `json:"decimals"`
 	Watched      bool    `json:"watched,omitempty"`
+	Venue        string  `json:"venue,omitempty"`
+	Stage        string  `json:"stage,omitempty"`
+	CurvePct     float64 `json:"curve_pct,omitempty"`
 }
 
 type DexRadarStatus struct {
@@ -184,6 +187,7 @@ type dexPair struct {
 	MarketCap     float64 `json:"marketCap"`
 	FDV           float64 `json:"fdv"`
 	PairCreatedAt int64   `json:"pairCreatedAt"`
+	DexID         string  `json:"dexId"`
 }
 
 func skipDexMint(mint string) bool {

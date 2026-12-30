@@ -317,6 +317,29 @@ func (e *Engine) refreshPumpRadar(profile string) []RadarRow {
 		e.dynTokens = appendToken(e.dynTokens, TokenConfig{Symbol: c.Symbol, Mint: c.Mint, Decimals: 6, Pool: c.Pool, Group: "memecoins", AssetClass: AssetClassSolana, Venue: "pump.fun"})
 		e.mu.Unlock()
 	}
+	e.mu.RLock()
+	watched := append([]TokenConfig(nil), e.watchedTokens...)
+	meta := e.dexMeta
+	e.mu.RUnlock()
+	seen := map[string]bool{}
+	for _, row := range rows {
+		seen[row.Symbol] = true
+	}
+	for _, tok := range watched {
+		if tok.Venue != "pump.fun" || seen[tok.Symbol] {
+			continue
+		}
+		c := meta[tok.Symbol]
+		stage := c.Stage
+		if stage == "" {
+			stage = "curve"
+		}
+		ok, why := pumpProfileAllows(profile, stage)
+		rows = append(rows, RadarRow{Symbol: tok.Symbol, Venue: "pump.fun", Category: stage, RiskLevel: "alto", Picked: ok, Why: why, Liquidity: c.LiquidityUSD})
+		e.mu.Lock()
+		e.dynTokens = appendToken(e.dynTokens, tok)
+		e.mu.Unlock()
+	}
 	return rows
 }
 

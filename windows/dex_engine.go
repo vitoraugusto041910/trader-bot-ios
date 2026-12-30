@@ -38,6 +38,7 @@ func candidateToken(c DexCandidate) TokenConfig {
 		Pool:       c.PairAddress,
 		Group:      "memecoins",
 		AssetClass: AssetClassSolana,
+		Venue:      c.Venue,
 	}
 }
 
@@ -416,6 +417,34 @@ func registerDexRoutes(mux *http.ServeMux, desk *Desk) {
 			q = strings.TrimSpace(body.Mint)
 		}
 		cand, err := desk.Active().WatchDexQuery(r.Context(), q)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"token": cand, "state": desk.Status()})
+	})
+	mux.HandleFunc("/api/pump/watch", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		var body struct {
+			Q     string `json:"q"`
+			Query string `json:"query"`
+			Mint  string `json:"mint"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "JSON inválido"})
+			return
+		}
+		q := strings.TrimSpace(body.Q)
+		if q == "" {
+			q = strings.TrimSpace(body.Query)
+		}
+		if q == "" {
+			q = strings.TrimSpace(body.Mint)
+		}
+		cand, err := desk.Active().WatchPumpQuery(r.Context(), q)
 		if err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return

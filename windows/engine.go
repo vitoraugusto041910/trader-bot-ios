@@ -292,6 +292,7 @@ func (e *Engine) applyPersistedState(ps PersistedState) {
 		e.dexMeta[tok.Symbol] = c
 		e.ensurePairLocked(tok, c, true)
 	}
+	e.migratePumpWatchLocked()
 	e.dailyProfitTarget = ps.DailyProfitTargetUSD
 	e.profitSmart = true
 	if ps.DailyProfitSmartTrailing != nil {
@@ -934,6 +935,27 @@ func (e *Engine) RunCycle() {
 			continue
 		}
 
+		if tok.Venue == "pump.fun" {
+			stage := "curve"
+			if meta, ok := e.dexMeta[tok.Symbol]; ok && meta.Stage != "" {
+				stage = meta.Stage
+			}
+			if ok, why := pumpProfileAllows(e.profile, stage); !ok {
+				e.mu.Lock()
+				e.counters.Blocked++
+				e.pushFeedLocked("FILTER", "$"+tok.Symbol, why, "BLOQ", "red")
+				e.mu.Unlock()
+				continue
+			}
+			cfg := e.pumpSettings()
+			if e.realModeLocked() && !cfg.RealEnabled {
+				e.mu.Lock()
+				e.counters.Blocked++
+				e.pushFeedLocked("FILTER", "$"+tok.Symbol, "pump.fun Real desligado", "BLOQ", "red")
+				e.mu.Unlock()
+				continue
+			}
+		}
 		if !an.ShouldBuy && !an.ShouldShort {
 			e.mu.Lock()
 			e.counters.Skipped++

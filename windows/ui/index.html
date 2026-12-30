@@ -643,7 +643,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85">v4.14.0</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85">v4.15.0</span>
       <span class="pill-paper" id="modePill">PAPER</span>
     </div>
     <div class="top-right">
@@ -779,9 +779,9 @@
   <section class="chart-card">
     <div id="dexRadar" class="dex-radar">
       <div class="dex-radar-row">
-        <span class="dex-radar-title">Radar DEX Screener · Solana</span>
-        <span id="dexRadarCount" class="dex-radar-count">Radar DEX: 0 moedas ativas</span>
-        <input id="dexSearch" placeholder="Buscar token ou contrato (CA)..." autocomplete="off" spellcheck="false">
+        <span class="dex-radar-title">pump.fun</span>
+        <span id="dexRadarCount" class="dex-radar-count">Cole o mint ou o link</span>
+        <input id="dexSearch" placeholder="Mint ou https://pump.fun/coin/..." autocomplete="off" spellcheck="false">
         <button type="button" id="btnDexWatch">Adicionar</button>
       </div>
     </div>
@@ -1836,14 +1836,11 @@
   function renderDexRadar(st, pair) {
     var radar = $("dexRadar");
     if (!radar) return;
-    var show = st && (st.universe === "memecoins" || st.universe === "all");
+    var show = st && (st.universe === "memecoins" || st.universe === "all" || st.universe === "pump");
     radar.className = "dex-radar" + (show ? " show" : "");
     var meta = $("dexMeta");
     if (!show) { if (meta) meta.className = "dex-meta"; return; }
-    var info = st.dex_radar || {};
-    var n = Number(info.count || 0);
-    var when = info.last_scan_at ? " · atualizado" : "";
-    $("dexRadarCount").textContent = "Radar DEX: " + n + " moedas ativas" + when;
+    $("dexRadarCount").textContent = "Cole o mint ou o link";
     if (!meta) return;
     var isMeme = pair && pair.asset_class !== "forex" && pair.symbol !== "XAUUSD" && pair.group !== "majors";
     if (!isMeme) { meta.className = "dex-meta"; meta.innerHTML = ""; return; }
@@ -1862,12 +1859,14 @@
     var q = ($("dexSearch") && $("dexSearch").value || "").trim();
     if (!q) return;
     try {
-      var out = await api("/api/dex/watch", "POST", { q: q });
+      var out = await api("/api/pump/watch", "POST", { q: q });
       state = out.state || state;
       if (out.token && out.token.symbol) { selectedSymbol = out.token.symbol; userPinnedSymbol = true; }
       $("dexSearch").value = "";
       render();
-      showToast("Radar: " + ((out.token && out.token.symbol) || q) + " adicionado");
+      var tok = out.token || {};
+      var stage = tok.stage === "graduated" ? "graduada" : "curva";
+      showToast("pump.fun: " + (tok.symbol || q) + " · " + stage + " · mcap $" + Math.round(tok.market_cap_usd || 0) + " · curva " + Math.round(tok.curve_pct || 0) + "% · " + (tok.rug_label || "RugCheck"));
     } catch (e) { showToast("Radar: " + e.message); }
   }
   if ($("btnDexWatch")) $("btnDexWatch").addEventListener("click", watchDexToken);
@@ -2073,7 +2072,7 @@
   if ($("btnUpdate")) $("btnUpdate").addEventListener("click", onUpdateClick);
 
   // ---------------- Botão ↻ Atualizar (auto-update do .exe via /api/update/*) ----------------
-  var APP_VERSION = "4.14.0";
+  var APP_VERSION = "4.15.0";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 

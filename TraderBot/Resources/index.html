@@ -706,7 +706,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v4.14.0</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v4.15.0</span>
       <span class="pill-paper" id="modePill">PAPER</span>
     </div>
     <div class="top-right">
@@ -844,9 +844,9 @@
   <section class="chart-card">
     <div id="dexRadar" class="dex-radar">
       <div class="dex-radar-row">
-        <span class="dex-radar-title">Radar DEX Screener · Solana</span>
-        <span id="dexRadarCount" class="dex-radar-count">Radar DEX: 0 moedas ativas</span>
-        <input id="dexSearch" placeholder="Buscar token ou contrato (CA)..." autocomplete="off" spellcheck="false">
+        <span class="dex-radar-title">pump.fun</span>
+        <span id="dexRadarCount" class="dex-radar-count">Cole o mint ou o link</span>
+        <input id="dexSearch" placeholder="Mint ou https://pump.fun/coin/..." autocomplete="off" spellcheck="false">
         <button type="button" id="btnDexWatch">Adicionar</button>
       </div>
     </div>
@@ -1553,6 +1553,17 @@
           if (!E.dynTokens.some(function (t) { return t.mint === p.baseToken.address; })) E.dynTokens.push({ symbol: sym, mint: p.baseToken.address, decimals: 6, pool: p.pairAddress, group: "memecoins", dynamic: true, venue: "pump.fun" });
         }
       });
+      (E.watchedTokens || []).forEach(function (t) {
+        if (!t || t.venue !== "pump.fun") return;
+        if (rows.some(function (r) { return r.symbol === t.symbol; })) return;
+        var meta = E.dexMeta[t.symbol] || {};
+        var stage = t.stage || meta.stage || "curva";
+        var prof = normalizeProfile(profile);
+        var ok = true, why = stage === "curva" ? "curva " + Math.round(meta.curve_pct || 0) + "%" : "graduada";
+        if (stage === "curva" && prof !== "aggressive") { ok = false; why = "curva pump.fun só no Agressivo"; }
+        if (stage === "graduada" && prof === "conservative") { ok = false; why = "Conservador não opera pump.fun"; }
+        rows.push({ symbol: t.symbol, venue: "pump.fun", stage: stage, risk_score: stage === "curva" ? 72 : 48, risk_level: stage === "curva" ? "alto" : "médio", opportunity: 0, potential: 0, ev: 0, picked: ok, status: ok ? "observando" : "filtrado", why: why, url: "https://pump.fun/coin/" + t.mint, market_cap: meta.market_cap_usd || 0 });
+      });
     } catch (ePump) { /* DexScreener pump.fun indisponível neste ciclo */ }
     rescoreRadarRows(rows, profile);
     radarRows = rows;
@@ -1560,7 +1571,11 @@
   }
   function tokensForUniverse(univ) {
     if (univ === "pump") {
-      return (E.dynTokens || []).filter(function (t) { return t.venue === "pump.fun"; });
+      var pumpToks = (E.dynTokens || []).filter(function (t) { return t.venue === "pump.fun"; });
+      (E.watchedTokens || []).forEach(function (t) {
+        if (t && t.venue === "pump.fun" && !pumpToks.some(function (x) { return x.mint === t.mint; })) pumpToks.push(t);
+      });
+      return pumpToks;
     }
     if (univ === "auto" || univ === "all") {
       var seenA = {}, outA = [];
@@ -1768,6 +1783,56 @@
     }
     if (meta.rug_status === "danger") { an.should_buy = false; an.verdict = "EVITAR"; an.reason = "RugCheck marcou risco alto · compra automática bloqueada"; }
     return an;
+  }
+  function parsePumpQueryJS(raw) {
+    var q = String(raw || "").trim();
+    if (!q) throw new Error("cole o mint ou o link da pump.fun");
+    var m = q.match(/pump\.fun\/(?:coin|coins)\/([1-9A-HJ-NP-Za-km-z]{32,48})/i);
+    if (m) q = m[1];
+    if (!/^[1-9A-HJ-NP-Za-km-z]{32,48}$/.test(q)) throw new Error("informe um mint Solana ou um link pump.fun/coin/...");
+    return q;
+  }
+  function migrateWatchedTokens() {
+    (E.watchedTokens || []).forEach(function (t) {
+      if (!t) return;
+      var meta = (E.dexMeta && E.dexMeta[t.symbol]) || {};
+      if (t.venue === "pump.fun" || meta.venue === "pump.fun" || /pump$/i.test(t.mint || "")) {
+        t.venue = "pump.fun";
+        t.stage = t.stage || meta.stage || "curva";
+        if (!E.dynTokens.some(function (d) { return d.mint === t.mint; })) E.dynTokens.push(t);
+      }
+    });
+  }
+  async function watchPumpIOS(query) {
+    var mint = parsePumpQueryJS(query);
+    var resp = await httpGetJSON(DEX_BASE + "/latest/dex/tokens/" + encodeURIComponent(mint), false);
+    var best = null;
+    ((resp && resp.pairs) || []).forEach(function (p) {
+      if (!p || p.chainId !== "solana" || !p.baseToken || p.baseToken.address !== mint) return;
+      if (p.dexId !== "pumpfun" && p.dexId !== "pumpswap") return;
+      if (!best || Number((p.liquidity && p.liquidity.usd) || 0) > Number((best.liquidity && best.liquidity.usd) || 0)) best = p;
+    });
+    if (!best) throw new Error("esse mint não aparece como pump.fun ou PumpSwap");
+    var cand = candFromPair(best);
+    var stage = (best.dexId === "pumpswap" || Number((best.liquidity && best.liquidity.usd) || 0) >= 10000) ? "graduada" : "curva";
+    var curve = Math.min(99, Math.round(Number(best.marketCap || best.fdv || 0) / 690));
+    var rug = await rugSummary(cand.mint);
+    cand.rug_status = rug.level; cand.rug_label = rug.label;
+    cand.venue = "pump.fun"; cand.stage = stage; cand.curve_pct = curve;
+    if (findToken(cand.symbol) && E.pairs[cand.symbol] && E.pairs[cand.symbol].mint !== cand.mint) cand.symbol = cleanSym(cand.symbol + cand.mint.slice(-4), cand.mint);
+    var tok = tokenFromCand(cand);
+    tok.venue = "pump.fun"; tok.stage = stage;
+    E.watchedTokens = (E.watchedTokens || []).filter(function (t) { return t.mint !== cand.mint; });
+    E.watchedTokens.push(tok);
+    E.dynTokens = (E.dynTokens || []).filter(function (t) { return t.mint !== cand.mint; });
+    E.dynTokens.push(tok);
+    E.dexMeta[cand.symbol] = cand;
+    ensureDynPair(cand);
+    E.pairs[cand.symbol].venue = "pump.fun";
+    pushFeed("SCAN", "$" + cand.symbol, "pump.fun: " + stage + " · mcap $" + Math.round(cand.market_cap_usd || 0) + " · curva " + curve + "% · " + (rug.label || "RugCheck"), "OK", "blue");
+    saveState(); changed();
+    cand.note = stage + " · mcap $" + Math.round(cand.market_cap_usd || 0) + " · curva " + curve + "% · " + (rug.label || "RugCheck sem alerta");
+    return cand;
   }
   async function watchDexIOS(query) {
     query = String(query || "").trim();
@@ -3536,6 +3601,7 @@
       if (profitLockedNow()) E.running = false;
       if (Array.isArray(ps.dex_watch)) {
         E.watchedTokens = ps.dex_watch;
+        migrateWatchedTokens();
         E.watchedTokens.forEach(function (t) { if (t && t.symbol && !E.pairs[t.symbol]) E.pairs[t.symbol] = { symbol: t.symbol, mint: t.mint, group: "memecoins", price: 0, dynamic: true, candles: [] }; });
       }
     } catch (e) { /* ignore */ }
@@ -4658,6 +4724,18 @@
         pushFeed("FILTER", "$" + tok.symbol, an.reason, "BLOQ", "red");
         changed(); continue;
       }
+      if (tok.venue === "pump.fun") {
+        var pst = tok.stage || ((E.dexMeta[tok.symbol] || {}).stage) || "curva";
+        var pwhy = "";
+        if (pst === "curva" && normalizeProfile(E.profile) !== "aggressive") pwhy = "curva pump.fun só no Agressivo";
+        if (pst === "graduada" && normalizeProfile(E.profile) === "conservative") pwhy = "Conservador não opera pump.fun";
+        if (viewMode === "real" && !($("pumpReal") && $("pumpReal").checked)) pwhy = "pump.fun Real desligado";
+        if (pwhy) {
+          E.counters.blocked++;
+          pushFeed("FILTER", "$" + tok.symbol, pwhy, "BLOQ", "red");
+          changed(); continue;
+        }
+      }
       if (!an.should_buy && !an.should_short) {
         E.counters.skipped++;
         pushFeed("SKIP", "$" + tok.symbol, "Nota " + an.score + "/100 · " + an.reason, "SKIP", "gray");
@@ -5079,6 +5157,7 @@
     E.cycleCount = slot.cycleCount || 0; E.activeStage = slot.activeStage || "Idle";
     if (slot.pairs) E.pairs = slot.pairs;
     E.watchedTokens = slot.watchedTokens || []; E.dexMeta = slot.dexMeta || {};
+    migrateWatchedTokens();
     E.dailyProfitTarget = Number(slot.dailyProfitTarget || 0); E.profitSmart = slot.profitSmart !== false;
     E.profitLockDay = slot.profitLockDay || ""; E.profitResumeDay = slot.profitResumeDay || "";
     E.profitNotifyDay = slot.profitNotifyDay || ""; E.profitHitPnL = Number(slot.profitHitPnL || 0);
@@ -6159,7 +6238,7 @@
     runCycle();
   });
 
-  var APP_VERSION = "4.14.0";
+  var APP_VERSION = "4.15.0";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 
@@ -6221,12 +6300,11 @@
   function renderDexRadarIOS(st, pair) {
     var radar = $("dexRadar");
     if (!radar) return;
-    var show = st && (st.universe === "memecoins" || st.universe === "all");
+    var show = st && (st.universe === "memecoins" || st.universe === "all" || st.universe === "pump");
     radar.className = "dex-radar" + (show ? " show" : "");
     var meta = $("dexMeta");
     if (!show) { if (meta) meta.className = "dex-meta"; return; }
-    var info = st.dex_radar || {};
-    $("dexRadarCount").textContent = "Radar DEX: " + Number(info.count || 0) + " moedas ativas" + (info.last_scan_at ? " · atualizado" : "");
+    $("dexRadarCount").textContent = "Cole o mint ou o link";
     if (!meta) return;
     var isMeme = pair && pair.symbol !== "XAUUSD" && pair.group !== "majors";
     if (!isMeme && pair) {
@@ -6251,11 +6329,11 @@
     var q = ($("dexSearch") && $("dexSearch").value || "").trim();
     if (!q) return;
     try {
-      var cand = await watchDexIOS(q);
+      var cand = await watchPumpIOS(q);
       selectedSymbol = cand.symbol; userPinnedSymbol = true;
       $("dexSearch").value = "";
       state = Engine.status(); render();
-      showToast("Radar: " + cand.symbol + " adicionado");
+      showToast("pump.fun: " + cand.symbol + " · " + (cand.note || "adicionado"));
     } catch (e) { showToast("Radar: " + e.message); }
   }
   if ($("btnDexWatch")) $("btnDexWatch").addEventListener("click", watchDexClick);
