@@ -19,6 +19,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "4.9.1",
+          "buildVersion": "60",
+          "date": "2026-12-30T11:29:37Z",
+          "localizedDescription": "v4.9.1: a tela do iPhone volta a responder enquanto o ciclo de mercado ainda está rodando.",
+          "downloadURL": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/TraderBot-4.9.1.ipa",
+          "size": 535215,
+          "minOSVersion": "15.0"
+        },
+        {
           "version": "4.9.0",
           "buildVersion": "59",
           "date": "2026-12-30T03:44:45Z",
