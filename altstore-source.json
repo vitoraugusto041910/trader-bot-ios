@@ -19,6 +19,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "4.12.0",
+          "buildVersion": "64",
+          "date": "2026-12-30T15:34:22Z",
+          "localizedDescription": "v4.12.0: o segundo plano do iPhone passa a manter os ciclos do bot e mostra quantos rodaram com a tela bloqueada.",
+          "downloadURL": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/TraderBot-4.12.0.ipa",
+          "size": 544996,
+          "minOSVersion": "15.0"
+        },
+        {
           "version": "4.11.0",
           "buildVersion": "63",
           "date": "2026-12-30T15:18:42Z",
@@ -79,15 +88,6 @@
           "localizedDescription": "v4.8.0: dashboard de lucro e perda por dia, em simulação e real, com diário de trades e diagnóstico dos erros do bot.",
           "downloadURL": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/TraderBot-4.8.0.ipa",
           "size": 529013,
-          "minOSVersion": "15.0"
-        },
-        {
-          "version": "4.7.0",
-          "buildVersion": "55",
-          "date": "2026-12-29T00:06:35Z",
-          "localizedDescription": "v4.7.0: ponte nativa genérica no iPhone e atualização do IPA pelo AltStore.",
-          "downloadURL": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/TraderBot-4.7.0.ipa",
-          "size": 523859,
           "minOSVersion": "15.0"
         }
       ],
