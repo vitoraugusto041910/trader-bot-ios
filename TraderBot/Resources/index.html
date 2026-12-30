@@ -128,6 +128,8 @@
     padding: 7px 8px; display: flex; flex-direction: column; gap: 6px;
   }
   .ctrl-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .ctrl-row.run-row { flex-wrap: nowrap; }
+  .ctrl-row.run-row .btn-main { min-width: 0; white-space: nowrap; }
   .btn-main {
     flex: 1; border: none; border-radius: 8px; padding: 8px 10px;
     font-size: 13px; font-weight: 800; letter-spacing: 0.01em; cursor: pointer;
@@ -485,6 +487,7 @@
     background: #13202e; border: 1px solid #2b425c; color: #e6edf3;
     font-family: var(--mono); font-size: 11px; padding: 7px 12px; border-radius: 8px;
     box-shadow: 0 8px 24px rgba(0,0,0,0.5); opacity: 0; pointer-events: none; transition: opacity 0.2s; z-index: 50;
+    white-space: normal; text-align: center; line-height: 1.35;
   }
   .toast.show { opacity: 1; }
 
@@ -681,7 +684,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v4.12.0</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v4.12.1</span>
       <span class="pill-paper" id="modePill">PAPER</span>
     </div>
     <div class="top-right">
@@ -699,10 +702,9 @@
       <button type="button" class="seg-btn" data-mode="real"><span class="run-dot" id="realRunDot"></span>Real · Capital.com</button>
       <button type="button" class="seg-btn" id="btnDashTab" data-dash="1">Dashboard</button>
     </div>
-    <div class="ctrl-row">
+    <div class="ctrl-row run-row">
       <button id="btnToggle" class="btn-main start">▶ Iniciar bot</button>
       <button type="button" id="btnBgMode" class="btn-bg-mode" aria-pressed="false" title="Manter o bot operando com a tela bloqueada e avisar aberturas/fechamentos por notificação"><span class="bg-dot"></span><span id="btnBgModeLabel">🌙 Segundo plano</span></button>
-      <div id="bgStatus" class="mexc-note">Segundo plano: ainda sem ciclos com a tela bloqueada. Modo de baixo consumo e fechar o app deslizando param o bot.</div>
       <span id="stateBadge" class="state-badge">PAUSADO</span>
     </div>
     <div class="ctrl-row">
@@ -4714,12 +4716,12 @@
 
   function $(id) { return document.getElementById(id); }
 
-  function showToast(msg) {
+  function showToast(msg, ms) {
     var el = $("toast");
     el.textContent = msg;
     el.classList.add("show");
     clearTimeout(el._t);
-    el._t = setTimeout(function () { el.classList.remove("show"); }, 2600);
+    el._t = setTimeout(function () { el.classList.remove("show"); }, ms || 2600);
   }
 
   function fmtPrice(px) {
@@ -5653,7 +5655,7 @@
     runCycle();
   });
 
-  var APP_VERSION = "4.12.0";
+  var APP_VERSION = "4.12.1";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 
@@ -6064,6 +6066,8 @@
   // ---------------- v3.3.0: "🌙 Segundo plano" (somente app iPhone com suporte nativo) ----------------
   var BG_PREF_KEY = "traderbot_bg_mode";
   var bgModeOn = false;
+  var bgLeftForeground = false;
+  var bgCyclesAtLeave = 0;
 
   function bgSupported() {
     try { return window.__TRADERBOT_BG_SUPPORTED === true && Native.has("setBackgroundMode"); } catch (e) { return false; }
@@ -6105,27 +6109,40 @@
       if (p && p.catch) p.catch(function () {});
     } catch (e) { /* o áudio nativo continua sendo a âncora */ }
   }
+  function bgCycleCount() {
+    try { return Number(localStorage.getItem("traderbot_bg_js_cycles") || 0); } catch (e) { return 0; }
+  }
+  function markBgLeftForeground() {
+    if (!bgModeOn || bgLeftForeground) return;
+    bgLeftForeground = true;
+    bgCyclesAtLeave = bgCycleCount();
+  }
   window.__bgTick = function () {
     try {
-      var n = Number(localStorage.getItem("traderbot_bg_js_cycles") || 0) + 1;
+      var n = bgCycleCount() + 1;
       localStorage.setItem("traderbot_bg_js_cycles", String(n));
       localStorage.setItem("traderbot_bg_js_last", String(Math.floor(Date.now() / 1000)));
       if (Engine && Engine.tick) Engine.tick();
     } catch (e) { /* um ciclo de fundo não pode derrubar a tela */ }
   };
   window.__bgReport = function (beats, age, playing) {
-    var line = $("bgStatus");
-    if (!line) return;
-    var jsCycles = Number(localStorage.getItem("traderbot_bg_js_cycles") || 0);
-    var jsLast = Number(localStorage.getItem("traderbot_bg_js_last") || 0);
-    var jsAge = jsLast > 0 ? Math.max(0, Math.floor(Date.now() / 1000) - jsLast) : -1;
-    var y = jsAge >= 0 ? jsAge : Math.round(age);
-    line.textContent = "Segundo plano: " + jsCycles + " ciclos rodaram com a tela bloqueada, último há " + y + "s · batidas nativas " + beats + (playing ? "" : " · áudio parado") + ". Modo de baixo consumo e fechar o app deslizando param o bot.";
+    var wasOn = bgModeOn;
     if (bgModeOn && (!playing || (age >= 0 && age > 45))) {
       bgModeOn = false;
       renderBgButton();
     }
+    var ran = Math.max(0, bgCycleCount() - bgCyclesAtLeave);
+    if (wasOn && (bgLeftForeground || ran > 0)) {
+      var label = ran === 1 ? "ciclo" : "ciclos";
+      showToast("Segundo plano: " + ran + " " + label + " com a tela bloqueada", 3800);
+    }
+    bgLeftForeground = false;
+    bgCyclesAtLeave = bgCycleCount();
   };
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "hidden") markBgLeftForeground();
+  });
+  window.addEventListener("pagehide", markBgLeftForeground);
   window.__traderBotNotifyTrade = function (title, body) {
     try {
       if (!Native.has("notifyTrade")) return;
@@ -6149,8 +6166,8 @@
         bgPrefWrite(on);
         renderBgButton();
         showToast(on
-          ? "🌙 Segundo plano ON · o bot segue operando com a tela bloqueada e avisa por notificação"
-          : "🌙 Segundo plano OFF");
+          ? "🌙 Segundo plano ON · Modo de baixo consumo e fechar o app deslizando param o bot."
+          : "🌙 Segundo plano OFF", on ? 4800 : 2600);
       }).catch(function (e) {
         bgModeOn = false;
         renderBgButton();
