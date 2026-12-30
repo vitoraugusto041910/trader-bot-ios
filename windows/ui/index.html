@@ -621,7 +621,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85">v4.10.0</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85">v4.11.0</span>
       <span class="pill-paper" id="modePill">PAPER</span>
     </div>
     <div class="top-right">
@@ -648,6 +648,7 @@
         <button class="seg-btn" data-univ="majors">Majors</button>
         <button class="seg-btn active" data-univ="all">Todos</button>
         <button class="seg-btn gold-tab" data-univ="forex">Ouro (XAU)</button>
+        <button class="seg-btn" data-univ="pump">pump.fun</button>
       </div>
     </div>
     <div class="ctrl-row">
@@ -747,7 +748,7 @@
         <button type="button" id="btnDexWatch">Adicionar</button>
       </div>
     </div>
-    <div id="oppRadar" class="dex-radar show"><div class="dex-radar-row"><span class="dex-radar-title">Radar de oportunidades</span><button type="button" class="seg-btn radar-chip active" data-venue="">Todas</button><button type="button" class="seg-btn radar-chip" data-venue="capital">Capital</button><button type="button" class="seg-btn radar-chip" data-venue="dex">DEX</button><button type="button" class="seg-btn radar-chip" data-venue="phantom">Phantom</button></div><div id="oppRadarList" class="mexc-note">Aguardando o primeiro ciclo.</div></div>
+    <div id="oppRadar" class="dex-radar show"><div class="dex-radar-row"><span class="dex-radar-title">Radar de oportunidades</span><button type="button" class="seg-btn radar-chip active" data-venue="">Todas</button><button type="button" class="seg-btn radar-chip" data-venue="capital">Capital</button><button type="button" class="seg-btn radar-chip" data-venue="dex">DEX</button><button type="button" class="seg-btn radar-chip" data-venue="phantom">Phantom</button><button type="button" class="seg-btn radar-chip" data-venue="pump.fun">pump.fun</button></div><div id="oppRadarList" class="mexc-note">Aguardando o primeiro ciclo.</div></div>
     <div class="pair-header">
       <div id="pairTabs" class="pair-tabs"></div>
       <div class="pair-price-box">
@@ -811,6 +812,16 @@
         <button type="button" id="btnCapitalClose" class="danger" hidden>Fechar Posição Capital.com</button>
       </div>
       <div id="capitalLog" class="mexc-log">Nenhum evento Capital.com ainda.</div>
+    </div>
+    <div id="pumpCard" class="mexc-card show">
+      <div class="mexc-title">pump.fun</div>
+      <label class="mexc-note"><input id="pumpSim" type="checkbox" checked> Simulação</label>
+      <label class="mexc-note"><input id="pumpReal" type="checkbox"> Real</label>
+      <label class="mexc-note">Máx. SOL pump.fun <input id="pumpMaxSol" type="number" min="0.01" max="0.05" step="0.01" value="0.03"></label>
+      <label class="mexc-note">Máx. posições <input id="pumpMaxPos" type="number" min="1" max="2" value="1"></label>
+      <label class="mexc-note">Idade mínima (min) <input id="pumpAge" type="number" min="10" max="60" value="15"></label>
+      <label class="mexc-note">Slippage (bps) <input id="pumpSlip" type="number" min="50" max="800" value="300"></label>
+      <button type="button" id="btnPumpSave">Salvar pump.fun</button>
     </div>
     <div id="phantomCard" class="mexc-card show">
       <div class="mexc-head">
@@ -1568,6 +1579,16 @@
     catch (e) { showToast(e.message); }
   });
   refreshPhantomWin();
+  if ($("btnPumpSave")) $("btnPumpSave").addEventListener("click", async function () {
+    try {
+      await api("/api/pump", "POST", {
+        sim_enabled: $("pumpSim").checked, real_enabled: $("pumpReal").checked,
+        max_sol: Number($("pumpMaxSol").value), max_positions: Number($("pumpMaxPos").value),
+        min_age_min: Number($("pumpAge").value), slippage_bps: Number($("pumpSlip").value)
+      });
+      showToast("pump.fun salvo");
+    } catch (e) { showToast(e.message); }
+  });
 
   async function poll() {
     try {
@@ -2004,7 +2025,7 @@
   if ($("btnUpdate")) $("btnUpdate").addEventListener("click", onUpdateClick);
 
   // ---------------- Botão ↻ Atualizar (auto-update do .exe via /api/update/*) ----------------
-  var APP_VERSION = "4.10.0";
+  var APP_VERSION = "4.11.0";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 

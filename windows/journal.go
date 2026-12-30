@@ -50,6 +50,7 @@ type JournalEntry struct {
 	ExitReason  string      `json:"exit_reason"`
 	Route       string      `json:"route"`
 	Venue       string      `json:"venue,omitempty"`
+	Stage       string      `json:"stage,omitempty"`
 	RiskLevel   string      `json:"risk_level,omitempty"`
 	MFEPct      float64     `json:"mfe_pct"`
 	MAEPct      float64     `json:"mae_pct"`

@@ -108,8 +108,18 @@ func (e *Engine) priceTokens() []TokenConfig {
 }
 
 func (e *Engine) universeTokensLocked() []TokenConfig {
-	if e.universe == "auto" || e.universe == "all" {
-		return e.radarTokensLocked()
+	if e.universe == "auto" || e.universe == "all" || e.universe == "pump" {
+		toks := e.radarTokensLocked()
+		if e.universe != "pump" {
+			return toks
+		}
+		out := toks[:0]
+		for _, t := range toks {
+			if t.Venue == "pump.fun" {
+				out = append(out, t)
+			}
+		}
+		return out
 	}
 	base := tokensForUniverse(e.universe)
 	if e.universe != "memecoins" && e.universe != "all" {

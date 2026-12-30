@@ -681,7 +681,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v4.10.0</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v4.11.0</span>
       <span class="pill-paper" id="modePill">PAPER</span>
     </div>
     <div class="top-right">
@@ -710,6 +710,7 @@
         <button class="seg-btn" data-univ="majors">Majors</button>
         <button class="seg-btn active" data-univ="all">Todos</button>
         <button class="seg-btn gold-tab" data-univ="forex">Ouro (XAU)</button>
+        <button class="seg-btn" data-univ="pump">pump.fun</button>
       </div>
     </div>
     <div class="ctrl-row">
@@ -809,7 +810,7 @@
         <button type="button" id="btnDexWatch">Adicionar</button>
       </div>
     </div>
-    <div id="oppRadar" class="dex-radar show"><div class="dex-radar-row"><span class="dex-radar-title">Radar de oportunidades</span><button type="button" class="seg-btn radar-chip active" data-venue="">Todas</button><button type="button" class="seg-btn radar-chip" data-venue="capital">Capital</button><button type="button" class="seg-btn radar-chip" data-venue="dex">DEX</button><button type="button" class="seg-btn radar-chip" data-venue="phantom">Phantom</button></div><div id="oppRadarList" class="mexc-note">Aguardando o primeiro ciclo.</div></div>
+    <div id="oppRadar" class="dex-radar show"><div class="dex-radar-row"><span class="dex-radar-title">Radar de oportunidades</span><button type="button" class="seg-btn radar-chip active" data-venue="">Todas</button><button type="button" class="seg-btn radar-chip" data-venue="capital">Capital</button><button type="button" class="seg-btn radar-chip" data-venue="dex">DEX</button><button type="button" class="seg-btn radar-chip" data-venue="phantom">Phantom</button><button type="button" class="seg-btn radar-chip" data-venue="pump.fun">pump.fun</button></div><div id="oppRadarList" class="mexc-note">Aguardando o primeiro ciclo.</div></div>
     <div class="pair-header">
       <div id="pairTabs" class="pair-tabs"></div>
       <div class="pair-price-box">
@@ -874,6 +875,16 @@
         <button type="button" id="btnCapitalClose" class="danger" hidden>Fechar Posição Capital.com</button>
       </div>
       <div id="capitalLog" class="mexc-log">Credenciais ficam no Keychain. A senha nunca é mostrada de novo.</div>
+    </div>
+    <div id="pumpCard" class="mexc-card show">
+      <div class="mexc-title">pump.fun</div>
+      <div class="mexc-note">Simulação ligada por padrão. Real começa desligado. Curva só no Agressivo.</div>
+      <label class="mexc-note"><input id="pumpSim" type="checkbox" checked> Simulação</label>
+      <label class="mexc-note"><input id="pumpReal" type="checkbox"> Real</label>
+      <label class="mexc-note">Máx. SOL pump.fun <input id="pumpMaxSol" type="number" min="0.01" max="0.05" step="0.01" value="0.03"></label>
+      <label class="mexc-note">Máx. posições <input id="pumpMaxPos" type="number" min="1" max="2" value="1"></label>
+      <label class="mexc-note">Idade mínima (min) <input id="pumpAge" type="number" min="10" max="60" value="15"></label>
+      <label class="mexc-note">Slippage (bps) <input id="pumpSlip" type="number" min="50" max="800" value="300"></label>
     </div>
     <div id="phantomCard" class="mexc-card show">
       <div class="mexc-head">
@@ -1422,10 +1433,32 @@
       picked++;
       if (picked > n) { r.picked = false; r.why = "fora do top do perfil"; }
     });
+    try {
+      var pump = await httpGetJSON("https://api.dexscreener.com/latest/dex/search?q=pumpfun", false);
+      ((pump && pump.pairs) || []).forEach(function (p) {
+        if (!p || (p.dexId !== "pumpfun" && p.dexId !== "pumpswap") || !p.baseToken) return;
+        var stage = (p.dexId === "pumpswap" || Number((p.liquidity && p.liquidity.usd) || 0) >= 10000) ? "graduada" : "curva";
+        var ageMin = p.pairCreatedAt ? (Date.now() - Number(p.pairCreatedAt)) / 60000 : 0;
+        var prof = normalizeProfile(profile);
+        var ok = true, why = stage === "curva" ? "curva " + Math.min(99, Math.round(Number(p.marketCap || 0) / 690)) + "%" : "graduada";
+        if (stage === "curva" && prof !== "aggressive") { ok = false; why = "curva pump.fun só no Agressivo"; }
+        if (stage === "graduada" && prof === "conservative") { ok = false; why = "Conservador não opera pump.fun"; }
+        if (ageMin > 0 && ageMin < 15) { ok = false; why = "idade abaixo de 15 min"; }
+        var sym = cleanSym(p.baseToken.symbol, p.baseToken.address);
+        rows.push({ symbol: sym, venue: "pump.fun", stage: stage, risk_score: stage === "curva" ? 72 : 48, risk_level: stage === "curva" ? "alto" : "médio", opportunity: 55, potential: 6, ev: ok ? 1.1 : -0.4, picked: ok, why: why, url: "https://pump.fun/coin/" + p.baseToken.address, market_cap: p.marketCap || p.fdv || 0 });
+        if (typeof E !== "undefined" && E) {
+          E.dynTokens = E.dynTokens || [];
+          if (!E.dynTokens.some(function (t) { return t.mint === p.baseToken.address; })) E.dynTokens.push({ symbol: sym, mint: p.baseToken.address, decimals: 6, pool: p.pairAddress, group: "memecoins", dynamic: true, venue: "pump.fun" });
+        }
+      });
+    } catch (ePump) { /* DexScreener pump.fun indisponível neste ciclo */ }
     radarRows = rows;
     radarAt = Date.now();
   }
   function tokensForUniverse(univ) {
+    if (univ === "pump") {
+      return (E.dynTokens || []).filter(function (t) { return t.venue === "pump.fun"; });
+    }
     if (univ === "auto" || univ === "all") {
       var seenA = {}, outA = [];
       function addA(t) { if (t && !seenA[t.symbol]) { seenA[t.symbol] = true; outA.push(t); } }
@@ -3313,7 +3346,7 @@
       }
       if (validSavedStartingUSD(ps.starting_usd)) E.startingUSD = ps.starting_usd;
       if (typeof ps.cash_usd === "number" && ps.cash_usd >= 0) E.cashUSD = ps.cash_usd;
-      if (ps.universe === "memecoins" || ps.universe === "majors" || ps.universe === "all" || ps.universe === "forex" || ps.universe === "auto") E.universe = ps.universe === "auto" ? "all" : ps.universe;
+      if (ps.universe === "memecoins" || ps.universe === "majors" || ps.universe === "all" || ps.universe === "forex" || ps.universe === "auto" || ps.universe === "pump") E.universe = ps.universe === "auto" ? "all" : ps.universe;
       E.mode = CHART_MODE;
       E.profile = normalizeProfile(ps.profile);
       E.forexLeverage = normalizeForexLeverageSetting(ps.forex_leverage);
@@ -4360,7 +4393,7 @@
   }
 
   function setUniverse(univ) {
-    if (univ !== "memecoins" && univ !== "majors" && univ !== "all" && univ !== "forex" && univ !== "auto") throw new Error("universo inválido: " + univ);
+    if (univ !== "memecoins" && univ !== "majors" && univ !== "all" && univ !== "forex" && univ !== "auto" && univ !== "pump") throw new Error("universo inválido: " + univ);
     E.universe = univ;
     var lbl = univ === "auto" ? "Automático (melhor do perfil)" : (univ === "forex" ? "Ouro (XAUUSD)" : (univ === "majors" ? "Majors (4)" : (univ === "all" ? "Todos (9)" : "Memecoins (6)")));
     pushFeed("SCAN", "PARES", "Universo: " + lbl, "OK", "blue");
@@ -5619,7 +5652,7 @@
     runCycle();
   });
 
-  var APP_VERSION = "4.10.0";
+  var APP_VERSION = "4.11.0";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 
@@ -5668,7 +5701,7 @@
     if (venue) rows = rows.filter(function (r) { return r.venue === venue; });
     if (!rows.length) { box.textContent = "Radar ainda sem candidatos."; return; }
     box.innerHTML = rows.slice(0, 12).map(function (r) {
-      return "<div>" + esc(r.venue || "") + " · " + esc(r.symbol) + " · risco " + esc(r.risk_level || "") + " · potencial " + Number(r.potential || 0).toFixed(1) + "% · EV " + Number(r.ev || 0).toFixed(2) + " · " + (r.picked ? "escolhido" : "recusado") + " · " + esc(r.why || "") + "</div>";
+      return "<div>" + esc(r.venue || "") + (r.stage ? " · " + esc(r.stage) : "") + " · " + esc(r.symbol) + " · risco " + esc(r.risk_level || "") + " · potencial " + Number(r.potential || 0).toFixed(1) + "% · EV " + Number(r.ev || 0).toFixed(2) + (r.market_cap ? " · mcap $" + Number(r.market_cap).toFixed(0) : "") + " · " + (r.picked ? "escolhido" : "recusado") + " · " + esc(r.why || "") + (r.url ? ' · <a href="' + esc(r.url) + '">pump.fun</a>' : "") + "</div>";
     }).join("");
   }
   function renderDexRadarIOS(st, pair) {

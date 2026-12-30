@@ -22,6 +22,7 @@ type Engine struct {
 	mode           string  // "chart" (v3.0 Análise Gráfica)
 	profile        string  // "conservative", "medium", "aggressive"
 	forexLeverage  float64 // v3.2: 0 = Auto (perfil), ou 5/10/20/50/100/1000
+	pumpCfg        PumpSettings
 	solGateOK      bool
 	solGateNote    string
 	cashUSD        float64
@@ -522,7 +523,7 @@ func (e *Engine) SetMode(mode string) error {
 }
 
 func (e *Engine) SetUniverse(univ string) error {
-	if univ != "memecoins" && univ != "majors" && univ != "all" && univ != "forex" && univ != "auto" {
+	if univ != "memecoins" && univ != "majors" && univ != "all" && univ != "forex" && univ != "auto" && univ != "pump" {
 		return fmt.Errorf("universo inválido: %s", univ)
 	}
 	e.mu.Lock()

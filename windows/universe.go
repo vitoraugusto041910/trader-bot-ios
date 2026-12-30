@@ -388,6 +388,7 @@ func (e *Engine) buildRadar(profile string, capitalOK bool, client *CapitalClien
 		e.rememberCapitalSession(client)
 	}
 	e.addPhantomHoldings(&rows, profile)
+	rows = append(rows, e.refreshPumpRadar(profile)...)
 	sort.Slice(rows, func(i, j int) bool { return rows[i].EV > rows[j].EV })
 	limit := profileScanN(profile)
 	picked := 0
@@ -671,7 +672,7 @@ func venueCrowded(e *Engine, tok TokenConfig) bool {
 }
 
 func (e *Engine) radarTokensLocked() []TokenConfig {
-	if e.universe != "auto" && e.universe != "all" {
+	if e.universe != "auto" && e.universe != "all" && e.universe != "pump" {
 		return e.universeTokensLocked()
 	}
 	seen := map[string]bool{}
