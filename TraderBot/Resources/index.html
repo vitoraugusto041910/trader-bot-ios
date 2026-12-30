@@ -4161,6 +4161,14 @@
         pushFeed("FILTER", "$" + tok.symbol, "Cooldown pós-stop ativo (" + remMin + " min restantes)", "BLOQ", "red");
         changed(); continue;
       }
+      var venueNow = isCapitalToken(tok) ? "capital" : "dex";
+      var venueOpen = E.positions.filter(function (p) { return (isCapitalToken(p) || p.asset_class === "forex" || p.symbol === "XAUUSD") ? venueNow === "capital" : venueNow === "dex"; }).length;
+      var venueCap = normalizeProfile(E.profile) === "conservative" ? 1 : 2;
+      if (venueOpen >= venueCap) {
+        E.counters.blocked++;
+        pushFeed("FILTER", "$" + tok.symbol, "limite de posições nesta venue", "BLOQ", "red");
+        changed(); continue;
+      }
       if (E.positions.length >= prof.max_open) {
         E.counters.blocked++;
         pushFeed("FILTER", "$" + tok.symbol, "Nota " + an.score + "/100 · limite de " + prof.max_open + " posição(ões) aberta(s) (" + prof.label + ")", "BLOQ", "red");
