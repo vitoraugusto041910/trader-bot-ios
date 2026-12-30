@@ -9,6 +9,8 @@ type TokenConfig struct {
 	Pool       string `json:"pool"`
 	Group      string `json:"group"`       // "majors", "memecoins", "both", "forex"
 	AssetClass string `json:"asset_class"` // "solana" or "forex"
+	Epic       string `json:"epic,omitempty"`
+	Venue      string `json:"venue,omitempty"`
 }
 
 func (t TokenConfig) IsForex() bool {
@@ -66,36 +68,39 @@ type ChartAnalysis struct {
 }
 
 type Position struct {
-	ID             string  `json:"id"`
-	Symbol         string  `json:"symbol"`
-	Mint           string  `json:"mint"`
-	Decimals       int     `json:"decimals"`
-	Side           string  `json:"side"`        // "LONG" or "SHORT"
-	AssetClass     string  `json:"asset_class"` // "solana" or "forex"
-	Leverage       float64 `json:"leverage"`    // 1.0 for spot, 2/3/5 for Forex CFD
-	NotionalUSD    float64 `json:"notional_usd"`
-	Qty            float64 `json:"qty"`
-	EntryPrice     float64 `json:"entry_price"`
-	CurrentPrice   float64 `json:"current_price"`
-	PeakPrice      float64 `json:"peak_price"` // highest for LONG, lowest for SHORT
-	TroughPrice    float64 `json:"trough_price,omitempty"`
-	EntrySnap      JournalSnap `json:"entry_snap,omitempty"`
-	CostUSD        float64 `json:"cost_usd"`   // margin / cash committed
-	StopLoss       float64 `json:"stop_loss"`
-	TakeProfit     float64 `json:"take_profit"`
-	TrailActPct    float64 `json:"trail_act_pct"`
-	TrailDistPct   float64 `json:"trail_dist_pct"`
-	TrailingActive    bool `json:"trailing_active"`
-	BreakevenLocked   bool `json:"breakeven_locked,omitempty"`
-	ProfitTrailLocked bool `json:"profit_trail_locked,omitempty"`
-	MaxHoldMin     int     `json:"max_hold_min"`
-	OpenedAt       int64   `json:"opened_at"`
-	Strategy       string  `json:"strategy"`
-	Route          string  `json:"route"`
-	Reason         string  `json:"reason"`
-	UnrealizedUSD  float64 `json:"unrealized_usd"`
-	UnrealizedPct  float64 `json:"unrealized_pct"`
-	LiqPrice       float64 `json:"liq_price,omitempty"` // v3.2: preço de liquidação (margem isolada, XAUUSD alavancado)
+	ID                string      `json:"id"`
+	Symbol            string      `json:"symbol"`
+	Mint              string      `json:"mint"`
+	Decimals          int         `json:"decimals"`
+	Side              string      `json:"side"`        // "LONG" or "SHORT"
+	AssetClass        string      `json:"asset_class"` // "solana" or "forex"
+	Leverage          float64     `json:"leverage"`    // 1.0 for spot, 2/3/5 for Forex CFD
+	NotionalUSD       float64     `json:"notional_usd"`
+	Qty               float64     `json:"qty"`
+	EntryPrice        float64     `json:"entry_price"`
+	CurrentPrice      float64     `json:"current_price"`
+	PeakPrice         float64     `json:"peak_price"` // highest for LONG, lowest for SHORT
+	TroughPrice       float64     `json:"trough_price,omitempty"`
+	EntrySnap         JournalSnap `json:"entry_snap,omitempty"`
+	CostUSD           float64     `json:"cost_usd"` // margin / cash committed
+	StopLoss          float64     `json:"stop_loss"`
+	TakeProfit        float64     `json:"take_profit"`
+	TrailActPct       float64     `json:"trail_act_pct"`
+	TrailDistPct      float64     `json:"trail_dist_pct"`
+	TrailingActive    bool        `json:"trailing_active"`
+	BreakevenLocked   bool        `json:"breakeven_locked,omitempty"`
+	ProfitTrailLocked bool        `json:"profit_trail_locked,omitempty"`
+	MaxHoldMin        int         `json:"max_hold_min"`
+	OpenedAt          int64       `json:"opened_at"`
+	Strategy          string      `json:"strategy"`
+	Route             string      `json:"route"`
+	Reason            string      `json:"reason"`
+	Venue             string      `json:"venue,omitempty"`
+	RiskLevel         string      `json:"risk_level,omitempty"`
+	Epic              string      `json:"epic,omitempty"`
+	UnrealizedUSD     float64     `json:"unrealized_usd"`
+	UnrealizedPct     float64     `json:"unrealized_pct"`
+	LiqPrice          float64     `json:"liq_price,omitempty"` // v3.2: preço de liquidação (margem isolada, XAUUSD alavancado)
 }
 
 func (p Position) NormalizedSide() string {
@@ -257,6 +262,7 @@ type StatusResponse struct {
 	Capital                  CapitalStatus  `json:"capital"`
 	RealBroker               string         `json:"real_broker,omitempty"`
 	DexRadar                 DexRadarStatus `json:"dex_radar"`
+	Radar                    []RadarRow     `json:"radar,omitempty"`
 	DailyProfitTargetUSD     float64        `json:"daily_profit_target_usd"`
 	DailyProfitSmartTrailing bool           `json:"daily_profit_smart_trailing"`
 	DailyPnLUSD              float64        `json:"daily_pnl_usd"`

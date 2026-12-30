@@ -49,6 +49,8 @@ type JournalEntry struct {
 	FeeUSD      float64     `json:"fee_usd"`
 	ExitReason  string      `json:"exit_reason"`
 	Route       string      `json:"route"`
+	Venue       string      `json:"venue,omitempty"`
+	RiskLevel   string      `json:"risk_level,omitempty"`
 	MFEPct      float64     `json:"mfe_pct"`
 	MAEPct      float64     `json:"mae_pct"`
 	DurationS   int64       `json:"duration_s"`
@@ -200,7 +202,7 @@ func (e *Engine) appendJournalLocked(tr TradeRecord, pos Position) {
 		Leverage: tr.Leverage, Strategy: tr.Strategy, Profile: e.profile, CostUSD: tr.CostUSD, ProceedsUSD: tr.ProceedsUSD,
 		EntryPrice: tr.EntryPrice, ExitPrice: tr.ExitPrice,
 		OpenedAt: tr.OpenedAt, ClosedAt: tr.ClosedAt, PnLUSD: tr.PnLUSD, PnLPct: tr.PnLPct, FeeUSD: tr.FeeUSD,
-		ExitReason: tr.ExitReason, Route: tr.Route, MFEPct: mfe, MAEPct: mae,
+		ExitReason: tr.ExitReason, Route: tr.Route, Venue: venueOf(pos, tr.Route), RiskLevel: pos.RiskLevel, MFEPct: mfe, MAEPct: mae,
 		DurationS: tr.ClosedAt - tr.OpenedAt, TPPct: tpPct, Entry: pos.EntrySnap,
 	}
 	rows = append(rows, entry)

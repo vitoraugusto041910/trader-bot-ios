@@ -303,20 +303,20 @@ final class TraderBotViewController: UIViewController, WKNavigationDelegate, WKU
             out.merge(try await client.accounts()) { _, new in new }
             return out
         case "market":
-            return try await client.market()
+            return try await client.market(epic: body["epic"] as? String)
         case "candles":
             let tf = (body["tf"] as? String) ?? "15m"
             let limit = Int(CapitalClient.number(body["limit"]) ?? 100)
-            return try await client.candles(tf: tf, limit: limit)
+            return try await client.candles(tf: tf, limit: limit, epic: body["epic"] as? String)
         case "size":
             let price = CapitalClient.number(body["price"]) ?? 0
-            return ["size": try await client.orderSize(price: price)]
+            return ["size": try await client.orderSize(price: price, epic: body["epic"] as? String)]
         case "open":
             let side = (body["side"] as? String) ?? "LONG"
             let size = CapitalClient.number(body["size"]) ?? 0
             let stop = CapitalClient.number(body["stop"]) ?? 0
             let profit = CapitalClient.number(body["profit"]) ?? 0
-            return try await client.openPosition(side: side, size: size, stop: stop, profit: profit)
+            return try await client.openPosition(side: side, size: size, stop: stop, profit: profit, epic: body["epic"] as? String)
         case "stops":
             let deal = (body["deal_id"] as? String) ?? ""
             try await client.updateStops(dealID: deal, stop: CapitalClient.number(body["stop"]) ?? 0, profit: CapitalClient.number(body["profit"]) ?? 0)

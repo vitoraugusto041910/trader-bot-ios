@@ -621,7 +621,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85">v4.8.2</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85">v4.9.0</span>
       <span class="pill-paper" id="modePill">PAPER</span>
     </div>
     <div class="top-right">
@@ -644,9 +644,10 @@
     </div>
     <div class="ctrl-row">
       <div class="seg-group" id="univGroup">
+        <button class="seg-btn active" data-univ="auto">Automático</button>
         <button class="seg-btn" data-univ="memecoins">Memecoins</button>
         <button class="seg-btn" data-univ="majors">Majors</button>
-        <button class="seg-btn active" data-univ="all">Todos</button>
+        <button class="seg-btn" data-univ="all">Todos</button>
         <button class="seg-btn gold-tab" data-univ="forex">Ouro (XAU)</button>
       </div>
     </div>
@@ -747,6 +748,7 @@
         <button type="button" id="btnDexWatch">Adicionar</button>
       </div>
     </div>
+    <div id="oppRadar" class="dex-radar show"><div class="dex-radar-row"><span class="dex-radar-title">Radar de oportunidades</span></div><div id="oppRadarList" class="mexc-note">Aguardando o primeiro ciclo.</div></div>
     <div class="pair-header">
       <div id="pairTabs" class="pair-tabs"></div>
       <div class="pair-price-box">
@@ -1353,6 +1355,7 @@
     }
     $("pairTabs").innerHTML = tabsHtml;
     renderDexRadar(state, activePair);
+    renderOppRadar(state);
 
     var openPosForPair = null;
     if (state.positions && activePair) {
@@ -1744,6 +1747,15 @@
     } catch (e) { showToast("Meta: " + e.message); }
   });
 
+  function renderOppRadar(st) {
+    var box = $("oppRadarList");
+    if (!box) return;
+    var rows = (st && st.radar) || [];
+    if (!rows.length) { box.textContent = "Radar ainda sem candidatos."; return; }
+    box.innerHTML = rows.slice(0, 12).map(function (r) {
+      return "<div>" + esc(r.venue || "") + " · " + esc(r.symbol) + " · risco " + esc(r.risk_level || "") + " · nota " + Number(r.opportunity || 0).toFixed(0) + " · " + (r.picked ? "escolhido" : "recusado") + " · " + esc(r.why || "") + "</div>";
+    }).join("");
+  }
   function renderDexRadar(st, pair) {
     var radar = $("dexRadar");
     if (!radar) return;
@@ -1984,7 +1996,7 @@
   if ($("btnUpdate")) $("btnUpdate").addEventListener("click", onUpdateClick);
 
   // ---------------- Botão ↻ Atualizar (auto-update do .exe via /api/update/*) ----------------
-  var APP_VERSION = "4.8.2";
+  var APP_VERSION = "4.9.0";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 
@@ -2422,7 +2434,7 @@
       var body = rows.length ? "<table class='dash-table'>" + Object.keys(map).sort(function (a, b) { return map[a].pnl - map[b].pnl; }).map(function (k) { return "<tr><td>" + esc(k) + "</td><td>" + map[k].n + "</td><td>$" + map[k].pnl.toFixed(2) + "</td></tr>"; }).join("") + "</table>" : "<div class='mexc-note'>Sem dados</div>";
       return "<div class='mexc-note'><b>" + title + "</b>" + body + "</div>";
     }
-    $("dashBreaks").innerHTML = group("Por símbolo", function (r) { return r.symbol; }) + group("Por saída", function (r) { return r.exit_reason; }) + group("Por estratégia", function (r) { return r.strategy; }) + group("Por hora", function (r) { return new Date((r.closed_at || 0) * 1000).getHours() + "h"; }) + group("Por dia da semana", function (r) { return ["dom","seg","ter","qua","qui","sex","sáb"][new Date((r.closed_at || 0) * 1000).getDay()]; }) + group("Por lado", function (r) { return r.side; });
+    $("dashBreaks").innerHTML = group("Por símbolo", function (r) { return r.symbol; }) + group("Por saída", function (r) { return r.exit_reason; }) + group("Por estratégia", function (r) { return r.strategy; }) + group("Por hora", function (r) { return new Date((r.closed_at || 0) * 1000).getHours() + "h"; }) + group("Por dia da semana", function (r) { return ["dom","seg","ter","qua","qui","sex","sáb"][new Date((r.closed_at || 0) * 1000).getDay()]; }) + group("Por lado", function (r) { return r.side; }) + group("Por venue", function (r) { return r.venue; }) + group("Por risco", function (r) { return r.risk_level; });
     if (rows.length < 5) $("dashDiag").textContent = "Poucos dados ainda.";
     else {
       var notes = [];
@@ -2470,10 +2482,11 @@
       entry_score: hasSnap ? (en.score || "") : "", entry_verdict: hasSnap ? (en.verdict || "") : "", entry_reason: hasSnap ? (en.reason || "") : "",
       entry_rsi_15m: hasSnap ? (en.rsi_15m || "") : "", entry_ema_dist_atr: hasSnap ? (en.ema_dist_atr || "") : "",
       entry_atr_pct: hasSnap ? (en.atr_pct || "") : "", entry_spread_pct: hasSnap ? (en.spread_pct || "") : "",
-      entry_trend_1h: hasSnap ? (en.trend_1h || "") : "", entry_vol_ratio: hasSnap ? (en.vol_ratio || "") : "", entry_setup: hasSnap ? (en.setup || "") : ""
+      entry_trend_1h: hasSnap ? (en.trend_1h || "") : "", entry_vol_ratio: hasSnap ? (en.vol_ratio || "") : "", entry_setup: hasSnap ? (en.setup || "") : "",
+      venue: r.venue || "", risk_level: r.risk_level || ""
     };
   }
-  var JOURNAL_CSV_COLS = ["id","book","symbol","side","asset_class","leverage","strategy","profile","opened_at","opened_at_unix","closed_at","closed_at_unix","duration_min","entry_price","exit_price","cost_usd","proceeds_usd","pnl_usd","pnl_pct","fee_usd","exit_reason","route","mfe_pct","mfe_usd","mae_pct","mae_usd","entry_score","entry_verdict","entry_reason","entry_rsi_15m","entry_ema_dist_atr","entry_atr_pct","entry_spread_pct","entry_trend_1h","entry_vol_ratio","entry_setup"];
+  var JOURNAL_CSV_COLS = ["id","book","symbol","side","asset_class","leverage","strategy","profile","opened_at","opened_at_unix","closed_at","closed_at_unix","duration_min","entry_price","exit_price","cost_usd","proceeds_usd","pnl_usd","pnl_pct","fee_usd","exit_reason","route","mfe_pct","mfe_usd","mae_pct","mae_usd","entry_score","entry_verdict","entry_reason","entry_rsi_15m","entry_ema_dist_atr","entry_atr_pct","entry_spread_pct","entry_trend_1h","entry_vol_ratio","entry_setup","venue","risk_level"];
   async function exportJournal(kind) {
     await loadDashJournal();
     var rows = dashRows().map(journalExportRow);

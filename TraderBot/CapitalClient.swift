@@ -141,8 +141,8 @@ final class CapitalClient {
         ]
     }
 
-    func market() async throws -> [String: Any] {
-        let symbol = currentEpic()
+    func market(epic requested: String? = nil) async throws -> [String: Any] {
+        let symbol = resolvedEpic(requested)
         let (raw, code) = try await authorized(method: "GET", path: "/api/v1/markets/\(symbol)", body: nil)
         if code < 200 || code >= 300 {
             throw capError("mercado \(symbol) HTTP \(code): \(apiError(raw))")
@@ -174,8 +174,8 @@ final class CapitalClient {
         ]
     }
 
-    func candles(tf: String, limit: Int) async throws -> [[String: Any]] {
-        let symbol = currentEpic()
+    func candles(tf: String, limit: Int, epic requested: String? = nil) async throws -> [[String: Any]] {
+        let symbol = resolvedEpic(requested)
         let resolution: String
         switch tf {
         case "5m": resolution = "MINUTE_5"
@@ -220,14 +220,14 @@ final class CapitalClient {
         return out
     }
 
-    func openPosition(side: String, size: Double, stop: Double, profit: Double) async throws -> [String: Any] {
+    func openPosition(side: String, size: Double, stop: Double, profit: Double, epic requested: String? = nil) async throws -> [String: Any] {
         if !(stop > 0) || !(profit > 0) {
             throw capError("ordem recusada: stop e alvo precisam ir no servidor da Capital.com")
         }
         if !(size > 0) { throw capError("tamanho da ordem inválido") }
         let dir = (side.uppercased() == "SHORT" || side.uppercased() == "SELL") ? "SELL" : "BUY"
         let payload: [String: Any] = [
-            "epic": currentEpic(),
+            "epic": resolvedEpic(requested),
             "direction": dir,
             "size": size,
             "stopLevel": stop,
@@ -322,9 +322,9 @@ final class CapitalClient {
         }
     }
 
-    func orderSize(price: Double) async throws -> Double {
+    func orderSize(price: Double, epic requested: String? = nil) async throws -> Double {
         let account = try await accounts()
-        let mkt = try await market()
+        let mkt = try await market(epic: requested)
         let balance = Self.number(account["available"]) ?? Self.number(account["equity"]) ?? 0
         let leverage = Self.number(mkt["leverage"]) ?? 1
         let minDeal = Self.number(mkt["min_deal_size"]) ?? 0.01
@@ -414,6 +414,12 @@ final class CapitalClient {
     private func currentEpic() -> String {
         lock.lock(); defer { lock.unlock() }
         return epic.isEmpty ? "GOLD" : epic
+    }
+
+    private func resolvedEpic(_ requested: String?) -> String {
+        let trimmed = (requested ?? "").trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        if !trimmed.isEmpty { return trimmed }
+        return currentEpic()
     }
 
     // MARK: - Keychain

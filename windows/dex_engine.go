@@ -45,6 +45,11 @@ func (e *Engine) lookupTokenLocked(sym string) (TokenConfig, bool) {
 	if tok, ok := findToken(sym); ok {
 		return tok, true
 	}
+	for _, spec := range capitalWatchlist {
+		if spec.Symbol == sym || spec.Epic == sym {
+			return capitalToken(spec), true
+		}
+	}
 	for _, t := range e.dynTokens {
 		if t.Symbol == sym {
 			return t, true
@@ -96,10 +101,16 @@ func (e *Engine) priceTokens() []TokenConfig {
 	for _, t := range e.watchedTokens {
 		add(t)
 	}
+	for _, spec := range capitalWatchlist {
+		add(capitalToken(spec))
+	}
 	return out
 }
 
 func (e *Engine) universeTokensLocked() []TokenConfig {
+	if e.universe == "auto" {
+		return e.radarTokensLocked()
+	}
 	base := tokensForUniverse(e.universe)
 	if e.universe != "memecoins" && e.universe != "all" {
 		// Ainda assim mantém na lista qualquer memecoin dinâmica com posição aberta.

@@ -15,7 +15,7 @@ import (
 )
 
 // AppVersion é a versão deste executável. Comparada com version.json no GitHub pelo botão "↻ Atualizar".
-const AppVersion = "4.8.2"
+const AppVersion = "4.9.0"
 
 const (
 	updateManifestURL  = "https://raw.githubusercontent.com/vitoraugusto041910/trader-bot-ios/main/version.json"

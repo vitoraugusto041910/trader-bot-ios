@@ -41,6 +41,9 @@ func (e *Engine) phantomOpen(tok TokenConfig, strategy, reason string, slPct, tp
 		decimals = 6
 	}
 	qty := outRaw / pow10(decimals)
+	if raw, balErr := phantomWallet.tokenRawAmount(tok.Mint); balErr == nil && raw > 0 {
+		qty = float64(raw) / pow10(decimals)
+	}
 	px := fallbackSpot
 	if qty > 0 && fallbackSpot <= 0 {
 		px = 0
