@@ -681,7 +681,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v4.11.0</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v4.12.0</span>
       <span class="pill-paper" id="modePill">PAPER</span>
     </div>
     <div class="top-right">
@@ -702,6 +702,7 @@
     <div class="ctrl-row">
       <button id="btnToggle" class="btn-main start">▶ Iniciar bot</button>
       <button type="button" id="btnBgMode" class="btn-bg-mode" aria-pressed="false" title="Manter o bot operando com a tela bloqueada e avisar aberturas/fechamentos por notificação"><span class="bg-dot"></span><span id="btnBgModeLabel">🌙 Segundo plano</span></button>
+      <div id="bgStatus" class="mexc-note">Segundo plano: ainda sem ciclos com a tela bloqueada. Modo de baixo consumo e fechar o app deslizando param o bot.</div>
       <span id="stateBadge" class="state-badge">PAUSADO</span>
     </div>
     <div class="ctrl-row">
@@ -5652,7 +5653,7 @@
     runCycle();
   });
 
-  var APP_VERSION = "4.11.0";
+  var APP_VERSION = "4.12.0";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 
@@ -6084,9 +6085,47 @@
   function applyBgMode(on, userInitiated) {
     return Native.call("setBackgroundMode", { enabled: !!on, userInitiated: !!userInitiated }, 8000).then(function (r) {
       if (r && r.error) throw new Error(String(r.error));
-      return !!(r && r.enabled);
+      if (on && r && r.playing === false) throw new Error("o áudio de segundo plano não está tocando");
+      return !!(r && r.enabled && r.playing !== false);
     });
   }
+  function startBgAudioInPage() {
+    try {
+      var el = document.getElementById("bgAudio");
+      if (!el) {
+        el = document.createElement("audio");
+        el.id = "bgAudio";
+        el.loop = true;
+        el.setAttribute("playsinline", "true");
+        el.volume = 0.01;
+        el.src = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=";
+        document.body.appendChild(el);
+      }
+      var p = el.play();
+      if (p && p.catch) p.catch(function () {});
+    } catch (e) { /* o áudio nativo continua sendo a âncora */ }
+  }
+  window.__bgTick = function () {
+    try {
+      var n = Number(localStorage.getItem("traderbot_bg_js_cycles") || 0) + 1;
+      localStorage.setItem("traderbot_bg_js_cycles", String(n));
+      localStorage.setItem("traderbot_bg_js_last", String(Math.floor(Date.now() / 1000)));
+      if (Engine && Engine.tick) Engine.tick();
+    } catch (e) { /* um ciclo de fundo não pode derrubar a tela */ }
+  };
+  window.__bgReport = function (beats, age, playing) {
+    var line = $("bgStatus");
+    if (!line) return;
+    var jsCycles = Number(localStorage.getItem("traderbot_bg_js_cycles") || 0);
+    var jsLast = Number(localStorage.getItem("traderbot_bg_js_last") || 0);
+    var jsAge = jsLast > 0 ? Math.max(0, Math.floor(Date.now() / 1000) - jsLast) : -1;
+    var y = jsAge >= 0 ? jsAge : Math.round(age);
+    line.textContent = "Segundo plano: " + jsCycles + " ciclos rodaram com a tela bloqueada, último há " + y + "s · batidas nativas " + beats + (playing ? "" : " · áudio parado") + ". Modo de baixo consumo e fechar o app deslizando param o bot.";
+    if (bgModeOn && (!playing || (age >= 0 && age > 45))) {
+      bgModeOn = false;
+      renderBgButton();
+    }
+  };
   window.__traderBotNotifyTrade = function (title, body) {
     try {
       if (!Native.has("notifyTrade")) return;
@@ -6104,6 +6143,7 @@
         return;
       }
       var want = !bgModeOn;
+      if (want) startBgAudioInPage();
       applyBgMode(want, true).then(function (on) {
         bgModeOn = on;
         bgPrefWrite(on);

@@ -5,8 +5,9 @@ import UIKit
 
 /// v3.3.0 — Modo "🌙 Segundo plano" (iPhone).
 ///
-/// Mantém o app vivo com a tela bloqueada tocando um áudio SILENCIOSO gerado em memória
-/// (WAV de 1 s, 8 kHz, mono, 16-bit, só zeros ≈ 16 KB), em loop, com volume 0.
+/// Mantém o app vivo com a tela bloqueada tocando um ruído quase inaudível (−60 dB)
+/// gerado em memória. Amostras zeradas com volume 0 podem ser tratadas pelo iOS como
+/// "não está tocando", e aí o processo é suspenso.
 /// A sessão de áudio usa .playback + .mixWithOthers, então não interrompe música/vídeo
 /// de outros apps. NÃO usa MPNowPlayingInfoCenter nem MPRemoteCommandCenter, portanto
 /// nenhum player aparece na tela bloqueada / Central de Controle.
@@ -23,6 +24,12 @@ final class BackgroundKeeper: NSObject, UNUserNotificationCenterDelegate {
     private(set) var isEnabled = false
     private var observersInstalled = false
     private var delegateInstalled = false
+    private var heartbeat: DispatchSourceTimer?
+    private var bgTask: UIBackgroundTaskIdentifier = .invalid
+    /// Chamado a cada batida nativa para o WebView rodar um ciclo mesmo com o JS suspenso.
+    var onHeartbeat: (() -> Void)?
+    private let beatKey = "trader_bot_bg_beats_v1"
+    private let beatCountKey = "trader_bot_bg_beat_count_v1"
 
     private override init() {
         super.init()
@@ -115,14 +122,82 @@ final class BackgroundKeeper: NSObject, UNUserNotificationCenterDelegate {
         if error != nil {
             isEnabled = false
             UserDefaults.standard.set(false, forKey: enabledKey)
+            return error
         }
-        return error
+        if player?.isPlaying != true {
+            isEnabled = false
+            UserDefaults.standard.set(false, forKey: enabledKey)
+            return "O áudio de segundo plano não começou a tocar"
+        }
+        UserDefaults.standard.set(0, forKey: beatCountKey)
+        UserDefaults.standard.set([Double](), forKey: beatKey)
+        startHeartbeat()
+        return nil
+    }
+
+    func audioPlaying() -> Bool {
+        return player?.isPlaying == true
+    }
+
+    func heartbeatSummary() -> [String: Any] {
+        let beats = UserDefaults.standard.array(forKey: beatKey) as? [Double] ?? []
+        let last = beats.last ?? 0
+        let age = last > 0 ? max(0, Date().timeIntervalSince1970 - last) : -1
+        return [
+            "playing": audioPlaying(),
+            "beats": UserDefaults.standard.integer(forKey: beatCountKey),
+            "last_age_s": age,
+            "low_power": ProcessInfo.processInfo.isLowPowerModeEnabled
+        ]
+    }
+
+    private func startHeartbeat() {
+        heartbeat?.cancel()
+        let timer = DispatchSource.makeTimerSource(queue: DispatchQueue.main)
+        timer.schedule(deadline: .now() + 12, repeating: 12)
+        timer.setEventHandler { [weak self] in
+            self?.pulse()
+        }
+        heartbeat = timer
+        timer.resume()
+        pulse()
+    }
+
+    private func pulse() {
+        guard isEnabled else { return }
+        if player?.isPlaying != true {
+            _ = activateAndPlay()
+        }
+        var beats = UserDefaults.standard.array(forKey: beatKey) as? [Double] ?? []
+        beats.append(Date().timeIntervalSince1970)
+        if beats.count > 40 { beats.removeFirst(beats.count - 40) }
+        UserDefaults.standard.set(beats, forKey: beatKey)
+        let total = UserDefaults.standard.integer(forKey: beatCountKey) + 1
+        UserDefaults.standard.set(total, forKey: beatCountKey)
+        if bgTask == .invalid {
+            bgTask = UIApplication.shared.beginBackgroundTask(withName: "traderbot-bg-tick") { [weak self] in
+                self?.endBgTask()
+            }
+        }
+        onHeartbeat?()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
+            self?.endBgTask()
+        }
+    }
+
+    private func endBgTask() {
+        guard bgTask != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(bgTask)
+        bgTask = .invalid
     }
 
     /// Desliga o modo segundo plano e libera a sessão de áudio.
     func stop() {
         isEnabled = false
         UserDefaults.standard.set(false, forKey: enabledKey)
+        heartbeat?.cancel()
+        heartbeat = nil
+        endBgTask()
         player?.stop()
         player = nil
         do {
@@ -145,7 +220,7 @@ final class BackgroundKeeper: NSObject, UNUserNotificationCenterDelegate {
             do {
                 let p = try AVAudioPlayer(data: BackgroundKeeper.silentWAVData())
                 p.numberOfLoops = -1
-                p.volume = 0.0
+                p.volume = 1.0
                 p.prepareToPlay()
                 player = p
             } catch {
@@ -153,7 +228,7 @@ final class BackgroundKeeper: NSObject, UNUserNotificationCenterDelegate {
             }
         }
         guard let p = player else { return "Áudio silencioso indisponível" }
-        p.volume = 0.0
+        p.volume = 1.0
         p.numberOfLoops = -1
         if !p.isPlaying && !p.play() {
             return "Não foi possível iniciar o áudio silencioso"
@@ -210,7 +285,7 @@ final class BackgroundKeeper: NSObject, UNUserNotificationCenterDelegate {
 
     // MARK: - WAV silencioso em memória
 
-    /// Gera um WAV PCM de 1 segundo, 8000 Hz, mono, 16-bit, com todas as amostras = 0 (44 + 16000 bytes).
+    /// WAV PCM de 1 segundo, 8000 Hz, mono, 16-bit, com ruído perto de −60 dB.
     static func silentWAVData() -> Data {
         let sampleRate: UInt32 = 8000
         let channels: UInt16 = 1
@@ -244,7 +319,14 @@ final class BackgroundKeeper: NSObject, UNUserNotificationCenterDelegate {
         u16(bitsPerSample)
         ascii("data")
         u32(dataSize)
-        data.append(Data(count: Int(dataSize)))    // zeros = silêncio
+        var seed: UInt32 = 0xA341316C
+        let samples = Int(dataSize / 2)
+        for _ in 0..<samples {
+            seed = seed &* 1664525 &+ 1013904223
+            // amplitude ~33/32767 ≈ −60 dB
+            let sample = Int16(Int(seed % 67) - 33)
+            u16(UInt16(bitPattern: sample))
+        }
         return data
     }
 

@@ -68,6 +68,7 @@ final class TraderBotViewController: UIViewController, WKNavigationDelegate, WKU
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
         config.allowsInlineMediaPlayback = true
+        config.mediaTypesRequiringUserActionForPlayback = []
         let ucc = WKUserContentController()
         ucc.add(WeakScriptMessageHandler(self), name: "nativeFetch")
         ucc.add(WeakScriptMessageHandler(self), name: "nativeStore")
@@ -167,6 +168,12 @@ final class TraderBotViewController: UIViewController, WKNavigationDelegate, WKU
     func notifyAppResumed() {
         DispatchQueue.main.async { [weak self] in
             self?.webView.evaluateJavaScript("window.__onAppResume && window.__onAppResume();", completionHandler: nil)
+            let summary = BackgroundKeeper.shared.heartbeatSummary()
+            let beats = summary["beats"] as? Int ?? 0
+            let age = summary["last_age_s"] as? Double ?? -1
+            let playing = (summary["playing"] as? Bool) == true
+            let js = "window.__bgReport && window.__bgReport(\(beats), \(age), \(playing ? "true" : "false"));"
+            self?.webView.evaluateJavaScript(js, completionHandler: nil)
         }
     }
 
@@ -416,16 +423,26 @@ final class TraderBotViewController: UIViewController, WKNavigationDelegate, WKU
             guard let self = self else { return }
             var err: String? = nil
             if enabled {
+                BackgroundKeeper.shared.onHeartbeat = { [weak self] in
+                    self?.webView.evaluateJavaScript("window.__bgTick && window.__bgTick();", completionHandler: nil)
+                }
                 err = BackgroundKeeper.shared.start()
+                if err == nil && !BackgroundKeeper.shared.audioPlaying() {
+                    err = "O áudio de segundo plano não está tocando"
+                    BackgroundKeeper.shared.stop()
+                }
                 if err == nil && userInitiated {
                     BackgroundKeeper.shared.requestNotificationAuthorization()
                 }
             } else {
                 BackgroundKeeper.shared.stop()
             }
-            let nowOn = enabled && err == nil
+            let nowOn = enabled && err == nil && BackgroundKeeper.shared.audioPlaying()
             if let id = id {
-                self.resolve(id: id, ok: true, value: ["enabled": nowOn, "error": err as Any? ?? NSNull()])
+                var payload = BackgroundKeeper.shared.heartbeatSummary()
+                payload["enabled"] = nowOn
+                payload["error"] = err as Any? ?? NSNull()
+                self.resolve(id: id, ok: true, value: payload)
             }
             self.notifyBgModeChanged(enabled: nowOn, error: err)
         }
