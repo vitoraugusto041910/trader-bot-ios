@@ -541,6 +541,8 @@
     display: flex; align-items: center; justify-content: center; padding: 16px;
   }
   .modal-backdrop[hidden] { display: none; }
+  #errBanner { display: none; position: fixed; left: 8px; right: 8px; bottom: 8px; z-index: 90; background: #7f1d1d; color: #fff; border-radius: 8px; padding: 8px 10px; font-size: 12px; }
+  #errBanner.show { display: block; }
   .modal-card {
     width: 100%; max-width: 340px; background: #0d141c; border: 1px solid #243244;
     border-radius: 12px; padding: 14px; box-shadow: 0 18px 48px rgba(0,0,0,0.6);
@@ -679,7 +681,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v4.9.0</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v4.9.1</span>
       <span class="pill-paper" id="modePill">PAPER</span>
     </div>
     <div class="top-right">
@@ -690,6 +692,7 @@
   </header>
 
 
+  <div id="errBanner" role="alert"></div>
   <section class="controls" id="modeBar">
     <div class="ctrl-row mode-row" id="tradeModeGroup">
       <button type="button" class="seg-btn active" data-mode="paper"><span class="run-dot" id="simRunDot"></span>Simulação</button>
@@ -1367,7 +1370,10 @@
         var spec = CAPITAL_WATCH[i];
         var gateC = profileAllowsJS(profile, "capital", spec.kind, 20000000, 9000, true);
         try {
-          var mkt = await capitalCall("market", { epic: spec.epic });
+          var mkt = await Promise.race([
+            capitalCall("market", { epic: spec.epic }),
+            new Promise(function (_, reject) { setTimeout(function () { reject(new Error("Capital.com demorou")); }, 4000); })
+          ]);
           if (capitalEpicOK === null) capitalEpicOK = !mkt.epic || String(mkt.epic).toUpperCase() === spec.epic || spec.epic === "GOLD";
           if (spec.epic !== "GOLD" && mkt.epic && String(mkt.epic).toUpperCase() !== spec.epic) {
             capitalEpicOK = false;
@@ -4055,7 +4061,7 @@
     }
     setStage("Scout");
     await refreshDexRadar(false);
-    await refreshOpportunityRadar(false);
+    refreshOpportunityRadar(false).catch(function () {});
     await refreshNewsCalendar(false);
     var prices;
     try { prices = await getPrices(trackedTokens()); }
@@ -4541,7 +4547,17 @@
       newsMode: "shield"
     };
   }
+  function userTakeover() {
+    if (!swappingMode) return;
+    tickGen++;
+    slots[viewMode] = captureSlot();
+    viewMode = uiViewMode;
+    if (slots[viewMode]) applySlot(slots[viewMode]);
+    swappingMode = false;
+    tickBothBusy = false;
+  }
   function switchViewMode(mode) {
+    userTakeover();
     mode = mode === "real" ? "real" : "paper";
     uiViewMode = mode;
     if (swappingMode) { saveState(); return; }
@@ -4567,26 +4583,39 @@
       else await refreshMarketOnly();
     }
   }
+  var tickGen = 0;
+  function withTickTimeout(promise, ms) {
+    return Promise.race([
+      promise,
+      new Promise(function (_, reject) { setTimeout(function () { reject(new Error("ciclo excedeu o tempo")); }, ms); })
+    ]);
+  }
   async function tickBoth(full) {
     if (tickBothBusy) return;
     tickBothBusy = true;
     swappingMode = true;
+    var gen = ++tickGen;
     try {
       showEngineSlot(uiViewMode);
-      await runModeTick(full);
+      await withTickTimeout(runModeTick(full), full ? 20000 : 12000);
+      if (gen !== tickGen) return;
       slots[viewMode] = captureSlot();
       var other = uiViewMode === "paper" ? "real" : "paper";
       if (!slots[other] && other === "real") slots[other] = freshRealSlot();
       if (slots[other]) {
         showEngineSlot(other);
-        await runModeTick(full);
+        await withTickTimeout(runModeTick(full), full ? 20000 : 12000);
+        if (gen !== tickGen) return;
         slots[other] = captureSlot();
       }
-    } finally {
-      showEngineSlot(uiViewMode);
-      swappingMode = false;
-      tickBothBusy = false;
-      saveState(); changed();
+    } catch (e) { /* um ciclo lento não pode travar a tela */ }
+    finally {
+      if (gen === tickGen) {
+        showEngineSlot(uiViewMode);
+        swappingMode = false;
+        tickBothBusy = false;
+        saveState(); changed();
+      }
     }
   }
 
@@ -5249,6 +5278,7 @@
   $("univGroup").addEventListener("click", function (ev) {
     var b = ev.target.closest("button[data-univ]");
     if (!b) return;
+    if (typeof userTakeover === "function") userTakeover();
     userPinnedSymbol = false;
     Engine.setUniverse(b.getAttribute("data-univ"));
     render();
@@ -5258,6 +5288,7 @@
   $("profileGroup").addEventListener("click", function (ev) {
     var b = ev.target.closest("button[data-profile]");
     if (!b) return;
+    if (typeof userTakeover === "function") userTakeover();
     try {
       Engine.setProfile(b.getAttribute("data-profile"));
       render();
@@ -5272,6 +5303,7 @@
     $("leverageGroup").addEventListener("click", async function (ev) {
       var btn = ev.target.closest ? ev.target.closest("button[data-lev]") : null;
       if (!btn || busy) return;
+      if (typeof userTakeover === "function") userTakeover();
       var lv = Number(btn.getAttribute("data-lev"));
       busy = true;
       try {
@@ -5559,7 +5591,7 @@
     runCycle();
   });
 
-  var APP_VERSION = "4.9.0";
+  var APP_VERSION = "4.9.1";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 
@@ -5869,6 +5901,7 @@
   if ($("tradeModeGroup")) $("tradeModeGroup").addEventListener("click", async function (ev) {
     var btn = ev.target.closest ? ev.target.closest("button[data-mode]") : null;
     if (!btn) return;
+    if (typeof userTakeover === "function") userTakeover();
     if (typeof setDashOpen === "function") setDashOpen(false);
     var mode = btn.getAttribute("data-mode");
     var backend = location.protocol === "http:" || location.protocol === "https:";
@@ -6300,6 +6333,7 @@
   }
   function bindDashboard() {
     if ($("btnDashTab")) $("btnDashTab").addEventListener("click", function () {
+      if (typeof userTakeover === "function") userTakeover();
       var mode = (typeof uiViewMode === "string" && uiViewMode) ? uiViewMode : "paper";
       dashBook = mode === "real" ? "real" : "paper";
       if ($("dashBook")) $("dashBook").querySelectorAll("button").forEach(function (x) { x.className = "seg-btn" + (x.getAttribute("data-book") === dashBook ? " active" : ""); });
@@ -6332,9 +6366,28 @@
     if ($("btnDashJson")) $("btnDashJson").addEventListener("click", function () { exportJournal("json"); });
   }
 
+  function showErrBanner(msg) {
+    var el = $("errBanner");
+    if (!el) return;
+    el.textContent = String(msg || "erro");
+    el.className = "show";
+    el.onclick = function () { el.className = ""; };
+  }
+  function ignorableErr(msg) {
+    return /access control|Failed to load|CORS|faireconomy|Load failed/i.test(String(msg || ""));
+  }
+  window.onerror = function (msg) { if (!ignorableErr(msg)) showErrBanner(msg); };
+  window.addEventListener("unhandledrejection", function (ev) {
+    var reason = ev && ev.reason;
+    var msg = reason && reason.message ? reason.message : reason;
+    if (!ignorableErr(msg)) showErrBanner(msg);
+  });
+  function safeBind(name, fn) {
+    try { fn(); } catch (e) { showErrBanner(name + ": " + (e && e.message ? e.message : e)); }
+  }
   async function boot() {
-    bindPhantomCard();
-    bindDashboard();
+    safeBind("phantom", bindPhantomCard);
+    safeBind("dashboard", bindDashboard);
     if (Engine.loadJournal) await Engine.loadJournal();
     await Engine.loadState();
     window.__onAppResume = function () {
