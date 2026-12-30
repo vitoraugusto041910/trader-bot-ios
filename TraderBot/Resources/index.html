@@ -238,6 +238,18 @@
   .dex-radar.show { display: block; }
   .dex-radar-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .dex-radar-title { font-family: var(--mono); font-size: 10px; font-weight: 800; color: #e0f2fe; }
+  .opp-list { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; max-height: 280px; overflow: auto; }
+  .opp-card { border: 1px solid rgba(148,163,184,.18); border-radius: 8px; padding: 6px 7px; background: rgba(2,6,23,.35); }
+  .opp-top { display: flex; align-items: center; gap: 6px; }
+  .opp-sym { font-family: var(--mono); font-size: 12px; font-weight: 800; color: #f8fafc; }
+  .opp-chip, .opp-risk, .opp-status { font-family: var(--mono); font-size: 9px; font-weight: 800; padding: 1px 6px; border-radius: 999px; }
+  .opp-chip { color: #bae6fd; background: rgba(56,189,248,.14); }
+  .opp-risk { color: #fde68a; background: rgba(250,204,21,.12); }
+  .opp-status.escolhido { color: #bbf7d0; background: rgba(34,197,94,.16); }
+  .opp-status.observando { color: #e2e8f0; background: rgba(148,163,184,.16); }
+  .opp-status.filtrado { color: #fecaca; background: rgba(239,68,68,.14); }
+  .opp-nums { display: flex; gap: 10px; margin-top: 3px; font-family: var(--mono); font-size: 11px; color: #e2e8f0; }
+  .opp-why { margin-top: 2px; font-family: var(--mono); font-size: 9px; color: #94a3b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .dex-radar-count { font-family: var(--mono); font-size: 10px; color: #7dd3fc; }
   .dex-radar input { flex: 1 1 160px; min-width: 140px; font-family: var(--mono); font-size: 10px; color: #e2e8f0; background: #0b1220; border: 1px solid rgba(148,163,184,.3); border-radius: 6px; padding: 4px 6px; }
   .dex-radar button { font-family: var(--mono); font-size: 10px; font-weight: 700; color: #e0f2fe; background: rgba(56,189,248,.14); border: 1px solid rgba(56,189,248,.35); border-radius: 6px; padding: 4px 8px; cursor: pointer; }
@@ -694,7 +706,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v4.13.0</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v4.14.0</span>
       <span class="pill-paper" id="modePill">PAPER</span>
     </div>
     <div class="top-right">
@@ -1384,6 +1396,83 @@
     return Math.min(100, Math.round(s * 10) / 10);
   }
   function riskLevelJS(score) { return score < 35 ? "baixo" : (score < 65 ? "médio" : "alto"); }
+  function candleATRPctJS(candles) {
+    if (!candles || candles.length < 5) return 0;
+    var start = Math.max(1, candles.length - 14), sum = 0, n = 0;
+    for (var i = start; i < candles.length; i++) {
+      var prev = candles[i - 1].close;
+      if (!(prev > 0)) continue;
+      var tr = candles[i].high - candles[i].low;
+      tr = Math.max(tr, Math.abs(candles[i].high - prev), Math.abs(candles[i].low - prev));
+      sum += tr / prev * 100; n++;
+    }
+    return n ? sum / n : 0;
+  }
+  function metricsFromPairJS(sym) {
+    var ps = (typeof E !== "undefined" && E && E.pairs) ? (E.pairs[sym] || {}) : {};
+    var an = ps.analysis || {};
+    var candles = ps.candles || [];
+    var m = { ready: false, atr: Number(an.atr_15m_pct || 0), vol: Number(an.vol_ratio || ps.vol_ratio || 1), rsi: Number(an.rsi_15m || ps.rsi || 0), analysis: Number(an.score || ps.readiness || 0), spread: Number(ps.spread_pct || 0), liq: Number(ps.liquidity_usd || 0), change: Number(ps.change_pct || 0), trend: an.trend_1h || "" };
+    if ((an.rsi_15m > 0 || an.atr_15m_pct > 0 || an.score > 0) && (candles.length >= 8 || ps.price > 0)) m.ready = true;
+    if (!m.ready && candles.length >= 16 && ps.price > 0) { m.ready = true; if (!(m.atr > 0)) m.atr = candleATRPctJS(candles); if (!(m.analysis > 0)) m.analysis = 45; }
+    if (!(m.vol > 0)) m.vol = 1;
+    return m;
+  }
+  function scoreMetricsJS(m, profile) {
+    profile = normalizeProfile(profile);
+    var momentum = m.change + (m.trend === "Alta" ? 0.8 : (m.trend === "Baixa" ? -0.8 : 0));
+    var setup = (m.vol >= 1.4 && m.change > 0.6) ? "breakout" : ((m.rsi > 0 && m.rsi < 38) ? "pullback" : "");
+    var pot = Math.max(0.2, m.atr) * 1.6 + Math.max(-2, Math.min(6, momentum)) * 0.35;
+    if (m.vol > 1.2) pot += Math.min(3, (m.vol - 1) * 2);
+    if (setup === "breakout") pot += 1.2; else if (setup === "pullback") pot += 0.6;
+    if (m.rsi >= 70) pot *= 0.82;
+    if (pot < 0.2) pot = 0.2;
+    pot = Math.round(pot * 100) / 100;
+    var liq = m.liq > 0 ? m.liq : 8000000;
+    var risk = riskScoreJS(m.atr, liq, m.spread, 2880, "safe");
+    var analysis = m.analysis > 0 ? m.analysis : 40;
+    var win = Math.max(0.15, Math.min(0.85, analysis / 100));
+    var ev = pot * win - Math.max(0.04, m.spread) - risk * 0.01;
+    if (profile === "conservative") ev -= risk * 0.08;
+    if (profile === "aggressive") ev += pot * 0.35;
+    return { potential: pot, risk: risk, ev: Math.round(ev * 100) / 100 };
+  }
+  function applyRadarSelectionJS(rows, profile) {
+    rows.sort(function (a, b) { return Number(b.ev || 0) - Number(a.ev || 0); });
+    var maxOpen = profileFor(profile).max_open;
+    var capN = normalizeProfile(profile) === "conservative" ? 1 : 2;
+    var picked = 0, venueN = {};
+    rows.forEach(function (r) {
+      if (r.status === "filtrado" || r.why === "sem dados" || String(r.why || "").indexOf("sem dados") === 0) {
+        r.picked = false; r.status = "filtrado"; return;
+      }
+      if (!r.picked && r.status !== "observando") { r.picked = false; r.status = "filtrado"; return; }
+      var venue = (r.venue === "phantom" || r.venue === "pump.fun") ? "dex" : (r.venue || "dex");
+      if (picked < maxOpen && (venueN[venue] || 0) < capN) {
+        r.picked = true; r.status = "escolhido"; picked++; venueN[venue] = (venueN[venue] || 0) + 1;
+      } else {
+        r.picked = false; r.status = "observando"; r.why = "observando · passou no filtro";
+      }
+    });
+  }
+  function rescoreRadarRows(rows, profile) {
+    rows.forEach(function (r) {
+      var m = metricsFromPairJS(r.symbol);
+      if (!m.ready) {
+        r.potential = 0; r.ev = 0; r.picked = false; r.status = "filtrado";
+        r.why = (r.venue === "capital") ? "sem dados · Capital desconectada" : "sem dados";
+        if (r.venue === "capital" && metricsFromPairJS(r.symbol).ready) r.why = "sem dados";
+        return;
+      }
+      var sc = scoreMetricsJS(m, profile);
+      r.potential = sc.potential; r.risk_score = sc.risk; r.risk_level = riskLevelJS(sc.risk); r.ev = sc.ev; r.opportunity = m.analysis;
+      var cap = normalizeProfile(profile) === "conservative" ? 38 : (normalizeProfile(profile) === "aggressive" ? 82 : 62);
+      if (r.picked !== false && sc.risk > cap) { r.picked = false; r.status = "filtrado"; r.why = "risco acima do teto do perfil"; return; }
+      if (r.picked !== false && sc.ev <= 0) { r.picked = false; r.status = "filtrado"; r.why = "valor esperado não positivo"; return; }
+      if (r.status !== "filtrado") { r.status = "observando"; if (!r.why) r.why = "passou no filtro do perfil"; r.picked = r.picked !== false; }
+    });
+    applyRadarSelectionJS(rows, profile);
+  }
   async function refreshOpportunityRadar(force) {
     if (!force && radarAt && Date.now() - radarAt < 12 * 60 * 1000) return;
     var profile = (typeof E !== "undefined" && E) ? E.profile : "medium";
@@ -1393,46 +1482,39 @@
       var kind = isForexToken(t) ? "gold" : t.group;
       var liq = isForexToken(t) || t.group === "majors" || t.group === "both" ? 20000000 : 8000000;
       var gate = profileAllowsJS(profile, venue, kind, liq, 9000, true);
-      var risk = riskScoreJS(isForexToken(t) ? 0.4 : 1.2, liq, 0.05, 9000, "safe");
-      var pot = (isForexToken(t) ? 0.8 : 1.9);
-      var ev = pot * 0.55 - risk * (normalizeProfile(profile) === "conservative" ? 0.08 : (normalizeProfile(profile) === "aggressive" ? 0.01 : 0.03)) + (normalizeProfile(profile) === "aggressive" ? pot * 0.35 : 0);
-      if (gate.ok && (risk > (normalizeProfile(profile) === "conservative" ? 38 : (normalizeProfile(profile) === "aggressive" ? 82 : 62)) || ev <= 0)) gate = { ok: false, why: "risco ou valor esperado fora do perfil" };
-      rows.push({ symbol: t.symbol, venue: venue, risk_score: risk, risk_level: riskLevelJS(risk), opportunity: 50, potential: pot, ev: ev, picked: gate.ok, why: gate.why });
+      rows.push({ symbol: t.symbol, venue: venue, category: kind, risk_score: 0, risk_level: "baixo", opportunity: 0, potential: 0, ev: 0, picked: gate.ok, status: gate.ok ? "observando" : "filtrado", why: gate.why, liquidity_usd: liq });
     });
     ((typeof E !== "undefined" && E && E.dynTokens) || []).forEach(function (t) {
       var ps = E.pairs[t.symbol] || {};
       var gate = profileAllowsJS(profile, "dex", "memecoins", Number(ps.liquidity_usd || 0), 48, false);
       if (ps.rug_status === "danger") gate = { ok: false, why: "RugCheck marcou risco" };
-      var risk = riskScoreJS(3, Number(ps.liquidity_usd || 0), Number(ps.spread_pct || 0.2), 48, ps.rug_status);
-      var potD = 3.2 + Math.max(0, Number(ps.change_pct || 0)) * 0.15;
-      var evD = potD * 0.5 - risk * (normalizeProfile(profile) === "aggressive" ? 0.01 : 0.05) + (normalizeProfile(profile) === "aggressive" ? potD * 0.35 : 0);
-      if (gate.ok && evD <= 0) gate = { ok: false, why: "valor esperado não positivo" };
-      rows.push({ symbol: t.symbol, venue: t.venue || "dex", risk_score: risk, risk_level: riskLevelJS(risk), opportunity: Number(ps.readiness || 40), potential: potD, ev: evD, picked: gate.ok, why: gate.why });
+      rows.push({ symbol: t.symbol, venue: t.venue || "dex", category: "memecoins", risk_score: 0, risk_level: "baixo", opportunity: 0, potential: 0, ev: 0, picked: gate.ok, status: gate.ok ? "observando" : "filtrado", why: gate.why, liquidity_usd: Number(ps.liquidity_usd || 0) });
     });
-    if (capitalBridgeReady() && capitalMem.configured) {
-      for (var i = 0; i < CAPITAL_WATCH.length; i++) {
-        var spec = CAPITAL_WATCH[i];
-        var gateC = profileAllowsJS(profile, "capital", spec.kind, 20000000, 9000, true);
+    var capitalLive = capitalBridgeReady() && capitalMem.configured;
+    for (var i = 0; i < CAPITAL_WATCH.length; i++) {
+      var spec = CAPITAL_WATCH[i];
+      if (rows.some(function (r) { return r.symbol === spec.symbol; })) continue;
+      var gateC = profileAllowsJS(profile, "capital", spec.kind, 20000000, 9000, true);
+      if (capitalLive) {
         try {
           var mkt = await Promise.race([
             capitalCall("market", { epic: spec.epic }),
             new Promise(function (_, reject) { setTimeout(function () { reject(new Error("Capital.com demorou")); }, 4000); })
           ]);
-          if (capitalEpicOK === null) capitalEpicOK = !mkt.epic || String(mkt.epic).toUpperCase() === spec.epic || spec.epic === "GOLD";
-          if (spec.epic !== "GOLD" && mkt.epic && String(mkt.epic).toUpperCase() !== spec.epic) {
-            capitalEpicOK = false;
-            gateC = { ok: false, why: "atualize o IPA para operar este mercado na Capital.com" };
-          }
           if (mkt.market_status && String(mkt.market_status).toUpperCase() !== "TRADEABLE") gateC = { ok: false, why: "mercado " + mkt.market_status };
           if (!E.pairs[spec.symbol]) E.pairs[spec.symbol] = { symbol: spec.symbol, mint: spec.symbol, group: "forex", asset_class: "forex", epic: spec.epic, price: 0, candles: [] };
           if (Number(mkt.bid) > 0) E.pairs[spec.symbol].price = (Number(mkt.bid) + Number(mkt.offer || mkt.bid)) / 2;
           E.pairs[spec.symbol].epic = spec.epic;
         } catch (eM) {
-          if (spec.epic !== "GOLD") gateC = { ok: false, why: "Capital.com: " + (eM.message || eM) };
+          gateC = { ok: false, why: "Capital.com: " + (eM.message || eM) };
         }
-        var riskC = riskScoreJS(0.5, 20000000, 0.03, 9000, "");
-        rows.push({ symbol: spec.symbol, venue: "capital", risk_score: riskC, risk_level: riskLevelJS(riskC), opportunity: 55, picked: gateC.ok, why: gateC.why });
+      } else if (!publicCapitalId(spec.symbol)) {
+        gateC = { ok: false, why: "Capital desconectada" };
+      } else if (gateC.ok) {
+        gateC = { ok: true, why: "preço público · Capital desconectada" };
+        if (typeof E !== "undefined" && E && !E.pairs[spec.symbol]) E.pairs[spec.symbol] = { symbol: spec.symbol, mint: spec.symbol, group: "forex", asset_class: "forex", epic: spec.epic, price: 0, candles: [] };
       }
+      rows.push({ symbol: spec.symbol, venue: "capital", category: spec.kind, risk_score: 0, risk_level: "baixo", opportunity: 0, potential: 0, ev: 0, picked: gateC.ok, status: gateC.ok ? "observando" : "filtrado", why: gateC.why });
     }
     try {
       if (Native.has("phantomBridge")) {
@@ -1449,18 +1531,10 @@
             if (pair && pair.baseToken && pair.baseToken.symbol) sym = cleanSym(pair.baseToken.symbol, mint);
             if (pair) ensureDynPair(candFromPair(pair));
           } catch (eSym) { /* mantém o símbolo curto se a DexScreener falhar */ }
-          rows.push({ symbol: sym, venue: "phantom", risk_score: 28, risk_level: "baixo", opportunity: 48, potential: 2.4, ev: 0.8, picked: true, why: "saldo na Phantom · candidato de compra" });
+          rows.push({ symbol: sym, venue: "phantom", risk_score: 0, risk_level: "baixo", opportunity: 0, potential: 0, ev: 0, picked: true, status: "observando", why: "saldo na Phantom" });
         }
       }
     } catch (eP) { /* carteira ainda não conectada */ }
-    var n = normalizeProfile(profile) === "conservative" ? 12 : (normalizeProfile(profile) === "aggressive" ? 30 : 20);
-    var picked = 0;
-    rows.sort(function (a, b) { return Number(b.ev || 0) - Number(a.ev || 0); });
-    rows.forEach(function (r) {
-      if (!r.picked) return;
-      picked++;
-      if (picked > n) { r.picked = false; r.why = "fora do top do perfil"; }
-    });
     try {
       var pump = await httpGetJSON("https://api.dexscreener.com/latest/dex/search?q=pumpfun", false);
       ((pump && pump.pairs) || []).forEach(function (p) {
@@ -1473,13 +1547,14 @@
         if (stage === "graduada" && prof === "conservative") { ok = false; why = "Conservador não opera pump.fun"; }
         if (ageMin > 0 && ageMin < 15) { ok = false; why = "idade abaixo de 15 min"; }
         var sym = cleanSym(p.baseToken.symbol, p.baseToken.address);
-        rows.push({ symbol: sym, venue: "pump.fun", stage: stage, risk_score: stage === "curva" ? 72 : 48, risk_level: stage === "curva" ? "alto" : "médio", opportunity: 55, potential: 6, ev: ok ? 1.1 : -0.4, picked: ok, why: why, url: "https://pump.fun/coin/" + p.baseToken.address, market_cap: p.marketCap || p.fdv || 0 });
+        rows.push({ symbol: sym, venue: "pump.fun", stage: stage, risk_score: stage === "curva" ? 72 : 48, risk_level: stage === "curva" ? "alto" : "médio", opportunity: 0, potential: 0, ev: 0, picked: ok, status: ok ? "observando" : "filtrado", why: why, url: "https://pump.fun/coin/" + p.baseToken.address, market_cap: p.marketCap || p.fdv || 0, liquidity_usd: Number((p.liquidity && p.liquidity.usd) || 0) });
         if (typeof E !== "undefined" && E) {
           E.dynTokens = E.dynTokens || [];
           if (!E.dynTokens.some(function (t) { return t.mint === p.baseToken.address; })) E.dynTokens.push({ symbol: sym, mint: p.baseToken.address, decimals: 6, pool: p.pairAddress, group: "memecoins", dynamic: true, venue: "pump.fun" });
         }
       });
     } catch (ePump) { /* DexScreener pump.fun indisponível neste ciclo */ }
+    rescoreRadarRows(rows, profile);
     radarRows = rows;
     radarAt = Date.now();
   }
@@ -1920,7 +1995,8 @@
         }
         if (status === 429 || status >= 500) {
           lastErr = new Error("HTTP " + status);
-          await sleep(status === 429 ? (attempt + 2) * 2500 : (attempt + 1) * 1500);
+          await sleep(status === 429 ? 800 : (attempt + 1) * 700);
+          if (status === 429 && attempt >= 1) break;
           continue;
         }
         if (status < 200 || status >= 300) throw new Error("HTTP " + status + ": " + text.slice(0, 160));
@@ -2273,6 +2349,43 @@
     return out;
   }
 
+  function publicCapitalId(symbol) {
+    var map = { XAUUSD: "xau", XAGUSD: "XAG-USD", OIL: "CL-USD", EURUSD: "EURUSD", GBPUSD: "GBPUSD", USDJPY: "USDJPY", US100: "US100-USD", US500: "US500-USD", BTCUSD: "BTC-USDT", ETHUSD: "ETH-USDT", SOLUSD: "SOL-USDT" };
+    return map[String(symbol || "").toUpperCase()] || "";
+  }
+  async function fetchPublicCapitalCandles(symbol, tf, limit) {
+    var id = publicCapitalId(symbol);
+    if (!id) throw new Error("sem fonte pública");
+    if (id === "xau") return getXAUCandles(tf, limit);
+    var step = tf === "1h" ? 3600 : (tf === "5m" ? 300 : 900);
+    if (id === "EURUSD" || id === "GBPUSD" || id === "USDJPY") {
+      var interval = tf === "1h" ? 60 : (tf === "5m" ? 5 : 15);
+      var kr = await httpGetJSON("https://api.kraken.com/0/public/OHLC?pair=" + id + "&interval=" + interval, false);
+      var result = (kr && kr.result) || {};
+      var key = Object.keys(result).filter(function (k) { return k !== "last"; })[0];
+      var rows = key ? result[key] : [];
+      return normalizeAndFillCandles(rows.map(function (r) { return { ts: Number(r[0]), open: Number(r[1]), high: Number(r[2]), low: Number(r[3]), close: Number(r[4]), volume: Number(r[6] || 0) }; }), step);
+    }
+    var bar = tf === "1h" ? "1H" : (tf === "5m" ? "5m" : "15m");
+    var path = (id.indexOf("-USDT") >= 0) ? "/api/v5/market/candles" : "/api/v5/market/index-candles";
+    var okx = await httpGetJSON(OKX_BASE + path + "?instId=" + encodeURIComponent(id) + "&bar=" + bar + "&limit=" + Math.min(100, Math.max(20, limit || 72)), false);
+    var data = (okx && okx.data) || [];
+    var out = [];
+    for (var i = data.length - 1; i >= 0; i--) {
+      var r = data[i];
+      out.push({ ts: Math.floor(Number(r[0]) / 1000), open: Number(r[1]), high: Number(r[2]), low: Number(r[3]), close: Number(r[4]), volume: Number(r[5] || 0) });
+    }
+    return normalizeAndFillCandles(out, step);
+  }
+  async function resolveSolanaPool(mint) {
+    if (!mint) return "";
+    var resp = await httpGetJSON(GECKO_BASE + "/networks/solana/tokens/" + encodeURIComponent(mint) + "/pools?page=1", true);
+    var row = resp && resp.data && resp.data[0];
+    return (row && row.attributes && row.attributes.address) || "";
+  }
+  function withChartTimeout(promise, ms) {
+    return Promise.race([promise, new Promise(function (_, reject) { setTimeout(function () { reject(new Error("velas demoraram")); }, ms); })]);
+  }
   async function getCandles(pool, tf, limit) {
     if (pool === "XAUT-USDT" || pool === "XAUUSD") return getXAUCandles(tf, limit);
     var capSpec = capitalSpec(pool);
@@ -2280,7 +2393,13 @@
       try {
         var capRows2 = await capitalCall("candles", { tf: tf, limit: Math.min(200, Math.max(20, limit || 100)), epic: capSpec.epic });
         if (Array.isArray(capRows2) && capRows2.length >= 16) return normalizeAndFillCandles(capRows2, tf === "1h" ? 3600 : (tf === "5m" ? 300 : 900));
-      } catch (eCap2) { /* sem velas deste epic neste ciclo */ }
+      } catch (eCap2) { /* cai para a fonte pública */ }
+    }
+    if (capSpec && capSpec.epic !== "GOLD") {
+      try {
+        var pub = await fetchPublicCapitalCandles(capSpec.symbol, tf, limit);
+        if (pub && pub.length >= 16) return pub;
+      } catch (ePub) { /* sem fonte pública neste ciclo */ }
     }
     var ttl = tf === "1h" ? 240000 : (tf === "15m" ? 90000 : (tf === "5m" ? 45000 : 25000));
     var key = pool + ":" + tf + ":" + limit;
@@ -3483,12 +3602,23 @@
   async function fetchTokenChartData(tok) {
     var res = { c1h: [], c15m: [], c5m: [], spreadPct: 0, spreadOK: false, haveData: false };
     var c1h = [], c15m = [], c5m = [];
-    try { c1h = await getCandles(tok.pool, "1h", 72); } catch (e) { /* ignore */ }
-    try { c15m = await getCandles(tok.pool, "15m", 72); } catch (e) { /* ignore */ }
-    try { c5m = await getCandles(tok.pool, "5m", 72); } catch (e) { /* ignore */ }
+    try { c1h = await withChartTimeout(getCandles(tok.pool || tok.epic || tok.symbol, "1h", 72), 45000); } catch (e) { res.error = String(e.message || e); }
+    try { c15m = await withChartTimeout(getCandles(tok.pool || tok.epic || tok.symbol, "15m", 72), 45000); } catch (e) { res.error = String(e.message || e); }
+    if (!c15m.length || !c1h.length) {
+      try { c5m = await withChartTimeout(getCandles(tok.pool || tok.epic || tok.symbol, "5m", 72), 20000); } catch (e) { /* 5m é auxiliar */ }
+    }
+    if ((!c15m.length || !c1h.length) && tok.mint && !isForexToken(tok) && !capitalSpec(tok.symbol)) {
+      try {
+        var alt = await withChartTimeout(resolveSolanaPool(tok.mint), 8000);
+        if (alt && alt !== tok.pool) {
+          c1h = await withChartTimeout(getCandles(alt, "1h", 72), 12000);
+          c15m = await withChartTimeout(getCandles(alt, "15m", 72), 12000);
+        }
+      } catch (eAlt) { res.error = String(eAlt.message || eAlt); }
+    }
     if (!c15m.length && c5m.length >= 12) c15m = resampleCandles(c5m, 900);
     if (!c1h.length && c15m.length >= 16) c1h = resampleCandles(c15m, 3600);
-    if (!c15m.length || !c1h.length) return res;
+    if (!c15m.length || !c1h.length) { res.error = res.error || "sem velas"; return res; }
     res.c1h = c1h; res.c15m = c15m; res.c5m = c5m; res.haveData = true;
     try {
       res.spreadPct = await getRoundTripSpreadPct(tok);
@@ -3550,17 +3680,37 @@
     updatePositionsMark(prices);
     changed();
     var tokens = tokensForUniverse(E.universe);
+    if (typeof selectedSymbol === "string") {
+      tokens = tokens.slice().sort(function (a, b) { return (a.symbol === selectedSymbol ? 0 : 1) - (b.symbol === selectedSymbol ? 0 : 1); });
+    }
     var prof = profileFor(E.profile);
     var now = nowUnix();
     for (var i = 0; i < tokens.length; i++) {
       var tok = tokens[i];
       var data = await fetchTokenChartData(tok);
-      if (!data.haveData) continue;
+      if (!data.haveData) {
+        if (E.pairs[tok.symbol]) E.pairs[tok.symbol].chart_error = "Sem velas · toque para tentar de novo";
+        continue;
+      }
+      if (E.pairs[tok.symbol]) E.pairs[tok.symbol].chart_error = "";
       var pi = positionInfo(tok.symbol);
       var an = analyzeToken(tok, data, now, prof, pi);
       applyAnalysisToPair(tok.symbol, prices, data.c15m, data, an);
       changed();
+      if (i === 0) await refreshOpportunityRadar(true);
+      else if (radarRows.length) { rescoreRadarRows(radarRows, E.profile); radarAt = Date.now(); changed(); }
     }
+    for (var ci = 0; ci < CAPITAL_WATCH.length; ci++) {
+      var cspec = CAPITAL_WATCH[ci];
+      if (!E.pairs[cspec.symbol]) E.pairs[cspec.symbol] = { symbol: cspec.symbol, mint: cspec.symbol, group: "forex", asset_class: "forex", epic: cspec.epic, pool: cspec.epic, price: 0, candles: [] };
+      var ctok = { symbol: cspec.symbol, mint: cspec.symbol, pool: cspec.epic, epic: cspec.epic, group: "forex", asset_class: "forex" };
+      var cdata = await fetchTokenChartData(ctok);
+      if (!cdata.haveData) { E.pairs[cspec.symbol].chart_error = publicCapitalId(cspec.symbol) ? "Sem velas · toque para tentar de novo" : "Capital desconectada"; continue; }
+      E.pairs[cspec.symbol].chart_error = "";
+      var can = analyzeToken(ctok, cdata, now, prof, positionInfo(cspec.symbol));
+      applyAnalysisToPair(cspec.symbol, prices, cdata.c15m, cdata, can);
+    }
+    await refreshOpportunityRadar(true);
   }
 
 
@@ -4479,10 +4629,12 @@
       setStage("Filter");
       var data = await fetchTokenChartData(tok);
       if (!data.haveData) {
+        if (E.pairs[tok.symbol]) E.pairs[tok.symbol].chart_error = "Sem velas · toque para tentar de novo";
         E.counters.blocked++;
-        pushFeed("FILTER", "$" + tok.symbol, "Sem velas GeckoTerminal (1h/15m)", "BLOQ", "red");
+        pushFeed("FILTER", "$" + tok.symbol, "Sem velas (1h/15m)", "BLOQ", "red");
         changed(); continue;
       }
+      if (E.pairs[tok.symbol]) E.pairs[tok.symbol].chart_error = "";
 
       setStage("Analyst");
       E.counters.analyzed++;
@@ -4578,6 +4730,7 @@
         ? { kind: "scan", text: "Exit · monitorando " + E.positions.length + " posição(ões) no gráfico + SL/trailing ao vivo", ts: nowUnix() }
         : { kind: "scan", text: "Scout · ciclo #" + E.cycleCount + " · analisando " + scanTokens.length + " gráficos (" + prof.label + ")", ts: nowUnix() };
     }
+    await refreshOpportunityRadar(true);
     saveState(); changed();
   }
 
@@ -5114,7 +5267,13 @@
     var wrap = $("chartWrap");
     var candles = (pair && pair.candles) ? pair.candles : [];
     if (!candles || candles.length < 2) {
-      wrap.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#5b6b7d;font-family:var(--mono);font-size:11px;">Carregando velas ao vivo...</div>';
+      var chartErr = pair && pair.chart_error;
+      wrap.innerHTML = '<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:6px;color:#5b6b7d;font-family:var(--mono);font-size:11px;">' +
+        (chartErr ? esc(chartErr) : "Carregando velas ao vivo...") +
+        (chartErr ? '<button type="button" id="btnChartRetry" class="btn-reset">Tentar de novo</button>' : "") +
+        "</div>";
+      var retry = $("btnChartRetry");
+      if (retry) retry.onclick = function () { if (pair) pair.chart_error = ""; Engine.refreshMarketOnly(); };
       return;
     }
 
@@ -5544,7 +5703,7 @@
       $("analysisVerdict").className = "verdict-pill v-wait";
       $("analysisScore").textContent = "0/100";
       progFill.style.width = "0%";
-      $("analysisReason").textContent = (activePair && activePair.signal_note) || "Carregando leitura do gráfico...";
+      $("analysisReason").textContent = (activePair && (activePair.chart_error || activePair.signal_note)) || "Carregando leitura do gráfico...";
     }
 
     var isForexUniv = state.universe === "forex" || (activePair && activePair.symbol === "XAUUSD");
@@ -6000,7 +6159,7 @@
     runCycle();
   });
 
-  var APP_VERSION = "4.13.0";
+  var APP_VERSION = "4.14.0";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 
@@ -6048,8 +6207,15 @@
     var venue = chip ? chip.getAttribute("data-venue") : "";
     if (venue) rows = rows.filter(function (r) { return r.venue === venue; });
     if (!rows.length) { box.textContent = "Radar ainda sem candidatos."; return; }
-    box.innerHTML = rows.slice(0, 12).map(function (r) {
-      return "<div>" + esc(r.venue || "") + (r.stage ? " · " + esc(r.stage) : "") + " · " + esc(r.symbol) + " · risco " + esc(r.risk_level || "") + " · potencial " + Number(r.potential || 0).toFixed(1) + "% · EV " + Number(r.ev || 0).toFixed(2) + (r.market_cap ? " · mcap $" + Number(r.market_cap).toFixed(0) : "") + " · " + (r.picked ? "escolhido" : "recusado") + " · " + esc(r.why || "") + (r.url ? ' · <a href="' + esc(r.url) + '">pump.fun</a>' : "") + "</div>";
+    rows = rows.slice().sort(function (a, b) { return Number(b.ev || 0) - Number(a.ev || 0); });
+    box.className = "opp-list";
+    box.innerHTML = rows.slice(0, 24).map(function (r) {
+      var status = r.status || (r.picked ? "escolhido" : "filtrado");
+      var label = status === "escolhido" ? "Escolhido" : (status === "observando" ? "Observando" : "Filtrado");
+      var nums = (r.why === "sem dados" || String(r.why || "").indexOf("sem dados") === 0)
+        ? "<span>sem dados</span>"
+        : "<span>Pot " + Number(r.potential || 0).toFixed(1) + "%</span><span>EV " + Number(r.ev || 0).toFixed(2) + "</span>";
+      return '<div class="opp-card"><div class="opp-top"><span class="opp-sym">' + esc(r.symbol) + '</span><span class="opp-chip">' + esc(r.venue || "") + '</span><span class="opp-risk">' + esc(r.risk_level || "") + '</span><span class="opp-status ' + esc(status) + '">' + label + '</span></div><div class="opp-nums">' + nums + '</div><div class="opp-why">' + esc(r.why || "") + "</div></div>";
     }).join("");
   }
   function renderDexRadarIOS(st, pair) {

@@ -621,12 +621,23 @@ type chartFetchResult struct {
 
 func (e *Engine) fetchTokenChartData(tok TokenConfig) chartFetchResult {
 	res := chartFetchResult{}
-	if tok.IsForex() && tok.Epic != "" && tok.Symbol != "XAUUSD" {
+	if tok.IsForex() && tok.Symbol != "XAUUSD" {
 		return e.fetchCapitalChart(tok)
 	}
 	c1h, err1h := e.market.GetCandles(tok.Pool, "1h", 72)
 	c15m, err15 := e.market.GetCandles(tok.Pool, "15m", 72)
-	c5m, _ := e.market.GetCandles(tok.Pool, "5m", 72)
+	var c5m []Candle
+	if err1h != nil || err15 != nil || len(c1h) == 0 || len(c15m) == 0 {
+		c5m, _ = e.market.GetCandles(tok.Pool, "5m", 72)
+	}
+	rateLimited := (err1h != nil && strings.Contains(err1h.Error(), "429")) || (err15 != nil && strings.Contains(err15.Error(), "429"))
+	if !rateLimited && (err1h != nil || err15 != nil || len(c15m) == 0 || len(c1h) == 0) && tok.Mint != "" && !tok.IsForex() {
+		if pool := e.market.ResolveSolanaPool(tok.Mint); pool != "" && pool != tok.Pool {
+			c1h, err1h = e.market.GetCandles(pool, "1h", 72)
+			c15m, err15 = e.market.GetCandles(pool, "15m", 72)
+			c5m, _ = e.market.GetCandles(pool, "5m", 72)
+		}
+	}
 
 	if err15 != nil || len(c15m) == 0 {
 		if len(c5m) >= 12 {
@@ -684,6 +695,10 @@ func analyzeTokenChart(tok TokenConfig, data chartFetchResult, now int64, prof R
 
 func (e *Engine) applyAnalysisToPairLocked(sym string, prices map[string]float64, chart []Candle, data chartFetchResult, an ChartAnalysis) {
 	ps := e.pairs[sym]
+	if ps == nil {
+		ps = &PairSnapshot{Symbol: sym, Mint: sym, Group: "forex", AssetClass: AssetClassForex}
+		e.pairs[sym] = ps
+	}
 	if px := prices[sym]; px > 0 {
 		ps.Price = px
 	} else if len(chart) > 0 {
@@ -719,6 +734,7 @@ func (e *Engine) RefreshMarketOnly() {
 	defer e.cycleMu.Unlock()
 
 	e.maybeRefreshDexRadar(false)
+	e.refreshUniverse(false)
 	e.refreshNewsCalendar()
 	prices, err := e.market.GetPrices(e.priceTokens())
 	if err != nil {
@@ -739,11 +755,27 @@ func (e *Engine) RefreshMarketOnly() {
 	}
 	e.updatePositionsMarkLocked(prices)
 	tokens := e.universeTokensLocked()
+	if e.universe == "all" || e.universe == "auto" || e.universe == "forex" {
+		seenCap := map[string]bool{}
+		for _, tok := range tokens {
+			seenCap[tok.Symbol] = true
+		}
+		for _, spec := range capitalWatchlist {
+			if !seenCap[spec.Symbol] {
+				tokens = append(tokens, capitalToken(spec))
+			}
+		}
+	}
 	e.mu.Unlock()
 	now := nowUnix()
 	for _, tok := range tokens {
 		data := e.fetchTokenChartData(tok)
 		if !data.haveData {
+			e.mu.Lock()
+			if ps := e.pairs[tok.Symbol]; ps != nil {
+				ps.ChartError = "sem velas · toque para tentar de novo"
+			}
+			e.mu.Unlock()
 			continue
 		}
 		e.mu.Lock()
@@ -753,8 +785,12 @@ func (e *Engine) RefreshMarketOnly() {
 		an = e.applyBuyPressure(tok, an, prof)
 		e.mu.Lock()
 		e.applyAnalysisToPairLocked(tok.Symbol, prices, data.c15m, data, an)
+		if ps := e.pairs[tok.Symbol]; ps != nil {
+			ps.ChartError = ""
+		}
 		e.mu.Unlock()
 	}
+	e.rescoreRadarFromPairs()
 }
 
 func (e *Engine) RunCycle() {
@@ -804,6 +840,14 @@ func (e *Engine) RunCycle() {
 		seen[t.Symbol] = true
 		scanTokens = append(scanTokens, t)
 	}
+	if e.universe == "all" || e.universe == "auto" || e.universe == "forex" {
+		for _, spec := range capitalWatchlist {
+			if !seen[spec.Symbol] {
+				seen[spec.Symbol] = true
+				scanTokens = append(scanTokens, capitalToken(spec))
+			}
+		}
+	}
 	for _, pos := range e.positions {
 		if !seen[pos.Symbol] {
 			if tok, ok := e.lookupTokenLocked(pos.Symbol); ok {
@@ -829,10 +873,13 @@ func (e *Engine) RunCycle() {
 		data := e.fetchTokenChartData(tok)
 		if !data.haveData {
 			e.mu.Lock()
+			if ps := e.pairs[tok.Symbol]; ps != nil {
+				ps.ChartError = "sem velas · toque para tentar de novo"
+			}
 			e.counters.Blocked++
 			srcName := "GeckoTerminal"
 			if tok.IsForex() {
-				srcName = "OKX/Kraken XAUUSD"
+				srcName = "fonte pública / Capital"
 			}
 			e.pushFeedLocked("FILTER", displaySymbol(tok.Symbol), "Sem velas "+srcName+" (1h/15m)", "BLOQ", "red")
 			e.mu.Unlock()
@@ -852,6 +899,9 @@ func (e *Engine) RunCycle() {
 		an = e.applyBuyPressure(tok, an, prof)
 		e.mu.Lock()
 		e.applyAnalysisToPairLocked(tok.Symbol, prices, data.c15m, data, an)
+		if ps := e.pairs[tok.Symbol]; ps != nil {
+			ps.ChartError = ""
+		}
 
 		openCount := len(e.positions)
 		cash := e.cashUSD
@@ -1003,6 +1053,7 @@ func (e *Engine) RunCycle() {
 	}
 	e.saveStateLocked()
 	e.mu.Unlock()
+	e.rescoreRadarFromPairs()
 }
 
 func (e *Engine) checkExits(prices map[string]float64) {

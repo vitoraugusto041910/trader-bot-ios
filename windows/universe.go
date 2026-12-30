@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"math"
 	"net/http"
-	"sort"
 	"strings"
 	"time"
 )
@@ -24,6 +23,7 @@ type RadarRow struct {
 	Category    string  `json:"category,omitempty"`
 	RankScore   float64 `json:"rank_score"`
 	Picked      bool    `json:"picked"`
+	Status      string  `json:"status,omitempty"`
 	Why         string  `json:"why"`
 	Liquidity   float64 `json:"liquidity_usd,omitempty"`
 	AgeHours    float64 `json:"age_hours,omitempty"`
@@ -356,52 +356,55 @@ func (e *Engine) buildRadar(profile string, capitalOK bool, client *CapitalClien
 		}
 		cancelSearch()
 	}
-	if capitalOK && client != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
-		seenEpic := map[string]bool{}
-		for _, spec := range specs {
-			if seenEpic[spec.Epic] {
-				continue
-			}
-			seenEpic[spec.Epic] = true
-			mkt, err := client.Market(ctx, spec.Epic)
-			ok, why := profileAllows(profile, "capital", spec.Kind, 20_000_000, 24*400, true)
+	seenEpic := map[string]bool{}
+	for _, row := range rows {
+		if row.Venue == "capital" {
+			seenEpic[row.Symbol] = true
+		}
+	}
+	ctxCap, cancelCap := context.WithTimeout(context.Background(), 12*time.Second)
+	for _, spec := range specs {
+		if seenEpic[spec.Symbol] || seenEpic[spec.Epic] {
+			continue
+		}
+		seenEpic[spec.Symbol] = true
+		ok, why := profileAllows(profile, "capital", spec.Kind, 20_000_000, 24*400, true)
+		spread := 0.03
+		var mkt CapitalMarket
+		if capitalOK && client != nil {
+			var err error
+			mkt, err = client.Market(ctxCap, spec.Epic)
 			if err != nil {
-				ok, why = false, "Capital.com sem cotação: "+err.Error()
+				ok, why = false, "Capital.com sem cotação"
 			} else if mkt.MarketStatus != "" && !strings.EqualFold(mkt.MarketStatus, "TRADEABLE") {
 				ok, why = false, "mercado "+mkt.MarketStatus
 			}
-			spread := 0.0
 			if mkt.Bid > 0 && mkt.Offer > 0 {
 				spread = (mkt.Offer - mkt.Bid) / ((mkt.Offer + mkt.Bid) / 2) * 100
 			}
-			risk := riskScore(0.5, 20_000_000, spread, 24*400, 0, "", mkt.Leverage)
-			pot := potentialScore(0.6, 0.2, 1, "pullback")
-			ev, evOK, evWhy := scoreCandidate(pot, risk, math.Max(0.02, spread), 58, profile)
-			if ok && !evOK {
-				ok, why = false, evWhy
-			}
-			rows = append(rows, RadarRow{Symbol: spec.Symbol, Venue: "capital", Category: spec.Kind, RiskScore: risk, RiskLevel: riskLevelOf(risk), Opportunity: 55, Potential: pot, EV: ev, RankScore: ev, Picked: ok, Why: why, Liquidity: 20_000_000})
 			e.ensureCapitalPair(spec, mkt)
+		} else if _, _, pub := capitalPublicSpec(spec.Symbol); !pub {
+			ok, why = false, "Capital desconectada"
+		} else if ok {
+			why = "preço público · Capital desconectada"
+			e.ensureCapitalPair(spec, CapitalMarket{})
 		}
-		cancel()
+		rows = append(rows, RadarRow{Symbol: spec.Symbol, Venue: "capital", Category: spec.Kind, RiskLevel: "baixo", Opportunity: 0, Picked: ok, Status: "observando", Why: why, Liquidity: 20_000_000})
+		_ = spread
+	}
+	cancelCap()
+	if capitalOK && client != nil {
 		e.rememberCapitalSession(client)
 	}
 	e.addPhantomHoldings(&rows, profile)
 	rows = append(rows, e.refreshPumpRadar(profile)...)
-	sort.Slice(rows, func(i, j int) bool { return rows[i].EV > rows[j].EV })
-	limit := profileScanN(profile)
-	picked := 0
-	for i := range rows {
-		if !rows[i].Picked {
-			continue
-		}
-		picked++
-		if picked > limit {
-			rows[i].Picked = false
-			rows[i].Why = "fora do top do perfil"
-		}
-	}
+	e.mu.Lock()
+	e.radar = rows
+	e.mu.Unlock()
+	e.rescoreRadarFromPairs()
+	e.mu.RLock()
+	rows = append([]RadarRow(nil), e.radar...)
+	e.mu.RUnlock()
 	return rows
 }
 
@@ -542,7 +545,7 @@ func (e *Engine) fetchCapitalChart(tok TokenConfig) chartFetchResult {
 	res := chartFetchResult{}
 	client, _ := e.market.capitalFeed()
 	if client == nil {
-		return res
+		return e.fetchPublicCapitalChart(tok)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 	defer cancel()
@@ -550,7 +553,7 @@ func (e *Engine) fetchCapitalChart(tok TokenConfig) chartFetchResult {
 	c15, err2 := client.Candles(ctx, tok.Epic, "15m", 72)
 	c5, _ := client.Candles(ctx, tok.Epic, "5m", 72)
 	if err1 != nil || err2 != nil || len(c1h) < 16 || len(c15) < 16 {
-		return res
+		return e.fetchPublicCapitalChart(tok)
 	}
 	res.c1h, res.c15m, res.c5m, res.haveData = c1h, c15, c5, true
 	if sp, ok := e.market.capitalSpread(tok.Epic); ok {

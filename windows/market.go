@@ -125,11 +125,10 @@ func (m *MarketClient) getJSON(rawURL string, gecko bool, out any) error {
 		}
 		if resp.StatusCode == 429 || resp.StatusCode >= 500 {
 			lastErr = fmt.Errorf("HTTP %d", resp.StatusCode)
-			wait := time.Duration(attempt+1) * 1500 * time.Millisecond
-			if resp.StatusCode == 429 {
-				wait = time.Duration(attempt+2) * 2500 * time.Millisecond
+			if attempt >= 1 {
+				break
 			}
-			time.Sleep(wait)
+			time.Sleep(700 * time.Millisecond)
 			continue
 		}
 		if resp.StatusCode < 200 || resp.StatusCode >= 300 {

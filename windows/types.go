@@ -181,6 +181,7 @@ type PairSnapshot struct {
 	Sells1h       int            `json:"sells_1h,omitempty"`
 	RugStatus     string         `json:"rug_status,omitempty"`
 	RugLabel      string         `json:"rug_label,omitempty"`
+	ChartError    string         `json:"chart_error,omitempty"`
 	DexURL        string         `json:"dex_url,omitempty"`
 	GmgnURL       string         `json:"gmgn_url,omitempty"`
 }

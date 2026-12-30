@@ -245,6 +245,18 @@
   .dex-radar.show { display: block; }
   .dex-radar-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .dex-radar-title { font-family: var(--mono); font-size: 10px; font-weight: 800; color: #e0f2fe; }
+  .opp-list { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; max-height: 280px; overflow: auto; }
+  .opp-card { border: 1px solid rgba(148,163,184,.18); border-radius: 8px; padding: 6px 7px; background: rgba(2,6,23,.35); }
+  .opp-top { display: flex; align-items: center; gap: 6px; }
+  .opp-sym { font-family: var(--mono); font-size: 12px; font-weight: 800; color: #f8fafc; }
+  .opp-chip, .opp-risk, .opp-status { font-family: var(--mono); font-size: 9px; font-weight: 800; padding: 1px 6px; border-radius: 999px; }
+  .opp-chip { color: #bae6fd; background: rgba(56,189,248,.14); }
+  .opp-risk { color: #fde68a; background: rgba(250,204,21,.12); }
+  .opp-status.escolhido { color: #bbf7d0; background: rgba(34,197,94,.16); }
+  .opp-status.observando { color: #e2e8f0; background: rgba(148,163,184,.16); }
+  .opp-status.filtrado { color: #fecaca; background: rgba(239,68,68,.14); }
+  .opp-nums { display: flex; gap: 10px; margin-top: 3px; font-family: var(--mono); font-size: 11px; color: #e2e8f0; }
+  .opp-why { margin-top: 2px; font-family: var(--mono); font-size: 9px; color: #94a3b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .dex-radar-count { font-family: var(--mono); font-size: 10px; color: #7dd3fc; }
   .dex-radar input { flex: 1 1 160px; min-width: 140px; font-family: var(--mono); font-size: 10px; color: #e2e8f0; background: #0b1220; border: 1px solid rgba(148,163,184,.3); border-radius: 6px; padding: 4px 6px; }
   .dex-radar button { font-family: var(--mono); font-size: 10px; font-weight: 700; color: #e0f2fe; background: rgba(56,189,248,.14); border: 1px solid rgba(56,189,248,.35); border-radius: 6px; padding: 4px 8px; cursor: pointer; }
@@ -631,7 +643,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85">v4.13.0</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85">v4.14.0</span>
       <span class="pill-paper" id="modePill">PAPER</span>
     </div>
     <div class="top-right">
@@ -1034,7 +1046,13 @@
     var wrap = $("chartWrap");
     var candles = (pair && pair.candles) ? pair.candles : [];
     if (!candles || candles.length < 2) {
-      wrap.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#5b6b7d;font-family:var(--mono);font-size:11px;">Carregando velas ao vivo...</div>';
+      var chartErr = pair && pair.chart_error;
+      wrap.innerHTML = '<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:6px;color:#5b6b7d;font-family:var(--mono);font-size:11px;">' +
+        (chartErr ? esc(chartErr) : "Carregando velas ao vivo...") +
+        (chartErr ? '<button type="button" id="btnChartRetry" class="btn-reset">Tentar de novo</button>' : "") +
+        "</div>";
+      var retry = $("btnChartRetry");
+      if (retry) retry.onclick = function () { api("/api/run-now", "POST").then(function (st) { state = st; render(); }).catch(function () {}); };
       return;
     }
 
@@ -1464,7 +1482,7 @@
       $("analysisVerdict").className = "verdict-pill v-wait";
       $("analysisScore").textContent = "0/100";
       progFill.style.width = "0%";
-      $("analysisReason").textContent = (activePair && activePair.signal_note) || "Carregando leitura do gráfico...";
+      $("analysisReason").textContent = (activePair && (activePair.chart_error || activePair.signal_note)) || "Carregando leitura do gráfico...";
     }
 
     // v3.1: MT5 strip & Forex weekend closure pill
@@ -1806,8 +1824,13 @@
     var venue = chip ? chip.getAttribute("data-venue") : "";
     if (venue) rows = rows.filter(function (r) { return r.venue === venue; });
     if (!rows.length) { box.textContent = "Radar ainda sem candidatos."; return; }
-    box.innerHTML = rows.slice(0, 12).map(function (r) {
-      return "<div>" + esc(r.venue || "") + " · " + esc(r.symbol) + " · risco " + esc(r.risk_level || "") + " · potencial " + Number(r.potential || 0).toFixed(1) + "% · EV " + Number(r.ev || 0).toFixed(2) + " · " + (r.picked ? "escolhido" : "recusado") + " · " + esc(r.why || "") + "</div>";
+    rows = rows.slice().sort(function (a, b) { return Number(b.ev || 0) - Number(a.ev || 0); });
+    box.className = "opp-list";
+    box.innerHTML = rows.slice(0, 24).map(function (r) {
+      var status = r.status || (r.picked ? "escolhido" : "filtrado");
+      var label = status === "escolhido" ? "Escolhido" : (status === "observando" ? "Observando" : "Filtrado");
+      var nums = (String(r.why || "").indexOf("sem dados") === 0) ? "<span>sem dados</span>" : "<span>Pot " + Number(r.potential || 0).toFixed(1) + "%</span><span>EV " + Number(r.ev || 0).toFixed(2) + "</span>";
+      return '<div class="opp-card"><div class="opp-top"><span class="opp-sym">' + esc(r.symbol) + '</span><span class="opp-chip">' + esc(r.venue || "") + '</span><span class="opp-risk">' + esc(r.risk_level || "") + '</span><span class="opp-status ' + esc(status) + '">' + label + '</span></div><div class="opp-nums">' + nums + '</div><div class="opp-why">' + esc(r.why || "") + "</div></div>";
     }).join("");
   }
   function renderDexRadar(st, pair) {
@@ -2050,7 +2073,7 @@
   if ($("btnUpdate")) $("btnUpdate").addEventListener("click", onUpdateClick);
 
   // ---------------- Botão ↻ Atualizar (auto-update do .exe via /api/update/*) ----------------
-  var APP_VERSION = "4.13.0";
+  var APP_VERSION = "4.14.0";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 
