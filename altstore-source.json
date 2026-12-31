@@ -19,6 +19,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "4.16.0",
+          "buildVersion": "75",
+          "date": "2026-12-31T20:37:16Z",
+          "localizedDescription": "v4.16.0: adiciona o perfil Super arriscado apenas na Simulação, com entradas imediatas, stops individuais e limite diário de perda configurável.",
+          "downloadURL": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/TraderBot-4.16.0.ipa",
+          "size": 556041,
+          "minOSVersion": "15.0"
+        },
+        {
           "version": "4.15.0",
           "buildVersion": "74",
           "date": "2026-12-31T20:27:25Z",
@@ -79,15 +88,6 @@
           "localizedDescription": "v4.10.0: Todos passa a ranquear ouro, Capital.com, majors, DEX e tokens da Phantom conforme o risco do perfil.",
           "downloadURL": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/TraderBot-4.10.0.ipa",
           "size": 535933,
-          "minOSVersion": "15.0"
-        },
-        {
-          "version": "4.9.1",
-          "buildVersion": "60",
-          "date": "2026-12-30T11:29:37Z",
-          "localizedDescription": "v4.9.1: a tela do iPhone volta a responder enquanto o ciclo de mercado ainda está rodando.",
-          "downloadURL": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/TraderBot-4.9.1.ipa",
-          "size": 535215,
           "minOSVersion": "15.0"
         }
       ],
