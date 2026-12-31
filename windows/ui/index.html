@@ -158,15 +158,17 @@
     background: #162230; color: var(--text); box-shadow: inset 0 0 0 1px #27394d;
   }
   /* v2.3: 3 perfis de risco */
-  #profileGroup { display: grid; grid-template-columns: 1fr 1fr 1fr; }
-  #profileGroup .seg-btn { padding: 5px 4px; }
+  #profileGroup { display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)) !important; grid-template-rows: 1fr; grid-auto-flow: column; width: 100%; }
+  #profileGroup .seg-btn { min-width: 0; padding: 5px 2px; font-size: 9px; letter-spacing: -0.25px; }
   #profileGroup .seg-btn.prof-conservative { background: rgba(56, 189, 248, 0.14); color: #7dd3fc; box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.4); }
   #profileGroup .seg-btn.prof-medium { background: rgba(0, 230, 118, 0.14); color: var(--green); box-shadow: inset 0 0 0 1px rgba(0, 230, 118, 0.35); }
   #profileGroup .seg-btn.prof-aggressive { background: rgba(245, 158, 11, 0.15); color: #fbbf24; box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.42); }
+  #profileGroup .seg-btn.prof-super_risky { background: rgba(239, 68, 68, 0.24) !important; color: #fecaca !important; box-shadow: inset 0 0 0 1px rgba(239, 68, 68, 0.8), 0 0 9px rgba(239, 68, 68, 0.18) !important; }
   .profile-summary { font-family: var(--mono); font-size: 9.5px; color: var(--muted); text-align: center; margin-top: -2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .profile-summary.prof-conservative { color: #7dd3fc; }
   .profile-summary.prof-medium { color: var(--green); }
   .profile-summary.prof-aggressive { color: #fbbf24; }
+  .profile-summary.prof-super_risky { color: #fca5a5; }
   .seg-btn.meme-active {
     background: rgba(0, 230, 118, 0.14); color: var(--green); box-shadow: inset 0 0 0 1px rgba(0, 230, 118, 0.35);
   }
@@ -643,7 +645,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85">v4.15.0</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v4.18.0</span>
       <span class="pill-paper" id="modePill">PAPER</span>
     </div>
     <div class="top-right">
@@ -1274,7 +1276,7 @@
   }
   function profileSummaryText(prof) {
     var p = PROFILES[prof];
-    return p.label + " · mão " + p.size + "% · máx " + p.maxOpen + " pos · nota ≥" + p.score + " · XAU " + activeXauLeverage().toFixed(0) + "x";
+    return p.label + " · mão " + p.size + "% · máx " + p.maxOpen + " pos · " + (prof === "super_risky" ? "entrada imediata" : "nota ≥" + p.score) + " · XAU " + activeXauLeverage().toFixed(0) + "x";
   }
   function levBadgeCls(lev) {
     lev = Number(lev) || 0;
@@ -1338,21 +1340,30 @@
     renderLeverageRow();
 
     // Profile buttons (v2.3)
+    var realMode = state.trade_mode === "real";
+    var superBtn = document.querySelector("button[data-profile=super_risky]");
+    if (superBtn) superBtn.hidden = realMode;
     var prof = PROFILES[state.profile] ? state.profile : "medium";
+    if (realMode && prof === "super_risky") prof = "medium";
     var pBtns = $("profileGroup").querySelectorAll("button[data-profile]");
     for (var q = 0; q < pBtns.length; q++) {
       var pv = pBtns[q].getAttribute("data-profile");
       pBtns[q].className = "seg-btn" + (pv === prof ? " prof-" + pv : "");
+      if (pv === "super_risky" && pv === prof) {
+        pBtns[q].style.background = "rgba(239, 68, 68, 0.28)";
+        pBtns[q].style.color = "#fecaca";
+        pBtns[q].style.boxShadow = "inset 0 0 0 1px rgba(239,68,68,.9), 0 0 9px rgba(239,68,68,.2)";
+      } else if (pv === "super_risky") {
+        pBtns[q].style.background = "";
+        pBtns[q].style.color = "";
+        pBtns[q].style.boxShadow = "";
+      }
     }
     var pSum = $("profileSummary");
     pSum.textContent = profileSummaryText(prof);
     pSum.className = "profile-summary prof-" + prof;
 
     // Hero Balance
-    var realMode = state.trade_mode === "real";
-    var superBtn = document.querySelector("button[data-profile=super_risky]");
-    if (superBtn) superBtn.hidden = realMode;
-    if (realMode && prof === "super_risky") prof = "medium";
     var eq = realMode ? Number(state.real_equity_usd || 0) : Number(state.equity_usd || 0);
     var pnl = realMode ? Number(state.real_pnl_usd || 0) : Number(state.total_pnl_usd || 0);
     var mult = realMode ? (Number(state.real_starting_usd) > 0 ? eq / Number(state.real_starting_usd) : 1) : Number(state.multiple || 1);
@@ -2077,7 +2088,8 @@
   if ($("btnUpdate")) $("btnUpdate").addEventListener("click", onUpdateClick);
 
   // ---------------- Botão ↻ Atualizar (auto-update do .exe via /api/update/*) ----------------
-  var APP_VERSION = "4.15.0";
+  var APP_VERSION = "4.18.0";
+  if ($("appVerPill")) $("appVerPill").textContent = "v" + APP_VERSION;
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 
@@ -2088,7 +2100,7 @@
     if (hasUpdate) {
       b.classList.add("has-update");
       b.title = "Nova versão v" + remoteVersion + " disponível — clique para atualizar";
-    } else if (text === UPDATE_LABEL) {
+    } else {
       b.classList.remove("has-update");
       b.title = "Verificar atualizações (v" + APP_VERSION + ")";
     }
@@ -2107,6 +2119,8 @@
       var r = await api("/api/update/check", "GET");
       if (r && r.ok && r.hasUpdate && !updateBusy) {
         setUpdateButton(UPDATE_LABEL + " · v" + r.remoteVersion, true, r.remoteVersion);
+      } else if (r && r.ok && !r.hasUpdate && !updateBusy) {
+        setUpdateButton(UPDATE_LABEL, false);
       }
     } catch (e) { /* silencioso */ }
   }
