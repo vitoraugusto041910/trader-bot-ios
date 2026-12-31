@@ -1,7 +1,7 @@
 {
-  "version": "4.15.0",
-  "notes": "v4.15.0: o campo de contrato agora adiciona um token da pump.fun pelo mint ou pelo link, com curva, mcap e RugCheck.",
+  "version": "4.16.0",
+  "notes": "v4.16.0: adiciona o perfil Super arriscado apenas na Simulação, com entradas imediatas, stops individuais e limite diário de perda configurável.",
   "ios_html_url": "https://raw.githubusercontent.com/vitoraugusto041910/trader-bot-ios/main/TraderBot/Resources/index.html",
   "windows_exe_url": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/SolanaTrader.exe",
-  "updated_at": "2026-12-30T20:10:00Z"
+  "updated_at": "2026-12-31T23:00:00Z"
 }

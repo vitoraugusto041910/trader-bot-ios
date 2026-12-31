@@ -164,11 +164,12 @@
     background: #162230; color: var(--text); box-shadow: inset 0 0 0 1px #27394d;
   }
   /* v2.3: 3 perfis de risco */
-  #profileGroup { display: grid; grid-template-columns: 1fr 1fr 1fr; }
+  #profileGroup { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
   #profileGroup .seg-btn { padding: 5px 4px; }
   #profileGroup .seg-btn.prof-conservative { background: rgba(56, 189, 248, 0.14); color: #7dd3fc; box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.4); }
   #profileGroup .seg-btn.prof-medium { background: rgba(0, 230, 118, 0.14); color: var(--green); box-shadow: inset 0 0 0 1px rgba(0, 230, 118, 0.35); }
   #profileGroup .seg-btn.prof-aggressive { background: rgba(245, 158, 11, 0.15); color: #fbbf24; box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.42); }
+  #profileGroup .seg-btn.prof-super_risky { background: rgba(239, 68, 68, 0.16); color: #fca5a5; box-shadow: inset 0 0 0 1px rgba(239, 68, 68, 0.44); }
   .profile-summary { font-family: var(--mono); font-size: 9.5px; color: var(--muted); text-align: center; margin-top: -2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .profile-summary.prof-conservative { color: #7dd3fc; }
   .profile-summary.prof-medium { color: var(--green); }
@@ -706,7 +707,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v4.15.0</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v4.16.0</span>
       <span class="pill-paper" id="modePill">PAPER</span>
     </div>
     <div class="top-right">
@@ -759,9 +760,16 @@
         <button class="seg-btn" data-profile="conservative">Conservador</button>
         <button class="seg-btn prof-medium" data-profile="medium">Mediano</button>
         <button class="seg-btn" data-profile="aggressive">Arriscado</button>
+        <button class="seg-btn" data-profile="super_risky" title="Somente simulação: entradas imediatas com stop por operação e limite diário">Super arriscado</button>
       </div>
     </div>
     <div id="profileSummary" class="profile-summary prof-medium">Mediano · mão 20% · máx 2 pos · nota ≥65 · spread ≤0.30%</div>
+    <div class="ctrl-row profit-row">
+      <label class="profit-label" for="dailyLossLimit">Limite de perda diária PAPER (%)</label>
+      <input id="dailyLossLimit" type="number" min="0" max="100" step="0.5" value="5" title="0 desliga a trava diária">
+      <button type="button" id="btnDailyLossSave">Salvar limite</button>
+    </div>
+    <div id="dailyLossProgress" class="profit-progress">Trava diária: 5% do saldo inicial</div>
     <div class="ctrl-row profit-row">
       <label class="profit-label" for="profitTarget">Limitador de ganhos (meta diária USD)</label>
       <input id="profitTarget" type="number" min="0" step="1" value="0" title="0 desliga o limitador">
@@ -1113,6 +1121,18 @@
       min_short_rsi: 26, forex_leverage: 5.0, forex_max_spread_pct: 0.20,
       forex_sl_min_pct: 0.60, forex_sl_max_pct: 1.80,
       forex_trail_act_pct: 0.90, forex_trail_dist_pct: 0.45, forex_risk_pct: 1.5
+    },
+    super_risky: {
+      id: "super_risky", label: "Super arriscado", abbr: "Super",
+      size_pct: 30, max_open: 5, max_spread_pct: 0.75,
+      min_buy_score: 0, min_rr: 0, max_rsi: 100,
+      sl_min_pct: 2.8, sl_max_pct: 6.5, atr_mult: 2.2,
+      trail_act_pct: 3.8, trail_dist_pct: 2.0,
+      cooldown_min: 0, max_hold_min: 48 * 60,
+      allow_counter_trend: true,
+      min_short_rsi: 0, forex_leverage: 5.0, forex_max_spread_pct: 0.35,
+      forex_sl_min_pct: 0.60, forex_sl_max_pct: 1.80,
+      forex_trail_act_pct: 0.90, forex_trail_dist_pct: 0.45, forex_risk_pct: 1.5
     }
   };
   var DEFAULT_PROFILE = "medium";
@@ -1380,8 +1400,8 @@
       return { ok: true, why: "Capital.com liberado para o perfil" };
     }
     if (core && profile === "conservative") return (kind === "majors" || kind === "both") ? { ok: true, why: "núcleo líquido" } : { ok: false, why: "Conservador evita memecoin" };
-    var minLiq = profile === "aggressive" ? 100000 : (profile === "medium" ? 500000 : 5000000);
-    var minAge = profile === "aggressive" ? 24 : (profile === "medium" ? 168 : 2160);
+    var minLiq = profile === "super_risky" ? 0 : (profile === "aggressive" ? 100000 : (profile === "medium" ? 500000 : 5000000));
+    var minAge = profile === "super_risky" ? 0 : (profile === "aggressive" ? 24 : (profile === "medium" ? 168 : 2160));
     if (liq > 0 && liq < minLiq) return { ok: false, why: "liquidez abaixo do perfil" };
     if (ageH > 0 && ageH < minAge) return { ok: false, why: "idade abaixo do perfil" };
     if (profile === "conservative" && !core) return { ok: false, why: "Conservador não entra em memecoin nova" };
@@ -1434,13 +1454,13 @@
     var win = Math.max(0.15, Math.min(0.85, analysis / 100));
     var ev = pot * win - Math.max(0.04, m.spread) - risk * 0.01;
     if (profile === "conservative") ev -= risk * 0.08;
-    if (profile === "aggressive") ev += pot * 0.35;
+    if (profile === "aggressive" || profile === "super_risky") ev += pot * 0.35;
     return { potential: pot, risk: risk, ev: Math.round(ev * 100) / 100 };
   }
   function applyRadarSelectionJS(rows, profile) {
     rows.sort(function (a, b) { return Number(b.ev || 0) - Number(a.ev || 0); });
     var maxOpen = profileFor(profile).max_open;
-    var capN = normalizeProfile(profile) === "conservative" ? 1 : 2;
+    var capN = normalizeProfile(profile) === "super_risky" ? maxOpen : (normalizeProfile(profile) === "conservative" ? 1 : 2);
     var picked = 0, venueN = {};
     rows.forEach(function (r) {
       if (r.status === "filtrado" || r.why === "sem dados" || String(r.why || "").indexOf("sem dados") === 0) {
@@ -3409,7 +3429,7 @@
     sessionStartTS: nowUnix(), lastCycleTS: 0, cycleCount: 0, activeStage: "Idle",
     connected: false, lastError: "", pairs: {},
     dynTokens: [], watchedTokens: [], dexMeta: {}, dexRadar: { active: false, count: 0, last_scan_at: 0 },
-    dailyProfitTarget: 0, profitSmart: true, profitLockDay: "", profitResumeDay: "", profitNotifyDay: "", profitHitPnL: 0,
+    dailyProfitTarget: 0, dailyLossLimitPct: 5, dailyLossLockDay: "", profitSmart: true, profitLockDay: "", profitResumeDay: "", profitNotifyDay: "", profitHitPnL: 0,
     profitPeakUSD: 0, profitPeakDay: "", profitTrailDay: "", profitFloorUSD: 0,
     newsMode: "shield", newsEvents: [], newsError: "", newsFetchedAt: 0,
     cryptoNewsItems: [], cryptoNewsError: "", cryptoNewsAt: 0, cryptoNewsBusy: false,
@@ -3586,6 +3606,8 @@
       if (ps.banner && ps.banner.text && ps.version >= STATE_VERSION) E.banner = ps.banner;
       if (ps.session_start_ts > 0) E.sessionStartTS = ps.session_start_ts;
       E.dailyProfitTarget = Number(ps.daily_profit_target_usd || 0);
+      E.dailyLossLimitPct = Math.max(0, Math.min(100, Number(ps.daily_loss_limit_pct == null ? 5 : ps.daily_loss_limit_pct)));
+      E.dailyLossLockDay = ps.daily_loss_lock_day || "";
       E.profitSmart = ps.daily_profit_smart_trailing !== false;
       E.profitPeakUSD = Number(ps.daily_profit_peak_usd || 0);
       E.profitPeakDay = ps.daily_profit_peak_day || "";
@@ -3905,6 +3927,27 @@
       playProfitChime();
       notifyTradeEvent("Trader Bot — Meta diária batida!", "Meta de $" + target.toFixed(2) + " atingida (+$" + lockedPnL.toFixed(2) + " hoje). O bot foi pausado automaticamente.");
     }
+    saveState(); changed();
+  }
+
+  async function enforceDailyLossLimit() {
+    if (viewMode !== "paper" || normalizeProfile(E.profile) !== "super_risky") return;
+    refreshProfitDay();
+    var today = localDayKey();
+    if (E.dailyLossLockDay === today) return;
+    var pct = Math.max(0, Math.min(100, Number(E.dailyLossLimitPct == null ? 5 : E.dailyLossLimitPct)));
+    if (!(pct > 0) || !(E.startingUSD > 0)) return;
+    var pnl = dailyPnLNow();
+    if (pnl > -(E.startingUSD * pct / 100)) return;
+    var closeList = (E.positions || []).map(function (p) { return { id: p.id, px: p.current_price || p.entry_price }; });
+    E.dailyLossLockDay = today;
+    E.running = false;
+    E.activeStage = "Idle";
+    for (var i = 0; i < closeList.length; i++) {
+      try { await executeClose(closeList[i].id, "LIMITE DE PERDA DIÁRIA", closeList[i].px); } catch (e) { /* ignore */ }
+    }
+    E.banner = { kind: "stop", text: "Limite de perda diária atingido (" + pct.toFixed(1) + "%) · bot pausado", ts: nowUnix() };
+    pushFeed("RISK", "DIA", E.banner.text, "-" + pct.toFixed(1) + "%", "red");
     saveState(); changed();
   }
 
@@ -4671,6 +4714,8 @@
     await checkExits(prices);
     await pushCapitalStops();
     await enforceProfitTarget();
+    await enforceDailyLossLimit();
+    if (!E.running && E.dailyLossLockDay === localDayKey()) return;
 
     var profID = normalizeProfile(E.profile);
     var prof = profileFor(profID);
@@ -4706,6 +4751,18 @@
       E.counters.analyzed++;
       var pi = positionInfo(tok.symbol);
       var an = analyzeToken(tok, data, now, prof, pi);
+      if (profID === "super_risky" && !pi.hasPos && viewMode === "paper") {
+        var riskMeta = E.dexMeta[tok.symbol] || tok;
+        if (riskMeta.rug_status !== "danger") {
+          if (isForexToken(tok) && (an.trend_1h === "Baixa" || an.structure_15m === "Baixa")) {
+            an.should_short = true; an.should_buy = false;
+          } else {
+            an.should_buy = true; an.should_short = false;
+          }
+          an.reason = "Entrada imediata · Super arriscado · stop ATR mantido";
+          an.verdict = an.should_short ? "VENDER" : "COMPRAR";
+        }
+      }
       applyAnalysisToPair(tok.symbol, prices, data.c15m, data, an);
       var spotPx = E.pairs[tok.symbol].price;
 
@@ -4727,7 +4784,7 @@
       if (tok.venue === "pump.fun") {
         var pst = tok.stage || ((E.dexMeta[tok.symbol] || {}).stage) || "curva";
         var pwhy = "";
-        if (pst === "curva" && normalizeProfile(E.profile) !== "aggressive") pwhy = "curva pump.fun só no Agressivo";
+        if (pst === "curva" && normalizeProfile(E.profile) !== "aggressive" && normalizeProfile(E.profile) !== "super_risky") pwhy = "curva pump.fun só no Agressivo";
         if (pst === "graduada" && normalizeProfile(E.profile) === "conservative") pwhy = "Conservador não opera pump.fun";
         if (viewMode === "real" && !($("pumpReal") && $("pumpReal").checked)) pwhy = "pump.fun Real desligado";
         if (pwhy) {
@@ -4771,7 +4828,7 @@
       }
       var venueNow = isCapitalToken(tok) ? "capital" : "dex";
       var venueOpen = E.positions.filter(function (p) { return (isCapitalToken(p) || p.asset_class === "forex" || p.symbol === "XAUUSD") ? venueNow === "capital" : venueNow === "dex"; }).length;
-      var venueCap = normalizeProfile(E.profile) === "conservative" ? 1 : 2;
+      var venueCap = normalizeProfile(E.profile) === "super_risky" ? prof.max_open : (normalizeProfile(E.profile) === "conservative" ? 1 : 2);
       if (venueOpen >= venueCap) {
         E.counters.blocked++;
         pushFeed("FILTER", "$" + tok.symbol, "limite de posições nesta venue", "BLOQ", "red");
@@ -4833,6 +4890,11 @@
       return false;
     }
     refreshProfitDay();
+    if (viewMode === "paper" && normalizeProfile(E.profile) === "super_risky" && E.dailyLossLockDay === localDayKey()) {
+      E.running = false;
+      E.banner = { kind: "stop", text: "Limite de perda diária atingido · disponível amanhã", ts: nowUnix() };
+      saveState(); changed(); return false;
+    }
     if (profitLockedNow()) {
       resumeProfitToday();
       runCycle();
@@ -4878,6 +4940,7 @@
 
   function setProfile(profile) {
     if (!validProfile(profile)) throw new Error("perfil inválido: " + profile);
+    if (profile === "super_risky" && viewMode !== "paper") throw new Error("Super arriscado está disponível somente na simulação");
     E.profile = profile;
     var p = profileFor(profile);
     E.banner = { kind: "scan", text: "Perfil: " + profileSummary(p), ts: nowUnix() };
@@ -5108,6 +5171,8 @@
       dex_radar: E.dexRadar || { active: false, count: 0, last_scan_at: 0 },
       radar: radarRows.slice(),
       daily_profit_target_usd: Number(E.dailyProfitTarget || 0),
+      daily_loss_limit_pct: Number(E.dailyLossLimitPct == null ? 5 : E.dailyLossLimitPct),
+      daily_loss_lock_day: E.dailyLossLockDay || "",
       daily_profit_smart_trailing: E.profitSmart !== false,
       daily_pnl_usd: dailyPnLNow(),
       daily_profit_peak_usd: Number(E.profitPeakUSD || 0),
@@ -5139,7 +5204,8 @@
       counters: E.counters, cooldownUntil: E.cooldownUntil, banner: E.banner, sessionStartTS: E.sessionStartTS,
       lastCycleTS: E.lastCycleTS, cycleCount: E.cycleCount, activeStage: E.activeStage, pairs: E.pairs,
       watchedTokens: E.watchedTokens, dexMeta: E.dexMeta,
-      dailyProfitTarget: E.dailyProfitTarget, profitSmart: E.profitSmart, profitLockDay: E.profitLockDay,
+      dailyProfitTarget: E.dailyProfitTarget, dailyLossLimitPct: E.dailyLossLimitPct, dailyLossLockDay: E.dailyLossLockDay,
+      profitSmart: E.profitSmart, profitLockDay: E.profitLockDay,
       profitResumeDay: E.profitResumeDay, profitNotifyDay: E.profitNotifyDay, profitHitPnL: E.profitHitPnL,
       profitPeakUSD: E.profitPeakUSD, profitPeakDay: E.profitPeakDay, profitTrailDay: E.profitTrailDay, profitFloorUSD: E.profitFloorUSD,
       newsMode: E.newsMode, newsRefKey: E.newsRefKey, newsRefPrice: E.newsRefPrice, newsFiredKey: E.newsFiredKey, newsLastPrice: E.newsLastPrice
@@ -5158,7 +5224,7 @@
     if (slot.pairs) E.pairs = slot.pairs;
     E.watchedTokens = slot.watchedTokens || []; E.dexMeta = slot.dexMeta || {};
     migrateWatchedTokens();
-    E.dailyProfitTarget = Number(slot.dailyProfitTarget || 0); E.profitSmart = slot.profitSmart !== false;
+    E.dailyProfitTarget = Number(slot.dailyProfitTarget || 0); E.dailyLossLimitPct = Math.max(0, Math.min(100, Number(slot.dailyLossLimitPct == null ? 5 : slot.dailyLossLimitPct))); E.dailyLossLockDay = slot.dailyLossLockDay || ""; E.profitSmart = slot.profitSmart !== false;
     E.profitLockDay = slot.profitLockDay || ""; E.profitResumeDay = slot.profitResumeDay || "";
     E.profitNotifyDay = slot.profitNotifyDay || ""; E.profitHitPnL = Number(slot.profitHitPnL || 0);
     E.profitPeakUSD = Number(slot.profitPeakUSD || 0); E.profitPeakDay = slot.profitPeakDay || "";
@@ -5561,7 +5627,8 @@
   var PROFILES = {
     conservative: { label: "Conservador", size: 15, maxOpen: 1, score: 74, xauLev: 2 },
     medium: { label: "Mediano", size: 20, maxOpen: 2, score: 65, xauLev: 3 },
-    aggressive: { label: "Arriscado", size: 30, maxOpen: 3, score: 56, xauLev: 5 }
+    aggressive: { label: "Arriscado", size: 30, maxOpen: 3, score: 56, xauLev: 5 },
+    super_risky: { label: "Super arriscado", size: 30, maxOpen: 5, score: 0, xauLev: 5 }
   };
   // v3.2: "Mediano · mão 20% · máx 2 pos · nota ≥65 · XAU 20x" (XAU = alavancagem ativa)
   function activeXauLeverage() {
@@ -5573,7 +5640,7 @@
   }
   function profileSummaryText(prof) {
     var p = PROFILES[prof];
-    return p.label + " · mão " + p.size + "% · máx " + p.maxOpen + " pos · nota ≥" + p.score + " · XAU " + activeXauLeverage().toFixed(0) + "x";
+    return p.label + " · mão " + p.size + "% · máx " + p.maxOpen + " pos · " + (prof === "super_risky" ? "entrada imediata" : "nota ≥" + p.score) + " · XAU " + activeXauLeverage().toFixed(0) + "x";
   }
   function levBadgeCls(lev) {
     lev = Number(lev) || 0;
@@ -5639,7 +5706,14 @@
     renderLeverageRow();
 
     // Profile buttons (v2.3)
+    var realMode = state.trade_mode === "real";
+    var superProfileButton = document.querySelector("button[data-profile=super_risky]");
+    if (superProfileButton) superProfileButton.hidden = realMode;
+    var dailyLossRow = $("dailyLossLimit") && $("dailyLossLimit").closest(".ctrl-row");
+    if (dailyLossRow) dailyLossRow.hidden = realMode;
+    if ($("dailyLossProgress")) $("dailyLossProgress").hidden = realMode;
     var prof = PROFILES[state.profile] ? state.profile : "medium";
+    if (realMode && prof === "super_risky") prof = "medium";
     var pBtns = $("profileGroup").querySelectorAll("button[data-profile]");
     for (var q = 0; q < pBtns.length; q++) {
       var pv = pBtns[q].getAttribute("data-profile");
@@ -5649,7 +5723,6 @@
     pSum.textContent = profileSummaryText(prof);
     pSum.className = "profile-summary prof-" + prof;
 
-    var realMode = state.trade_mode === "real";
     var eq = realMode ? Number(state.real_equity_usd || 0) : Number(state.equity_usd || 0);
     var pnl = realMode ? Number(state.real_pnl_usd || 0) : Number(state.total_pnl_usd || 0);
     var mult = realMode ? (Number(state.real_starting_usd) > 0 ? eq / Number(state.real_starting_usd) : 1) : Number(state.multiple || 1);
@@ -6213,7 +6286,28 @@
     if ($("btnProfitResume")) $("btnProfitResume").hidden = !st.profit_locked;
     if (st.profit_locked && !profitChimedIOS) profitChimedIOS = true;
     if (!st.profit_locked) profitChimedIOS = false;
+    if ($("dailyLossLimit") && !dailyLossInputDirtyIOS) $("dailyLossLimit").value = String(Number(st.daily_loss_limit_pct == null ? 5 : st.daily_loss_limit_pct));
+    if ($("dailyLossProgress")) {
+      var lossPct = Number(st.daily_loss_limit_pct == null ? 5 : st.daily_loss_limit_pct);
+      var lossUSD = Number(st.starting_usd || 0) * lossPct / 100;
+      $("dailyLossProgress").textContent = lossPct > 0
+        ? (st.daily_loss_lock_day === localDayKey() ? "Limite de perda atingido · bot pausado até amanhã" : "Trava diária: " + lossPct.toFixed(1) + "% ($" + lossUSD.toFixed(2) + ")")
+        : "Trava diária desligada";
+      $("dailyLossProgress").className = "profit-progress" + (st.daily_loss_lock_day === localDayKey() ? " hit" : "");
+    }
   }
+  var dailyLossInputDirtyIOS = false;
+  if ($("dailyLossLimit")) $("dailyLossLimit").addEventListener("input", function () { dailyLossInputDirtyIOS = true; });
+  if ($("btnDailyLossSave")) $("btnDailyLossSave").addEventListener("click", function () {
+    var pct = Number(($("dailyLossLimit") && $("dailyLossLimit").value) || 0);
+    if (!isFinite(pct) || pct < 0 || pct > 100) { showToast("Limite inválido · use 0 a 100%"); return; }
+    E.dailyLossLimitPct = pct;
+    dailyLossInputDirtyIOS = false;
+    saveState();
+    if (E.running) runCycle();
+    state = Engine.status(); render();
+    showToast(pct > 0 ? "Limite diário salvo" : "Trava diária desligada");
+  });
   if ($("profitTarget")) $("profitTarget").addEventListener("input", function () { profitInputDirtyIOS = true; });
   if ($("profitSmart")) $("profitSmart").addEventListener("change", function () { profitInputDirtyIOS = true; });
   if ($("btnProfitSave")) $("btnProfitSave").addEventListener("click", async function () {
@@ -6238,7 +6332,7 @@
     runCycle();
   });
 
-  var APP_VERSION = "4.15.0";
+  var APP_VERSION = "4.16.0";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 
