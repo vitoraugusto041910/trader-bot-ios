@@ -19,6 +19,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "4.19.0",
+          "buildVersion": "78",
+          "date": "2026-12-31T21:12:53Z",
+          "localizedDescription": "v4.19.0: mint/link Pump.fun adicionado é priorizado na varredura em todas as categorias; Super arriscado em Simulação pode entrar sem candles, com cotação atual, stop por operação e limite diário.",
+          "downloadURL": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/TraderBot-4.19.0.ipa",
+          "size": 556621,
+          "minOSVersion": "15.0"
+        },
+        {
           "version": "4.18.0",
           "buildVersion": "77",
           "date": "2026-12-31T20:48:35Z",
@@ -79,15 +88,6 @@
           "localizedDescription": "v4.12.1: o aviso do segundo plano sai da fileira de botões e aparece só como toast ao ligar o modo e ao voltar do bloqueio.",
           "downloadURL": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/TraderBot-4.12.1.ipa",
           "size": 545012,
-          "minOSVersion": "15.0"
-        },
-        {
-          "version": "4.12.0",
-          "buildVersion": "64",
-          "date": "2026-12-30T15:34:22Z",
-          "localizedDescription": "v4.12.0: o segundo plano do iPhone passa a manter os ciclos do bot e mostra quantos rodaram com a tela bloqueada.",
-          "downloadURL": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/TraderBot-4.12.0.ipa",
-          "size": 544996,
           "minOSVersion": "15.0"
         }
       ],
