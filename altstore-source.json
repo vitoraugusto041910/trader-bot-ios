@@ -19,6 +19,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "4.17.0",
+          "buildVersion": "76",
+          "date": "2026-12-31T20:45:43Z",
+          "localizedDescription": "v4.17.0: corrige a indicação repetida de atualização e organiza os quatro perfis em uma linha, com destaque visível para Super arriscado.",
+          "downloadURL": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/TraderBot-4.17.0.ipa",
+          "size": 556224,
+          "minOSVersion": "15.0"
+        },
+        {
           "version": "4.16.0",
           "buildVersion": "75",
           "date": "2026-12-31T20:37:16Z",
@@ -79,15 +88,6 @@
           "localizedDescription": "v4.11.0: pump.fun entra no radar, com curva só no Agressivo e execução pela Phantom via Jupiter.",
           "downloadURL": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/TraderBot-4.11.0.ipa",
           "size": 536629,
-          "minOSVersion": "15.0"
-        },
-        {
-          "version": "4.10.0",
-          "buildVersion": "62",
-          "date": "2026-12-30T11:51:10Z",
-          "localizedDescription": "v4.10.0: Todos passa a ranquear ouro, Capital.com, majors, DEX e tokens da Phantom conforme o risco do perfil.",
-          "downloadURL": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/TraderBot-4.10.0.ipa",
-          "size": 535933,
           "minOSVersion": "15.0"
         }
       ],
