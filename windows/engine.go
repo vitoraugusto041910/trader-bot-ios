@@ -793,6 +793,7 @@ func (e *Engine) RunCycle() {
 	e.setStage("Exit")
 	e.checkExits(prices)
 	e.enforceProfitTarget()
+	e.enforceDailyLossLimit()
 
 	now := nowUnix()
 	for _, tok := range scanTokens {
@@ -821,6 +822,14 @@ func (e *Engine) RunCycle() {
 		an := analyzeTokenChart(tok, data, now, prof, hasPos, posSide, unPct, held)
 		e.mu.Unlock()
 		an = e.applyBuyPressure(tok, an, prof)
+		// Super arriscado removes the candle timing gate in PAPER while keeping ATR stops.
+		if prof.ID == ProfileSuperRisk && !e.realModeLocked() {
+			if tok.IsForex() && (an.Trend1h == TrendDown || an.Structure15m == TrendDown) {
+				an.ShouldShort, an.ShouldBuy = true, false
+			} else {
+				an.ShouldBuy, an.ShouldShort = true, false
+			}
+		}
 		e.mu.Lock()
 		e.applyAnalysisToPairLocked(tok.Symbol, prices, data.c15m, data, an)
 
@@ -1440,6 +1449,10 @@ func (e *Engine) SetProfile(profile string) error {
 		return fmt.Errorf("perfil inválido: %s", profile)
 	}
 	e.mu.Lock()
+	if profile == ProfileSuperRisk && e.realModeLocked() {
+		e.mu.Unlock()
+		return fmt.Errorf("Super arriscado disponível somente na simulação")
+	}
 	e.profile = profile
 	p := profileFor(profile)
 	e.banner = BannerState{

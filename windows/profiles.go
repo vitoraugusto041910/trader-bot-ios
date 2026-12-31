@@ -36,6 +36,7 @@ const (
 	ProfileConservative = "conservative"
 	ProfileMedium       = "medium"
 	ProfileAggressive   = "aggressive"
+	ProfileSuperRisk    = "super_risky"
 	DefaultProfile      = ProfileMedium
 	MinOrderUSD         = 5.0
 )
@@ -76,6 +77,19 @@ var riskProfiles = map[string]RiskProfile{
 		CooldownMin: 15, MaxHoldMin: 48 * 60,
 		AllowCounterTrend: true,
 		ForexLeverage:     5.0, ForexMaxSpreadPct: 0.20,
+		ForexSLMinPct: 0.60, ForexSLMaxPct: 1.80,
+		ForexTrailActPct: 0.90, ForexTrailDistPct: 0.45,
+		ForexRiskPct: 1.5,
+	},
+	ProfileSuperRisk: {
+		ID: ProfileSuperRisk, Label: "Super arriscado", Abbr: "Super",
+		SizePct: 30, MaxOpen: 5, MaxSpreadPct: 0.75,
+		MinBuyScore: 0, MinRR: 0, MaxRSI: 100, MinShortRSI: 0,
+		SLMinPct: 2.8, SLMaxPct: 6.5, ATRMult: 2.2,
+		TrailActPct: 3.8, TrailDistPct: 2.0,
+		CooldownMin: 0, MaxHoldMin: 48 * 60,
+		AllowCounterTrend: true,
+		ForexLeverage: 5.0, ForexMaxSpreadPct: 0.35,
 		ForexSLMinPct: 0.60, ForexSLMaxPct: 1.80,
 		ForexTrailActPct: 0.90, ForexTrailDistPct: 0.45,
 		ForexRiskPct: 1.5,

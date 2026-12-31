@@ -229,6 +229,44 @@ func (e *Engine) enforceProfitTarget() {
 	}
 }
 
+// enforceDailyLossLimit also applies the existing MEXC daily-loss percentage
+// to PAPER so Super arriscado cannot keep opening positions after its daily cap.
+func (e *Engine) enforceDailyLossLimit() {
+	e.mu.Lock()
+	if e.realModeLocked() || normalizeProfile(e.profile) != ProfileSuperRisk {
+		e.mu.Unlock()
+		return
+	}
+	limitPct := normalizeMEXCConfig(e.mexcCfg).MaxDailyLossPct
+	base := e.startingUSD
+	if base <= 0 || limitPct <= 0 {
+		e.mu.Unlock()
+		return
+	}
+	_, _, pnl := e.dailyPnLLocked(profitNow())
+	limitUSD := base * limitPct / 100
+	if pnl > -limitUSD {
+		e.mu.Unlock()
+		return
+	}
+	ids := make([]string, 0, len(e.positions))
+	spots := make(map[string]float64, len(e.positions))
+	for _, pos := range e.positions {
+		ids = append(ids, pos.ID)
+		spots[pos.ID] = pos.CurrentPrice
+	}
+	e.running = false
+	e.mu.Unlock()
+	for _, id := range ids {
+		_, _ = e.executeClose(id, "LIMITE DE PERDA DIÁRIA", spots[id])
+	}
+	e.mu.Lock()
+	e.banner = BannerState{Kind: "stop", Text: fmt.Sprintf("Limite de perda diária atingido (%.1f%%) · bot pausado", limitPct), TS: nowUnix()}
+	e.pushFeedLocked("RISK", "DIA", "Limite de perda diária atingido", fmt.Sprintf("-%.1f%%", limitPct), "red")
+	e.saveStateLocked()
+	e.mu.Unlock()
+}
+
 func (e *Engine) SetDailyProfitTarget(usd float64) error {
 	if usd < 0 {
 		return fmt.Errorf("a meta diária não pode ser negativa")

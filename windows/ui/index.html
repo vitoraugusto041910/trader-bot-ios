@@ -654,6 +654,7 @@
         <button class="seg-btn" data-profile="conservative">Conservador</button>
         <button class="seg-btn prof-medium" data-profile="medium">Mediano</button>
         <button class="seg-btn" data-profile="aggressive">Arriscado</button>
+        <button class="seg-btn" data-profile="super_risky" title="Somente simulação; entradas imediatas com stop individual">Super arriscado</button>
       </div>
     </div>
     <div id="profileSummary" class="profile-summary prof-medium">Mediano · mão 20% · máx 2 pos · nota ≥65 · XAU 3x</div>
@@ -1142,7 +1143,8 @@
   var PROFILES = {
     conservative: { label: "Conservador", size: 15, maxOpen: 1, score: 74, xauLev: 2 },
     medium: { label: "Mediano", size: 20, maxOpen: 2, score: 65, xauLev: 3 },
-    aggressive: { label: "Arriscado", size: 30, maxOpen: 3, score: 56, xauLev: 5 }
+    aggressive: { label: "Arriscado", size: 30, maxOpen: 3, score: 56, xauLev: 5 },
+    super_risky: { label: "Super arriscado", size: 30, maxOpen: 5, score: 0, xauLev: 5 }
   };
   // v3.2: "Mediano · mão 20% · máx 2 pos · nota ≥65 · XAU 20x" (XAU = alavancagem ativa)
   function activeXauLeverage() {
@@ -1230,6 +1232,9 @@
 
     // Hero Balance
     var realMode = state.trade_mode === "real";
+    var superBtn = document.querySelector("button[data-profile=super_risky]");
+    if (superBtn) superBtn.hidden = realMode;
+    if (realMode && prof === "super_risky") prof = "medium";
     var eq = realMode ? Number(state.real_equity_usd || 0) : Number(state.equity_usd || 0);
     var pnl = realMode ? Number(state.real_pnl_usd || 0) : Number(state.total_pnl_usd || 0);
     var mult = realMode ? (Number(state.real_starting_usd) > 0 ? eq / Number(state.real_starting_usd) : 1) : Number(state.multiple || 1);
