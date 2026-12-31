@@ -104,14 +104,15 @@ func TestForexAnalyzeChartLongAndShort(t *testing.T) {
 	}
 
 	// 2. Strong Downtrend -> SHORT (all 3 timeframes aligned at $3600)
-	c1hDn := makeForexSeriesEndingAt(3600, -0.06, 60, 3600, now, 100000)
-	c15Dn := makeForexSeriesEndingAt(3600, -0.025, 60, 900, now, 50000)
-	c5Dn := makeForexSeriesEndingAt(3600, -0.01, 60, 300, now, 20000)
-	// Inject clean bearish breakdown candle on last closed 15m bar with volume
+	c1hDn := makeForexSeriesEndingAt(3600, -0.04, 60, 3600, now, 100000)
+	c15Dn := makeForexSeriesEndingAt(3600, -0.012, 60, 900, now, 50000)
+	c5Dn := makeForexSeriesEndingAt(3600, -0.006, 60, 300, now, 20000)
+	// Inject clean bearish continuation with volume, RSI above the chase floor.
 	last15Dn := &c15Dn[len(c15Dn)-1]
-	last15Dn.Open = last15Dn.Close * 1.002
-	last15Dn.Close = last15Dn.Low * 0.9975
-	last15Dn.Low = last15Dn.Close * 0.9995
+	last15Dn.Open = last15Dn.Close * 1.001
+	last15Dn.Close = last15Dn.Open * 0.9988
+	last15Dn.Low = last15Dn.Close * 0.9996
+	last15Dn.High = last15Dn.Open * 1.0003
 	last15Dn.Volume = 120000
 	c5Dn[len(c5Dn)-1].Close = last15Dn.Close
 	c5Dn[len(c5Dn)-1].Open = last15Dn.Close * 1.001

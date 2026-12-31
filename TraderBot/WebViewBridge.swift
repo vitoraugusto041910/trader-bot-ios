@@ -32,7 +32,16 @@ final class TraderBotViewController: UIViewController, WKNavigationDelegate, WKU
         "nfs.faireconomy.media",
         "www.okx.com",
         "api.kraken.com",
-        "forex-data-feed.swissquote.com"
+        "forex-data-feed.swissquote.com",
+        "www.coindesk.com",
+        "cointelegraph.com",
+        "www.theblock.co",
+        "decrypt.co",
+        "status.solana.com",
+        "blockworks.com",
+        "blockworks.co",
+        "rekt.news",
+        "cryptopanic.com"
     ]
 
     private lazy var session: URLSession = {
@@ -68,6 +77,7 @@ final class TraderBotViewController: UIViewController, WKNavigationDelegate, WKU
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
         config.allowsInlineMediaPlayback = true
+        config.mediaTypesRequiringUserActionForPlayback = []
         let ucc = WKUserContentController()
         ucc.add(WeakScriptMessageHandler(self), name: "nativeFetch")
         ucc.add(WeakScriptMessageHandler(self), name: "nativeStore")
@@ -76,6 +86,11 @@ final class TraderBotViewController: UIViewController, WKNavigationDelegate, WKU
         // v3.3.0: modo "🌙 Segundo plano" + notificações locais de operações
         ucc.add(WeakScriptMessageHandler(self), name: "setBackgroundMode")
         ucc.add(WeakScriptMessageHandler(self), name: "notifyTrade")
+        // v4.5.0: Capital.com direto no iPhone (URLSession + Keychain).
+        ucc.add(WeakScriptMessageHandler(self), name: "capitalBridge")
+        ucc.add(WeakScriptMessageHandler(self), name: "phantomBridge")
+        // v4.7.0: ponte genérica. As pontes antigas continuam registradas.
+        ucc.add(WeakScriptMessageHandler(self), name: "nativeBridge")
         // Avisa o JS que este .ipa tem suporte nativo ao segundo plano (o botão só aparece com este sinal).
         let bgSupport = WKUserScript(source: "window.__TRADERBOT_BG_SUPPORTED = true;",
                                      injectionTime: .atDocumentStart,
@@ -158,6 +173,179 @@ final class TraderBotViewController: UIViewController, WKNavigationDelegate, WKU
         UIApplication.shared.isIdleTimerDisabled = keepAwakeRequested
     }
 
+    /// Avisa o JS que o app voltou do segundo plano, para ressincronizar a Capital.com.
+    func notifyAppResumed() {
+        DispatchQueue.main.async { [weak self] in
+            self?.webView.evaluateJavaScript("window.__onAppResume && window.__onAppResume();", completionHandler: nil)
+            let summary = BackgroundKeeper.shared.heartbeatSummary()
+            let beats = summary["beats"] as? Int ?? 0
+            let age = summary["last_age_s"] as? Double ?? -1
+            let playing = (summary["playing"] as? Bool) == true
+            let js = "window.__bgReport && window.__bgReport(\(beats), \(age), \(playing ? "true" : "false"));"
+            self?.webView.evaluateJavaScript(js, completionHandler: nil)
+        }
+    }
+
+    func handlePhantomRedirect(_ url: URL) {
+        PhantomWallet.shared.handleRedirect(url)
+        deliverNativeURL(url)
+    }
+
+    /// Entrega qualquer URL de retorno ao HTML, sem substituir o tratamento da Phantom.
+    func deliverNativeURL(_ url: URL) {
+        let literal = Self.jsonLiteral(url.absoluteString)
+        DispatchQueue.main.async { [weak self] in
+            self?.webView.evaluateJavaScript("window.__onNativeURL && window.__onNativeURL(\(literal));", completionHandler: nil)
+        }
+    }
+
+    private func handleNativeBridge(_ body: [String: Any]) {
+        guard let id = body["id"] as? String else { return }
+        Task {
+            do {
+                let value = try await NativeBridge.handle(body)
+                self.resolve(id: id, ok: true, value: value)
+            } catch {
+                self.resolve(id: id, ok: false, value: error.localizedDescription)
+            }
+        }
+    }
+
+    private func handlePhantom(_ body: [String: Any]) {
+        guard let id = body["id"] as? String else { return }
+        let action = (body["action"] as? String) ?? ""
+        Task {
+            do {
+                let value = try await self.runPhantom(action: action, body: body)
+                self.resolve(id: id, ok: true, value: value)
+            } catch {
+                self.resolve(id: id, ok: false, value: error.localizedDescription)
+            }
+        }
+    }
+
+    private func runPhantom(action: String, body: [String: Any]) async throws -> Any {
+        let wallet = PhantomWallet.shared
+        switch action {
+        case "status":
+            return wallet.publicStatus()
+        case "save":
+            wallet.saveSettings(body)
+            return wallet.publicStatus()
+        case "import":
+            return try wallet.importDedicated((body["secret"] as? String) ?? "")
+        case "remove":
+            wallet.removeWallet()
+            return wallet.publicStatus()
+        case "connect":
+            let url = try wallet.connectURL()
+            await MainActor.run {
+                if let link = URL(string: url) { UIApplication.shared.open(link) }
+            }
+            return try await wallet.waitForRedirect()
+        case "balances":
+            return try await wallet.balances()
+        case "buildSwap":
+            let input = (body["input_mint"] as? String) ?? ""
+            let output = (body["output_mint"] as? String) ?? ""
+            var amount = Int(CapitalClient.number(body["amount"]) ?? 0)
+            if amount <= 0 { amount = try await wallet.rawTokenAmount(mint: input) }
+            return try await wallet.buildSwap(inputMint: input, outputMint: output, amount: amount)
+        case "approveSwap":
+            let inputMint = (body["input_mint"] as? String) ?? ""
+            var amount = Int(CapitalClient.number(body["amount"]) ?? 0)
+            if amount <= 0 { amount = try await wallet.rawTokenAmount(mint: inputMint) }
+            let built = try await wallet.buildSwap(
+                inputMint: inputMint,
+                outputMint: (body["output_mint"] as? String) ?? "",
+                amount: amount
+            )
+            let raw = Data(base64Encoded: (built["swap_transaction"] as? String) ?? "") ?? Data()
+            let url = try wallet.signURL(transactionB58: Base58.encode(raw))
+            await MainActor.run {
+                if let link = URL(string: url) { UIApplication.shared.open(link) }
+            }
+            let signed = try await wallet.waitForRedirect()
+            let signedTx = (signed["transaction"] as? String) ?? ""
+            let signedRaw = try Base58.decode(signedTx)
+            let signature = try await wallet.sendRaw(transactionB64: signedRaw.base64EncodedString())
+            return ["signature": signature, "out_amount": built["out_amount"] ?? "", "in_amount": built["in_amount"] ?? ""]
+        case "autoSwap":
+            let inputMint = (body["input_mint"] as? String) ?? ""
+            var amount = Int(CapitalClient.number(body["amount"]) ?? 0)
+            if amount <= 0 { amount = try await wallet.rawTokenAmount(mint: inputMint) }
+            let built = try await wallet.buildSwap(
+                inputMint: inputMint,
+                outputMint: (body["output_mint"] as? String) ?? "",
+                amount: amount
+            )
+            let signed = try wallet.signDedicated(transactionB64: (built["swap_transaction"] as? String) ?? "")
+            let signature = try await wallet.sendRaw(transactionB64: signed)
+            return ["signature": signature, "out_amount": built["out_amount"] ?? "", "in_amount": built["in_amount"] ?? ""]
+        case "sellCheck":
+            let mint = (body["mint"] as? String) ?? ""
+            let amount = Int(CapitalClient.number(body["amount"]) ?? 1)
+            return ["ok": try await wallet.sellRouteOK(mint: mint, amount: amount)]
+        default:
+            throw NSError(domain: "PhantomWallet", code: 2, userInfo: [NSLocalizedDescriptionKey: "ação Phantom desconhecida"])
+        }
+    }
+
+    private func handleCapital(_ body: [String: Any]) {
+        guard let id = body["id"] as? String else { return }
+        let action = (body["action"] as? String) ?? ""
+        Task {
+            do {
+                let value = try await self.runCapital(action: action, body: body)
+                self.resolve(id: id, ok: true, value: value)
+            } catch {
+                self.resolve(id: id, ok: false, value: error.localizedDescription)
+            }
+        }
+    }
+
+    private func runCapital(action: String, body: [String: Any]) async throws -> Any {
+        let client = CapitalClient.shared
+        switch action {
+        case "status":
+            return client.publicStatus()
+        case "save":
+            try client.saveConfig(body)
+            return client.publicStatus()
+        case "test":
+            return try await client.testConnection()
+        case "accounts":
+            var out = client.publicStatus()
+            out.merge(try await client.accounts()) { _, new in new }
+            return out
+        case "market":
+            return try await client.market(epic: body["epic"] as? String)
+        case "candles":
+            let tf = (body["tf"] as? String) ?? "15m"
+            let limit = Int(CapitalClient.number(body["limit"]) ?? 100)
+            return try await client.candles(tf: tf, limit: limit, epic: body["epic"] as? String)
+        case "size":
+            let price = CapitalClient.number(body["price"]) ?? 0
+            return ["size": try await client.orderSize(price: price, epic: body["epic"] as? String)]
+        case "open":
+            let side = (body["side"] as? String) ?? "LONG"
+            let size = CapitalClient.number(body["size"]) ?? 0
+            let stop = CapitalClient.number(body["stop"]) ?? 0
+            let profit = CapitalClient.number(body["profit"]) ?? 0
+            return try await client.openPosition(side: side, size: size, stop: stop, profit: profit, epic: body["epic"] as? String)
+        case "stops":
+            let deal = (body["deal_id"] as? String) ?? ""
+            try await client.updateStops(dealID: deal, stop: CapitalClient.number(body["stop"]) ?? 0, profit: CapitalClient.number(body["profit"]) ?? 0)
+            return ["ok": true]
+        case "close":
+            return try await client.closePosition(dealID: (body["deal_id"] as? String) ?? "")
+        case "positions":
+            return try await client.listPositions()
+        default:
+            throw NSError(domain: "CapitalClient", code: 2, userInfo: [NSLocalizedDescriptionKey: "ação Capital.com desconhecida"])
+        }
+    }
+
     // MARK: - Zoom bloqueado
 
     func viewForZooming(in scrollView: UIScrollView) -> UIView? { nil }
@@ -212,6 +400,12 @@ final class TraderBotViewController: UIViewController, WKNavigationDelegate, WKU
             handleBackgroundMode(body)
         case "notifyTrade":
             handleNotifyTrade(body)
+        case "capitalBridge":
+            handleCapital(body)
+        case "phantomBridge":
+            handlePhantom(body)
+        case "nativeBridge":
+            handleNativeBridge(body)
         default:
             break
         }
@@ -238,16 +432,26 @@ final class TraderBotViewController: UIViewController, WKNavigationDelegate, WKU
             guard let self = self else { return }
             var err: String? = nil
             if enabled {
+                BackgroundKeeper.shared.onHeartbeat = { [weak self] in
+                    self?.webView.evaluateJavaScript("window.__bgTick && window.__bgTick();", completionHandler: nil)
+                }
                 err = BackgroundKeeper.shared.start()
+                if err == nil && !BackgroundKeeper.shared.audioPlaying() {
+                    err = "O áudio de segundo plano não está tocando"
+                    BackgroundKeeper.shared.stop()
+                }
                 if err == nil && userInitiated {
                     BackgroundKeeper.shared.requestNotificationAuthorization()
                 }
             } else {
                 BackgroundKeeper.shared.stop()
             }
-            let nowOn = enabled && err == nil
+            let nowOn = enabled && err == nil && BackgroundKeeper.shared.audioPlaying()
             if let id = id {
-                self.resolve(id: id, ok: true, value: ["enabled": nowOn, "error": err as Any? ?? NSNull()])
+                var payload = BackgroundKeeper.shared.heartbeatSummary()
+                payload["enabled"] = nowOn
+                payload["error"] = err as Any? ?? NSNull()
+                self.resolve(id: id, ok: true, value: payload)
             }
             self.notifyBgModeChanged(enabled: nowOn, error: err)
         }

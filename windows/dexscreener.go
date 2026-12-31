@@ -20,10 +20,10 @@ const (
 	RugCheckBaseURL    = "https://api.rugcheck.xyz"
 	dexScanTTL         = 3 * time.Minute
 	rugCacheTTL        = 30 * time.Minute
-	dexTopN            = 8
+	dexTopN            = 20
 	dexBatchSize       = 30
-	dexMinLiquidity    = 50000.0
-	dexMinVolume24h    = 100000.0
+	dexMinLiquidity    = 30000.0
+	dexMinVolume24h    = 40000.0
 	dexMinTxns1h       = 20
 )
 
@@ -80,6 +80,9 @@ type DexCandidate struct {
 	GmgnURL      string  `json:"gmgn_url"`
 	Decimals     int     `json:"decimals"`
 	Watched      bool    `json:"watched,omitempty"`
+	Venue        string  `json:"venue,omitempty"`
+	Stage        string  `json:"stage,omitempty"`
+	CurvePct     float64 `json:"curve_pct,omitempty"`
 }
 
 type DexRadarStatus struct {
@@ -181,8 +184,10 @@ type dexPair struct {
 	PriceChange struct {
 		H1 float64 `json:"h1"`
 	} `json:"priceChange"`
-	MarketCap float64 `json:"marketCap"`
-	FDV       float64 `json:"fdv"`
+	MarketCap     float64 `json:"marketCap"`
+	FDV           float64 `json:"fdv"`
+	PairCreatedAt int64   `json:"pairCreatedAt"`
+	DexID         string  `json:"dexId"`
 }
 
 func skipDexMint(mint string) bool {
@@ -250,7 +255,13 @@ func pairPassesQuality(p dexPair) bool {
 	if p.Liquidity.USD < dexMinLiquidity || p.Volume.H24 < dexMinVolume24h {
 		return false
 	}
-	if p.Txns.H1.Buys+p.Txns.H1.Sells < dexMinTxns1h {
+	if p.Txns.H1.Buys+p.Txns.H1.Sells < 12 {
+		return false
+	}
+	if p.PairCreatedAt > 0 && time.Since(time.UnixMilli(p.PairCreatedAt)) < 15*time.Minute {
+		return false
+	}
+	if p.Txns.H1.Sells > 0 && float64(p.Txns.H1.Buys)/float64(p.Txns.H1.Sells) < 0.7 {
 		return false
 	}
 	return true
@@ -328,6 +339,19 @@ func (c *DexScreenerClient) fetchMintList(ctx context.Context) ([]string, error)
 	profErr := c.getJSON(ctx, c.http(), c.base()+"/token-profiles/latest/v1", &profiles)
 	if profErr == nil {
 		add(profiles)
+	}
+	for _, q := range []string{"SOL", "pump"} {
+		var searched struct {
+			Pairs []dexPair `json:"pairs"`
+		}
+		if c.getJSON(ctx, c.http(), c.base()+"/latest/dex/search?q="+q, &searched) == nil {
+			for _, p := range searched.Pairs {
+				if p.ChainID == "solana" && p.BaseToken.Address != "" && !seen[p.BaseToken.Address] && !skipDexMint(p.BaseToken.Address) {
+					seen[p.BaseToken.Address] = true
+					out = append(out, p.BaseToken.Address)
+				}
+			}
+		}
 	}
 	if len(out) == 0 {
 		if boostErr != nil {

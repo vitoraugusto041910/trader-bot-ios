@@ -20,49 +20,49 @@ const (
 )
 
 const (
-	CapitalDemoBaseURL = "https://demo-api-capital.backend-capital.com"
-	CapitalLiveBaseURL = "https://api-capital.backend-capital.com"
-	CapitalDefaultEpic = "GOLD"
+	CapitalDemoBaseURL   = "https://demo-api-capital.backend-capital.com"
+	CapitalLiveBaseURL   = "https://api-capital.backend-capital.com"
+	CapitalDefaultEpic   = "GOLD"
 	CapitalDefaultMargin = 5.0
-	capitalLogCap      = 20
-	capitalSessionTTL  = 8 * time.Minute
+	capitalLogCap        = 20
+	capitalSessionTTL    = 8 * time.Minute
 )
 
 type CapitalConfig struct {
-	APIKey     string  `json:"api_key"`
-	Identifier string  `json:"identifier"`
-	Password   string  `json:"password"`
-	Epic       string  `json:"epic"`
-	Demo       bool    `json:"demo"`
-	LiveEnabled bool   `json:"live_enabled"`
-	MarginPct  float64 `json:"margin_pct"`
+	APIKey      string  `json:"api_key"`
+	Identifier  string  `json:"identifier"`
+	Password    string  `json:"password"`
+	Epic        string  `json:"epic"`
+	Demo        bool    `json:"demo"`
+	LiveEnabled bool    `json:"live_enabled"`
+	MarginPct   float64 `json:"margin_pct"`
 }
 
 type CapitalStatus struct {
-	Configured   bool           `json:"configured"`
-	LiveEnabled  bool           `json:"live_enabled"`
-	Demo         bool           `json:"demo"`
-	Epic         string         `json:"epic"`
-	Connected    bool           `json:"connected"`
-	Available    float64        `json:"available"`
-	Balance      float64        `json:"balance"`
-	Equity       float64        `json:"equity"`
-	Currency     string         `json:"currency,omitempty"`
-	MinDealSize  float64        `json:"min_deal_size,omitempty"`
-	SizeStep     float64        `json:"size_step,omitempty"`
-	Leverage     float64        `json:"leverage,omitempty"`
-	Bid          float64        `json:"bid,omitempty"`
-	Offer        float64        `json:"offer,omitempty"`
-	MarketStatus string         `json:"market_status,omitempty"`
-	OpenPositions int           `json:"open_positions"`
-	LastError    string         `json:"last_error,omitempty"`
-	LastSyncAt   int64          `json:"last_sync_at,omitempty"`
-	HasAPIKey    bool           `json:"has_api_key"`
-	HasPassword  bool           `json:"has_password"`
-	APIKeyTail   string         `json:"api_key_tail,omitempty"`
-	Identifier   string         `json:"identifier,omitempty"`
-	MarginPct    float64        `json:"margin_pct"`
-	Logs         []MEXCLogEntry `json:"logs"`
+	Configured    bool           `json:"configured"`
+	LiveEnabled   bool           `json:"live_enabled"`
+	Demo          bool           `json:"demo"`
+	Epic          string         `json:"epic"`
+	Connected     bool           `json:"connected"`
+	Available     float64        `json:"available"`
+	Balance       float64        `json:"balance"`
+	Equity        float64        `json:"equity"`
+	Currency      string         `json:"currency,omitempty"`
+	MinDealSize   float64        `json:"min_deal_size,omitempty"`
+	SizeStep      float64        `json:"size_step,omitempty"`
+	Leverage      float64        `json:"leverage,omitempty"`
+	Bid           float64        `json:"bid,omitempty"`
+	Offer         float64        `json:"offer,omitempty"`
+	MarketStatus  string         `json:"market_status,omitempty"`
+	OpenPositions int            `json:"open_positions"`
+	LastError     string         `json:"last_error,omitempty"`
+	LastSyncAt    int64          `json:"last_sync_at,omitempty"`
+	HasAPIKey     bool           `json:"has_api_key"`
+	HasPassword   bool           `json:"has_password"`
+	APIKeyTail    string         `json:"api_key_tail,omitempty"`
+	Identifier    string         `json:"identifier,omitempty"`
+	MarginPct     float64        `json:"margin_pct"`
+	Logs          []MEXCLogEntry `json:"logs"`
 }
 
 type CapitalMarket struct {
@@ -332,6 +332,32 @@ func nestedNum(obj map[string]any, keys ...string) float64 {
 		cur = m[key]
 	}
 	return capitalNum(cur)
+}
+
+func (c *CapitalClient) SearchMarkets(ctx context.Context, term string) ([]CapitalMarket, error) {
+	raw, code, err := c.do(ctx, http.MethodGet, "/api/v1/markets?searchTerm="+term, nil)
+	if err != nil {
+		return nil, err
+	}
+	if code < 200 || code >= 300 {
+		return nil, fmt.Errorf("busca Capital.com HTTP %d", code)
+	}
+	var obj struct {
+		Markets []map[string]any `json:"markets"`
+	}
+	if json.Unmarshal(raw, &obj) != nil {
+		return nil, fmt.Errorf("busca Capital.com inválida")
+	}
+	out := make([]CapitalMarket, 0, len(obj.Markets))
+	for _, m := range obj.Markets {
+		epic, _ := m["epic"].(string)
+		if epic == "" {
+			continue
+		}
+		status, _ := m["marketStatus"].(string)
+		out = append(out, CapitalMarket{Epic: epic, Bid: capitalNum(m["bid"]), Offer: capitalNum(m["offer"]), MarketStatus: status})
+	}
+	return out, nil
 }
 
 func (c *CapitalClient) Market(ctx context.Context, epic string) (CapitalMarket, error) {

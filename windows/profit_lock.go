@@ -6,8 +6,8 @@ import (
 )
 
 const (
-	breakevenTriggerFrac = 0.38
-	profitTrailTrigger   = 0.60
+	breakevenTriggerFrac = 0.35
+	profitTrailTrigger   = 0.55
 	profitLockFrac       = 0.60
 	reversalLockFrac     = 0.75
 )

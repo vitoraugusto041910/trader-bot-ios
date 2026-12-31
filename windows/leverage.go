@@ -63,7 +63,8 @@ func clampForexSLPct(slPct, leverage float64) float64 {
 }
 
 func isLiquidated(pos Position, px float64) bool {
-	if pos.Leverage <= 1.0 || px <= 0 {
+	// Moedas spot nunca liquidam: a alavancagem vale só para XAUUSD.
+	if !pos.IsForex() || pos.Leverage <= 1.0 || px <= 0 {
 		return false
 	}
 	liq := liquidationPrice(pos.EntryPrice, pos.NormalizedSide(), pos.Leverage)
@@ -80,13 +81,25 @@ func (p Position) liqPrice() float64 {
 	return liquidationPrice(p.EntryPrice, p.NormalizedSide(), p.Leverage)
 }
 
-// effectiveSpotLeverage: Auto (0) mantém 1x nas moedas; um preset manual vale para majors, memecoins e radar DEX.
+// effectiveSpotLeverage: memecoins, majors e radar DEX ficam sempre em 1x.
+// O seletor de alavancagem vale só para XAUUSD.
 func effectiveSpotLeverage(setting float64) float64 {
-	setting = normalizeForexLeverageSetting(setting)
-	if setting > 1 {
-		return setting
-	}
+	_ = setting
 	return 1
+}
+
+// spotCoinTo1x converte uma posição de moeda aberta com alavancagem antiga para spot 1x.
+// Mantém cost_usd, recalcula qty = cost/entry e remove o preço de liquidação.
+func spotCoinTo1x(pos *Position) {
+	if pos == nil || pos.IsForex() {
+		return
+	}
+	pos.Leverage = 1
+	if pos.EntryPrice > 0 && pos.CostUSD > 0 {
+		pos.Qty = pos.CostUSD / pos.EntryPrice
+	}
+	pos.NotionalUSD = pos.CostUSD
+	pos.LiqPrice = 0
 }
 
 func leveragedMarginPnL(pos Position, exitPx float64) float64 {
@@ -124,13 +137,12 @@ func (e *Engine) SetForexLeverage(v float64) error {
 	if v > 0 {
 		label = formatLev(v)
 	}
-	spot := formatLev(effectiveSpotLeverage(v))
 	e.banner = BannerState{
 		Kind: "scan",
-		Text: "Alavancagem: " + label + " · XAU " + formatLev(eff) + " · moedas " + spot + " · posições abertas mantidas",
+		Text: "Alavancagem XAU: " + label + " · XAU " + formatLev(eff) + " · moedas sempre 1x · posições abertas mantidas",
 		TS:   nowUnix(),
 	}
-	e.pushFeedLocked("SCAN", "PARES", "Alavancagem: "+label+" · XAU "+formatLev(eff)+" · moedas "+spot, spot, "blue")
+	e.pushFeedLocked("SCAN", "PARES", "Alavancagem XAU: "+label+" · XAU "+formatLev(eff)+" · moedas sempre 1x", formatLev(eff), "blue")
 	e.saveStateLocked()
 	e.mu.Unlock()
 	return nil

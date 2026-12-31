@@ -1,0 +1,4 @@
+module TweetNaCl {
+    header "tweetnacl.h"
+    export *
+}

@@ -4,11 +4,11 @@ package main
 func rewardMultiple(prof RiskProfile) float64 {
 	switch prof.ID {
 	case ProfileAggressive:
-		return 1.6
+		return 1.5
 	case ProfileConservative:
-		return 2.2
-	default:
 		return 2.0
+	default:
+		return 1.8
 	}
 }
 

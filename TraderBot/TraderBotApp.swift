@@ -24,9 +24,26 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         application.isIdleTimerDisabled = false
     }
 
+    func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
+        if let vc = window?.rootViewController as? TraderBotViewController {
+            if url.scheme == "traderbot" {
+                vc.handlePhantomRedirect(url)
+            } else {
+                vc.deliverNativeURL(url)
+            }
+            return true
+        }
+        if url.scheme == "traderbot" {
+            PhantomWallet.shared.handleRedirect(url)
+            return true
+        }
+        return false
+    }
+
     func applicationDidBecomeActive(_ application: UIApplication) {
         if let vc = window?.rootViewController as? TraderBotViewController {
             vc.restoreKeepAwakeIfNeeded()
+            vc.notifyAppResumed()
         }
     }
 }

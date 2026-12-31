@@ -1,7 +1,7 @@
 {
-  "version": "4.3.4",
-  "notes": "v4.3.4: o iPhone deixa claro que Operação Real e ordens Capital.com são executadas apenas no Trader Bot Windows.",
+  "version": "4.15.0",
+  "notes": "v4.15.0: o campo de contrato agora adiciona um token da pump.fun pelo mint ou pelo link, com curva, mcap e RugCheck.",
   "ios_html_url": "https://raw.githubusercontent.com/vitoraugusto041910/trader-bot-ios/main/TraderBot/Resources/index.html",
   "windows_exe_url": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/SolanaTrader.exe",
-  "updated_at": "2026-12-23T20:12:00-03:00"
+  "updated_at": "2026-12-30T20:10:00Z"
 }

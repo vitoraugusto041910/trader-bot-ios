@@ -47,6 +47,21 @@
     min-height: 100vh;
   }
   .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+  #dashPanel { display: none; }
+  #dashPanel.show { display: flex; }
+  body.dash-open #modeBar > .ctrl-row:not(.mode-row),
+  body.dash-open #modeBar > :not(.ctrl-row) { display: none; }
+  body.dash-open .hero, body.dash-open .chart-card, body.dash-open .feed-card, body.dash-open .footer-kpi { display: none; }
+  .dash-empty { grid-column: 1 / -1; width: 100%; color: #94a3b8; font-size: 12px; padding: 6px 0; }
+  .dash-day.empty { background: rgba(148,163,184,.12); color: #64748b; }
+  .dash-kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .dash-kpi { background: rgba(15,23,42,.72); border: 1px solid rgba(148,163,184,.2); border-radius: 8px; padding: 6px; }
+  .dash-kpi b { display: block; font-size: 13px; }
+  .dash-kpi span { color: #94a3b8; font-size: 10px; }
+  .dash-cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+  .dash-day { min-height: 28px; border-radius: 4px; font-size: 9px; text-align: center; padding-top: 6px; }
+  .dash-table { width: 100%; font-size: 10px; border-collapse: collapse; }
+  #dashChart { width: 100%; height: 140px; background: #0b1220; border-radius: 8px; }
 
   /* Top Header */
   .topbar {
@@ -230,6 +245,18 @@
   .dex-radar.show { display: block; }
   .dex-radar-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .dex-radar-title { font-family: var(--mono); font-size: 10px; font-weight: 800; color: #e0f2fe; }
+  .opp-list { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; max-height: 280px; overflow: auto; }
+  .opp-card { border: 1px solid rgba(148,163,184,.18); border-radius: 8px; padding: 6px 7px; background: rgba(2,6,23,.35); }
+  .opp-top { display: flex; align-items: center; gap: 6px; }
+  .opp-sym { font-family: var(--mono); font-size: 12px; font-weight: 800; color: #f8fafc; }
+  .opp-chip, .opp-risk, .opp-status { font-family: var(--mono); font-size: 9px; font-weight: 800; padding: 1px 6px; border-radius: 999px; }
+  .opp-chip { color: #bae6fd; background: rgba(56,189,248,.14); }
+  .opp-risk { color: #fde68a; background: rgba(250,204,21,.12); }
+  .opp-status.escolhido { color: #bbf7d0; background: rgba(34,197,94,.16); }
+  .opp-status.observando { color: #e2e8f0; background: rgba(148,163,184,.16); }
+  .opp-status.filtrado { color: #fecaca; background: rgba(239,68,68,.14); }
+  .opp-nums { display: flex; gap: 10px; margin-top: 3px; font-family: var(--mono); font-size: 11px; color: #e2e8f0; }
+  .opp-why { margin-top: 2px; font-family: var(--mono); font-size: 9px; color: #94a3b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .dex-radar-count { font-family: var(--mono); font-size: 10px; color: #7dd3fc; }
   .dex-radar input { flex: 1 1 160px; min-width: 140px; font-family: var(--mono); font-size: 10px; color: #e2e8f0; background: #0b1220; border: 1px solid rgba(148,163,184,.3); border-radius: 6px; padding: 4px 6px; }
   .dex-radar button { font-family: var(--mono); font-size: 10px; font-weight: 700; color: #e0f2fe; background: rgba(56,189,248,.14); border: 1px solid rgba(56,189,248,.35); border-radius: 6px; padding: 4px 8px; cursor: pointer; }
@@ -256,6 +283,16 @@
   .news-badge.live { color: #fecaca; background: rgba(239, 68, 68, 0.14); border-color: rgba(239, 68, 68, 0.4); }
   .news-next, .news-list { font-family: var(--mono); font-size: 10px; color: #cbd5e1; margin-top: 6px; overflow-wrap: anywhere; line-height: 1.35; }
   .news-list div { margin-top: 2px; }
+  .news-tabs { display: grid; grid-template-columns: 1fr 1fr; margin-top: 6px; }
+  .news-tabs .seg-btn { padding: 5px 4px; font-size: 10px; }
+  .news-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+  .news-tools label { font-family: var(--mono); font-size: 10px; color: #cbd5e1; display: inline-flex; align-items: center; gap: 4px; }
+  .news-item { display: grid; grid-template-columns: 18px 1fr; gap: 4px; margin-top: 5px; }
+  .news-item a { color: #e2e8f0; text-decoration: none; }
+  .news-meta { color: #94a3b8; font-size: 9px; }
+  .news-crypto-list { max-height: 168px; overflow: auto; }
+  .news-token { width: 92px; font-family: var(--mono); font-size: 10px; color: #e2e8f0; background: #0b1220; border: 1px solid rgba(148,163,184,.3); border-radius: 6px; padding: 3px 6px; }
+
   .news-mode { display: grid; grid-template-columns: 1fr 1fr 1fr; margin-top: 6px; min-width: 0; }
   .news-mode .seg-btn { padding: 5px 4px; font-size: 10px; min-width: 0; }
 
@@ -606,7 +643,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85">v4.3.3</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85">v4.15.0</span>
       <span class="pill-paper" id="modePill">PAPER</span>
     </div>
     <div class="top-right">
@@ -616,10 +653,12 @@
     </div>
   </header>
 
-  <section class="controls">
+
+  <section class="controls" id="modeBar">
     <div class="ctrl-row mode-row" id="tradeModeGroup">
       <button type="button" class="seg-btn active" data-mode="paper"><span class="run-dot" id="simRunDot"></span>Simulação</button>
       <button type="button" class="seg-btn" data-mode="real"><span class="run-dot" id="realRunDot"></span>Operação Real</button>
+      <button type="button" class="seg-btn" id="btnDashTab" data-dash="1">Dashboard</button>
     </div>
     <div class="ctrl-row">
       <button id="btnToggle" class="btn-main start">▶ Iniciar bot</button>
@@ -631,6 +670,7 @@
         <button class="seg-btn" data-univ="majors">Majors</button>
         <button class="seg-btn active" data-univ="all">Todos</button>
         <button class="seg-btn gold-tab" data-univ="forex">Ouro (XAU)</button>
+        <button class="seg-btn" data-univ="pump">pump.fun</button>
       </div>
     </div>
     <div class="ctrl-row">
@@ -638,7 +678,7 @@
       <button id="btnTestShort" class="btn-test-short" title="Simular venda (SHORT) em XAUUSD com a mão do perfil ativo">⚡ Vender XAU (Short)</button>
     </div>
     <div class="ctrl-row leverage-row" id="leverageRow">
-      <span class="lev-label">Alavancagem:</span>
+      <span class="lev-label">Alavancagem XAU:</span>
       <div class="seg-group lev-group" id="leverageGroup" role="group" aria-label="Alavancagem">
         <button type="button" class="seg-btn" data-lev="0" title="Auto: usa a alavancagem do perfil (2x/3x/5x)">Auto</button>
         <button type="button" class="seg-btn" data-lev="5">5x</button>
@@ -668,16 +708,56 @@
     <div id="profitProgress" class="profit-progress">Meta diária desligada</div>
     <div class="news-radar" id="newsRadar">
       <div class="news-radar-head">
-        <div class="news-radar-title">Radar de Notícias (USD / Ouro)</div>
+        <div class="news-radar-title">Radar de Notícias</div>
         <div class="news-badge" id="newsBadge">Escudo</div>
       </div>
-      <div class="news-next" id="newsNext">Carregando calendário...</div>
+      <div class="seg-group news-tabs" id="newsTabGroup">
+        <button type="button" class="seg-btn active" data-news-tab="crypto">Cripto / Solana</button>
+        <button type="button" class="seg-btn" data-news-tab="macro">USD / Ouro</button>
+      </div>
       <div class="seg-group news-mode" id="newsModeGroup">
         <button type="button" class="seg-btn" data-news="hunter">Caçador</button>
         <button type="button" class="seg-btn active" data-news="shield">Escudo</button>
         <button type="button" class="seg-btn" data-news="off">Desligado</button>
       </div>
-      <div class="news-list" id="newsList"></div>
+      <div id="newsCryptoPane">
+        <div class="news-next" id="newsCryptoNext">Lendo fontes públicas...</div>
+        <div class="news-tools">
+          <label><input id="newsHeldOnly" type="checkbox"> minhas posições</label>
+          <label><input id="newsNotify" type="checkbox"> avisar posição</label>
+          <input id="newsPanicToken" class="news-token" type="password" placeholder="CryptoPanic" title="Token opcional da CryptoPanic">
+        </div>
+        <div class="news-list news-crypto-list" id="newsCryptoList"></div>
+      </div>
+      <div id="newsMacroPane" hidden>
+        <div class="news-next" id="newsNext">Carregando calendário...</div>
+        <div class="news-list" id="newsList"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="dashPanel" class="controls">
+    <div class="ctrl-row">
+      <div class="seg-group" id="dashBook">
+        <button type="button" class="seg-btn active" data-book="paper">Simulação</button>
+        <button type="button" class="seg-btn" data-book="real">Real</button>
+      </div>
+    </div>
+    <div class="ctrl-row" id="dashPeriod">
+      <button type="button" class="seg-btn" data-period="7">7d</button>
+      <button type="button" class="seg-btn active" data-period="30">30d</button>
+      <button type="button" class="seg-btn" data-period="90">90d</button>
+      <button type="button" class="seg-btn" data-period="0">Tudo</button>
+    </div>
+    <div id="dashKpis" class="dash-kpis"></div>
+    <div id="dashCal" class="dash-cal"></div>
+    <div id="dashDay" class="mexc-note">Toque um dia para ver os trades.</div>
+    <canvas id="dashChart" width="520" height="140"></canvas>
+    <div id="dashBreaks"></div>
+    <div id="dashDiag" class="mexc-note"></div>
+    <div class="mexc-actions">
+      <button type="button" id="btnDashCsv">Exportar CSV</button>
+      <button type="button" id="btnDashJson">Exportar JSON</button>
     </div>
   </section>
 
@@ -700,12 +780,13 @@
   <section class="chart-card">
     <div id="dexRadar" class="dex-radar">
       <div class="dex-radar-row">
-        <span class="dex-radar-title">Radar DEX Screener · Solana</span>
-        <span id="dexRadarCount" class="dex-radar-count">Radar DEX: 0 moedas ativas</span>
-        <input id="dexSearch" placeholder="Buscar token ou contrato (CA)..." autocomplete="off" spellcheck="false">
+        <span class="dex-radar-title">pump.fun</span>
+        <span id="dexRadarCount" class="dex-radar-count">Cole o mint ou o link</span>
+        <input id="dexSearch" placeholder="Mint ou https://pump.fun/coin/..." autocomplete="off" spellcheck="false">
         <button type="button" id="btnDexWatch">Adicionar</button>
       </div>
     </div>
+    <div id="oppRadar" class="dex-radar show"><div class="dex-radar-row"><span class="dex-radar-title">Radar de oportunidades</span><button type="button" class="seg-btn radar-chip active" data-venue="">Todas</button><button type="button" class="seg-btn radar-chip" data-venue="capital">Capital</button><button type="button" class="seg-btn radar-chip" data-venue="dex">DEX</button><button type="button" class="seg-btn radar-chip" data-venue="phantom">Phantom</button><button type="button" class="seg-btn radar-chip" data-venue="pump.fun">pump.fun</button></div><div id="oppRadarList" class="mexc-note">Aguardando o primeiro ciclo.</div></div>
     <div class="pair-header">
       <div id="pairTabs" class="pair-tabs"></div>
       <div class="pair-price-box">
@@ -769,6 +850,37 @@
         <button type="button" id="btnCapitalClose" class="danger" hidden>Fechar Posição Capital.com</button>
       </div>
       <div id="capitalLog" class="mexc-log">Nenhum evento Capital.com ainda.</div>
+    </div>
+    <div id="pumpCard" class="mexc-card show">
+      <div class="mexc-title">pump.fun</div>
+      <label class="mexc-note"><input id="pumpSim" type="checkbox" checked> Simulação</label>
+      <label class="mexc-note"><input id="pumpReal" type="checkbox"> Real</label>
+      <label class="mexc-note">Máx. SOL pump.fun <input id="pumpMaxSol" type="number" min="0.01" max="0.05" step="0.01" value="0.03"></label>
+      <label class="mexc-note">Máx. posições <input id="pumpMaxPos" type="number" min="1" max="2" value="1"></label>
+      <label class="mexc-note">Idade mínima (min) <input id="pumpAge" type="number" min="10" max="60" value="15"></label>
+      <label class="mexc-note">Slippage (bps) <input id="pumpSlip" type="number" min="50" max="800" value="300"></label>
+      <button type="button" id="btnPumpSave">Salvar pump.fun</button>
+    </div>
+    <div id="phantomCard" class="mexc-card show">
+      <div class="mexc-head">
+        <span class="mexc-title">Phantom / Memecoins · carteira dedicada</span>
+        <span id="phantomPill" class="mexc-pill off">DESCONECTADA</span>
+      </div>
+      <div id="phantomBal" class="mexc-bal">Carteira: --</div>
+      <div class="mexc-grid">
+        <label>RPC HTTPS<input id="phantomRPC" value="https://api.mainnet-beta.solana.com" autocomplete="off"></label>
+        <label>Chave privada dedicada<input id="phantomSecret" type="password" autocomplete="off" placeholder="export base58 · nunca a seed"></label>
+        <label>Slippage %<input id="phantomSlip" type="number" min="0.1" max="15" step="0.1" value="3"></label>
+        <label>Máx. SOL por trade<input id="phantomMax" type="number" min="0.01" max="5" step="0.01" value="0.05"></label>
+        <label>Máx. posições<input id="phantomPos" type="number" min="1" max="4" value="1"></label>
+      </div>
+      <div class="mexc-note">Windows opera memecoin real só no modo automático, com uma carteira Phantom separada e pouco SOL. A chave fica protegida pelo DPAPI. Nunca cole a seed phrase.</div>
+      <div class="mexc-actions">
+        <button type="button" id="btnPhantomSave">Salvar carteira dedicada</button>
+        <button type="button" id="btnPhantomRemove" class="danger">Remover carteira</button>
+        <button type="button" id="btnPhantomSell" class="danger">Vender tudo</button>
+      </div>
+      <div id="phantomScan" class="mexc-log">Memecoins em destaque aparecem no radar DEX.</div>
     </div>
     <div id="mexcCard" class="mexc-card">
       <div class="mexc-head">
@@ -935,7 +1047,13 @@
     var wrap = $("chartWrap");
     var candles = (pair && pair.candles) ? pair.candles : [];
     if (!candles || candles.length < 2) {
-      wrap.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#5b6b7d;font-family:var(--mono);font-size:11px;">Carregando velas ao vivo...</div>';
+      var chartErr = pair && pair.chart_error;
+      wrap.innerHTML = '<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:6px;color:#5b6b7d;font-family:var(--mono);font-size:11px;">' +
+        (chartErr ? esc(chartErr) : "Carregando velas ao vivo...") +
+        (chartErr ? '<button type="button" id="btnChartRetry" class="btn-reset">Tentar de novo</button>' : "") +
+        "</div>";
+      var retry = $("btnChartRetry");
+      if (retry) retry.onclick = function () { api("/api/run-now", "POST").then(function (st) { state = st; render(); }).catch(function () {}); };
       return;
     }
 
@@ -1179,7 +1297,7 @@
       var lv = Number(btns[i].getAttribute("data-lev"));
       var on = lv === set;
       btns[i].className = "seg-btn" + (on ? (lv >= 50 ? " lev-red" : (lv >= 20 ? " lev-amber" : " lev-on")) : "");
-      if (lv === 0) btns[i].title = "Auto: XAU usa o perfil (" + (PROFILES[state && PROFILES[state.profile] ? state.profile : "medium"].xauLev) + "x) · moedas ficam em 1x";
+      if (lv === 0) btns[i].title = "Auto: XAU usa o perfil (" + (PROFILES[state && PROFILES[state.profile] ? state.profile : "medium"].xauLev) + "x). Vale só para XAUUSD.";
     }
   }
 
@@ -1250,8 +1368,9 @@
       var modeBtns = $("tradeModeGroup").querySelectorAll("button[data-mode]");
       for (var mi = 0; mi < modeBtns.length; mi++) {
         var mv = modeBtns[mi].getAttribute("data-mode");
-        modeBtns[mi].className = "seg-btn" + ((realMode ? "real" : "paper") === mv ? " active" : "");
+        modeBtns[mi].className = "seg-btn" + (!dashOpen && (realMode ? "real" : "paper") === mv ? " active" : "");
       }
+      if ($("btnDashTab")) $("btnDashTab").className = "seg-btn" + (dashOpen ? " active" : "");
     }
     if ($("simRunDot")) $("simRunDot").className = "run-dot" + (state.sim_running ? " on" : "");
     if ($("realRunDot")) $("realRunDot").className = "run-dot" + (state.real_running ? " on" : "");
@@ -1294,6 +1413,7 @@
     }
     $("pairTabs").innerHTML = tabsHtml;
     renderDexRadar(state, activePair);
+    renderOppRadar(state);
 
     var openPosForPair = null;
     if (state.positions && activePair) {
@@ -1367,7 +1487,7 @@
       $("analysisVerdict").className = "verdict-pill v-wait";
       $("analysisScore").textContent = "0/100";
       progFill.style.width = "0%";
-      $("analysisReason").textContent = (activePair && activePair.signal_note) || "Carregando leitura do gráfico...";
+      $("analysisReason").textContent = (activePair && (activePair.chart_error || activePair.signal_note)) || "Carregando leitura do gráfico...";
     }
 
     // v3.1: MT5 strip & Forex weekend closure pill
@@ -1474,6 +1594,50 @@
     return data;
   }
 
+  async function refreshPhantomWin() {
+    try {
+      var st = await api("/api/phantom/status");
+      var w = st.wallet || {};
+      if ($("phantomPill")) { $("phantomPill").textContent = w.has_secret ? "DEDICADA" : "DESCONECTADA"; $("phantomPill").className = "mexc-pill " + (w.has_secret ? "live" : "off"); }
+      if ($("phantomBal")) $("phantomBal").textContent = w.public_key ? ("Carteira " + w.public_key + " · " + Number(st.sol || 0).toFixed(4) + " SOL") : "Carteira: --";
+      if ($("phantomSecret") && w.has_secret) $("phantomSecret").placeholder = "•••• salva";
+    } catch (e) { /* backend antigo */ }
+  }
+  if ($("btnPhantomSave")) $("btnPhantomSave").addEventListener("click", async function () {
+    try {
+      await api("/api/phantom/config", "POST", {
+        secret: ($("phantomSecret") && $("phantomSecret").value.trim()) || "",
+        rpc_url: ($("phantomRPC") && $("phantomRPC").value.trim()) || "",
+        slippage_bps: Math.round(Number(($("phantomSlip") && $("phantomSlip").value) || 3) * 100),
+        max_sol: Number(($("phantomMax") && $("phantomMax").value) || 0.05),
+        max_positions: Number(($("phantomPos") && $("phantomPos").value) || 1)
+      });
+      if ($("phantomSecret")) $("phantomSecret").value = "";
+      await refreshPhantomWin();
+      showToast("Carteira dedicada salva com DPAPI");
+    } catch (e) { showToast(e.message); }
+  });
+  if ($("btnPhantomRemove")) $("btnPhantomRemove").addEventListener("click", async function () {
+    try { await api("/api/phantom/remove", "POST"); await refreshPhantomWin(); showToast("Carteira removida"); }
+    catch (e) { showToast(e.message); }
+  });
+  if ($("btnPhantomSell")) $("btnPhantomSell").addEventListener("click", async function () {
+    if (!window.confirm("Vender todas as memecoins reais agora?")) return;
+    try { var out = await api("/api/phantom/sell-all", "POST"); showToast("Posições vendidas: " + (out.closed || 0)); }
+    catch (e) { showToast(e.message); }
+  });
+  refreshPhantomWin();
+  if ($("btnPumpSave")) $("btnPumpSave").addEventListener("click", async function () {
+    try {
+      await api("/api/pump", "POST", {
+        sim_enabled: $("pumpSim").checked, real_enabled: $("pumpReal").checked,
+        max_sol: Number($("pumpMaxSol").value), max_positions: Number($("pumpMaxPos").value),
+        min_age_min: Number($("pumpAge").value), slippage_bps: Number($("pumpSlip").value)
+      });
+      showToast("pump.fun salvo");
+    } catch (e) { showToast(e.message); }
+  });
+
   async function poll() {
     try {
       state = await api("/api/status");
@@ -1489,6 +1653,9 @@
     busy = true;
     $("btnToggle").disabled = true;
     try {
+      if (!state.running && state.trade_mode === "real" && state.universe === "memecoins") {
+        if (!window.confirm("Confirmar memecoins reais com a carteira dedicada? Use só uma carteira separada com pouco SOL.")) { busy = false; $("btnToggle").disabled = false; return; }
+      }
       state = await api(state.running ? "/api/stop" : "/api/start", "POST");
       render();
       showToast(state.running ? "Bot iniciado!" : "Bot pausado.");
@@ -1648,17 +1815,37 @@
     } catch (e) { showToast("Meta: " + e.message); }
   });
 
+  if ($("oppRadar")) $("oppRadar").addEventListener("click", function (ev) {
+    var chip = ev.target.closest ? ev.target.closest("button[data-venue]") : null;
+    if (!chip) return;
+    $("oppRadar").querySelectorAll(".radar-chip").forEach(function (b) { b.className = "seg-btn radar-chip" + (b === chip ? " active" : ""); });
+    renderOppRadar(state);
+  });
+  function renderOppRadar(st) {
+    var box = $("oppRadarList");
+    if (!box) return;
+    var rows = (st && st.radar) || [];
+    var chip = document.querySelector("#oppRadar .radar-chip.active");
+    var venue = chip ? chip.getAttribute("data-venue") : "";
+    if (venue) rows = rows.filter(function (r) { return r.venue === venue; });
+    if (!rows.length) { box.textContent = "Radar ainda sem candidatos."; return; }
+    rows = rows.slice().sort(function (a, b) { return Number(b.ev || 0) - Number(a.ev || 0); });
+    box.className = "opp-list";
+    box.innerHTML = rows.slice(0, 24).map(function (r) {
+      var status = r.status || (r.picked ? "escolhido" : "filtrado");
+      var label = status === "escolhido" ? "Escolhido" : (status === "observando" ? "Observando" : "Filtrado");
+      var nums = (String(r.why || "").indexOf("sem dados") === 0) ? "<span>sem dados</span>" : "<span>Pot " + Number(r.potential || 0).toFixed(1) + "%</span><span>EV " + Number(r.ev || 0).toFixed(2) + "</span>";
+      return '<div class="opp-card"><div class="opp-top"><span class="opp-sym">' + esc(r.symbol) + '</span><span class="opp-chip">' + esc(r.venue || "") + '</span><span class="opp-risk">' + esc(r.risk_level || "") + '</span><span class="opp-status ' + esc(status) + '">' + label + '</span></div><div class="opp-nums">' + nums + '</div><div class="opp-why">' + esc(r.why || "") + "</div></div>";
+    }).join("");
+  }
   function renderDexRadar(st, pair) {
     var radar = $("dexRadar");
     if (!radar) return;
-    var show = st && (st.universe === "memecoins" || st.universe === "all");
+    var show = st && (st.universe === "memecoins" || st.universe === "all" || st.universe === "pump");
     radar.className = "dex-radar" + (show ? " show" : "");
     var meta = $("dexMeta");
     if (!show) { if (meta) meta.className = "dex-meta"; return; }
-    var info = st.dex_radar || {};
-    var n = Number(info.count || 0);
-    var when = info.last_scan_at ? " · atualizado" : "";
-    $("dexRadarCount").textContent = "Radar DEX: " + n + " moedas ativas" + when;
+    $("dexRadarCount").textContent = "Cole o mint ou o link";
     if (!meta) return;
     var isMeme = pair && pair.asset_class !== "forex" && pair.symbol !== "XAUUSD" && pair.group !== "majors";
     if (!isMeme) { meta.className = "dex-meta"; meta.innerHTML = ""; return; }
@@ -1677,12 +1864,14 @@
     var q = ($("dexSearch") && $("dexSearch").value || "").trim();
     if (!q) return;
     try {
-      var out = await api("/api/dex/watch", "POST", { q: q });
+      var out = await api("/api/pump/watch", "POST", { q: q });
       state = out.state || state;
       if (out.token && out.token.symbol) { selectedSymbol = out.token.symbol; userPinnedSymbol = true; }
       $("dexSearch").value = "";
       render();
-      showToast("Radar: " + ((out.token && out.token.symbol) || q) + " adicionado");
+      var tok = out.token || {};
+      var stage = tok.stage === "graduated" ? "graduada" : "curva";
+      showToast("pump.fun: " + (tok.symbol || q) + " · " + stage + " · mcap $" + Math.round(tok.market_cap_usd || 0) + " · curva " + Math.round(tok.curve_pct || 0) + "% · " + (tok.rug_label || "RugCheck"));
     } catch (e) { showToast("Radar: " + e.message); }
   }
   if ($("btnDexWatch")) $("btnDexWatch").addEventListener("click", watchDexToken);
@@ -1888,7 +2077,7 @@
   if ($("btnUpdate")) $("btnUpdate").addEventListener("click", onUpdateClick);
 
   // ---------------- Botão ↻ Atualizar (auto-update do .exe via /api/update/*) ----------------
-  var APP_VERSION = "4.3.3";
+  var APP_VERSION = "4.15.0";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 
@@ -2112,8 +2301,54 @@
     var d = new Date(Number(unix || 0) * 1000);
     return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
   }
+  
+  var newsTab = "crypto";
+  function newsAgo(unix) {
+    var sec = Math.max(0, Math.floor(Date.now() / 1000) - Number(unix || 0));
+    if (!unix) return "";
+    if (sec < 90) return "agora";
+    if (sec < 3600) return Math.floor(sec / 60) + " min";
+    if (sec < 86400) return Math.floor(sec / 3600) + " h";
+    return Math.floor(sec / 86400) + " d";
+  }
+  function newsImpactBadge(impact) {
+    if (impact > 0) return "🟢";
+    if (impact < 0) return "🔴";
+    return "⚪";
+  }
+  function heldNewsSymbols(st) {
+    var held = {};
+    ((st && st.positions) || []).forEach(function (p) { held[String(p.symbol || "").toUpperCase()] = true; });
+    return held;
+  }
+  function renderCryptoNewsPane(st) {
+    var news = (st && st.news) || {};
+    var items = news.crypto || [];
+    var heldOnly = $("newsHeldOnly") && $("newsHeldOnly").checked;
+    var held = heldNewsSymbols(st);
+    if (heldOnly) items = items.filter(function (it) { return (it.assets || []).some(function (s) { return held[s]; }); });
+    if ($("newsCryptoNext")) {
+      $("newsCryptoNext").textContent = news.market_risk || (news.crypto_error ? news.crypto_error : (items.length ? (items.length + " notícias recentes") : "Nenhuma notícia cripto no cache"));
+    }
+    if ($("newsCryptoList")) {
+      $("newsCryptoList").innerHTML = items.slice(0, 8).map(function (it) {
+        var title = esc(it.title || "");
+        var link = it.url ? '<a href="' + esc(it.url) + '" target="_blank" rel="noopener">' + title + "</a>" : title;
+        var assets = (it.assets || []).slice(0, 4).join(" ");
+        return '<div class="news-item"><span>' + newsImpactBadge(it.impact) + '</span><div>' + link + '<div class="news-meta">' + esc(it.source || "") + " · " + newsAgo(it.published) + (assets ? " · " + esc(assets) : "") + "</div></div></div>";
+      }).join("");
+    }
+    if ($("newsCryptoPane")) $("newsCryptoPane").hidden = newsTab !== "crypto";
+    if ($("newsMacroPane")) $("newsMacroPane").hidden = newsTab !== "macro";
+    if ($("newsTabGroup")) {
+      var tabs = $("newsTabGroup").querySelectorAll("button[data-news-tab]");
+      for (var t = 0; t < tabs.length; t++) tabs[t].className = "seg-btn" + (tabs[t].getAttribute("data-news-tab") === newsTab ? " active" : "");
+    }
+  }
+
   function renderNewsRadar(st) {
     if (!$("newsRadar") || !st) return;
+    renderCryptoNewsPane(st);
     var news = st.news || {};
     var mode = news.mode || "shield";
     var badge = news.badge || (mode === "hunter" ? "Caçador" : (mode === "off" ? "Desligado" : "Escudo"));
@@ -2147,6 +2382,30 @@
       }
     }
   }
+  
+  if ($("newsTabGroup")) $("newsTabGroup").addEventListener("click", function (ev) {
+    var btn = ev.target.closest ? ev.target.closest("button[data-news-tab]") : null;
+    if (!btn) return;
+    newsTab = btn.getAttribute("data-news-tab") || "crypto";
+    render();
+  });
+  if ($("newsHeldOnly")) $("newsHeldOnly").addEventListener("change", function () { render(); });
+  if ($("newsNotify")) {
+    try { $("newsNotify").checked = localStorage.getItem("traderbot_news_notify") === "1"; } catch (e) {}
+    $("newsNotify").addEventListener("change", function () {
+      try { localStorage.setItem("traderbot_news_notify", $("newsNotify").checked ? "1" : "0"); } catch (e) {}
+    });
+  }
+  if ($("newsPanicToken")) $("newsPanicToken").addEventListener("change", function () {
+    var token = $("newsPanicToken").value.trim();
+    try { localStorage.setItem("traderbot_cryptopanic", token); } catch (e) {}
+    if (location.protocol === "http:" || location.protocol === "https:") {
+      fetch("/api/news/cryptopanic", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: token }) }).catch(function () {});
+    } else if (window.Engine && Engine.refreshCryptoNews) {
+      Engine.refreshCryptoNews();
+    }
+  });
+
   if ($("newsModeGroup")) $("newsModeGroup").addEventListener("click", async function (ev) {
     var btn = ev.target.closest ? ev.target.closest("button[data-news]") : null;
     if (!btn || busy) return;
@@ -2161,6 +2420,7 @@
   if ($("tradeModeGroup")) $("tradeModeGroup").addEventListener("click", async function (ev) {
     var btn = ev.target.closest ? ev.target.closest("button[data-mode]") : null;
     if (!btn || busy) return;
+    setDashOpen(false);
     busy = true;
     try {
       state = await api("/api/trade-mode", "POST", { mode: btn.getAttribute("data-mode") });
@@ -2237,6 +2497,195 @@
       busy = false;
     }
   });
+
+  var dashOpen = false;
+  var dashBook = "paper";
+  var dashPeriod = 30;
+  var dashJournal = { sim: [], real: [] };
+  function setDashOpen(on) {
+    dashOpen = !!on;
+    document.body.classList.toggle("dash-open", dashOpen);
+    if ($("dashPanel")) $("dashPanel").className = dashOpen ? "controls show" : "controls";
+    if ($("btnDashTab")) $("btnDashTab").className = "seg-btn" + (dashOpen ? " active" : "");
+    if (dashOpen && $("tradeModeGroup")) {
+      $("tradeModeGroup").querySelectorAll("button[data-mode]").forEach(function (b) { b.className = "seg-btn"; });
+    }
+  }
+  function calendarKeys() {
+    var n = dashPeriod > 0 ? Math.min(dashPeriod, 42) : 42;
+    var out = [], now = new Date();
+    for (var i = n - 1; i >= 0; i--) {
+      var d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+      out.push(d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"));
+    }
+    return out;
+  }
+  function dashRows() {
+    var rows = (dashBook === "real" ? dashJournal.real : dashJournal.sim) || [];
+    if (dashPeriod > 0) {
+      var cut = Math.floor(Date.now() / 1000) - dashPeriod * 86400;
+      rows = rows.filter(function (r) { return (r.closed_at || 0) >= cut; });
+    }
+    return rows;
+  }
+  function dayKeyLocal(ts) {
+    var d = new Date((ts || 0) * 1000);
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  }
+  function tradesAsJournal(list) {
+    return (list || []).map(function (t) {
+      return { id: t.id, book: state && state.trade_mode === "real" ? "real" : "paper", symbol: t.symbol, side: t.side, asset_class: t.asset_class, leverage: t.leverage, strategy: t.strategy, cost_usd: t.cost_usd, proceeds_usd: t.proceeds_usd, pnl_usd: t.pnl_usd, pnl_pct: t.pnl_pct, fee_usd: t.fee_usd, exit_reason: t.exit_reason, route: t.route, closed_at: t.closed_at, opened_at: t.opened_at, entry_price: t.entry_price, exit_price: t.exit_price };
+    });
+  }
+  async function loadDashJournal() {
+    try { dashJournal = await api("/api/journal"); } catch (e) { dashJournal = { sim: [], real: [] }; }
+    if (!dashJournal) dashJournal = { sim: [], real: [] };
+    if (!dashJournal.sim) dashJournal.sim = [];
+    if (!dashJournal.real) dashJournal.real = [];
+    if (!dashJournal.sim.length && state && state.trades && !(state.trade_mode === "real")) dashJournal.sim = tradesAsJournal(state.trades);
+    if (!dashJournal.real.length && state && state.trades && state.trade_mode === "real") dashJournal.real = tradesAsJournal(state.trades);
+  }
+  function renderDashboard() {
+    var rows = dashRows().slice().sort(function (a, b) { return (a.closed_at || 0) - (b.closed_at || 0); });
+    var pnl = 0, wins = 0, gains = 0, losses = 0, winN = 0, lossN = 0, eq = 0, peak = 0, maxDD = 0, streak = 0, byDay = {};
+    rows.forEach(function (r) {
+      var p = Number(r.pnl_usd) || 0;
+      pnl += p;
+      if (p >= 0) { wins++; gains += p; winN++; streak = streak >= 0 ? streak + 1 : 1; }
+      else { losses += -p; lossN++; streak = streak <= 0 ? streak - 1 : -1; }
+      eq += p; if (eq > peak) peak = eq; if (peak - eq > maxDD) maxDD = peak - eq;
+      var k = dayKeyLocal(r.closed_at); byDay[k] = (byDay[k] || 0) + p;
+    });
+    var days = Object.keys(byDay).sort();
+    var best = days.length ? days.reduce(function (a, b) { return byDay[a] >= byDay[b] ? a : b; }) : "--";
+    var worst = days.length ? days.reduce(function (a, b) { return byDay[a] <= byDay[b] ? a : b; }) : "--";
+    var pf = losses > 0 ? gains / losses : (gains > 0 ? 99 : 0);
+    $("dashKpis").innerHTML = [["PnL", "$" + pnl.toFixed(2)], ["Acerto", rows.length ? (wins / rows.length * 100).toFixed(0) + "%" : "--"], ["Profit factor", pf.toFixed(2)], ["Ganho médio", "$" + (winN ? gains / winN : 0).toFixed(2)], ["Perda média", "$" + (lossN ? losses / lossN : 0).toFixed(2)], ["Expectativa", "$" + (rows.length ? pnl / rows.length : 0).toFixed(2)], ["Drawdown", "$" + maxDD.toFixed(2)], ["Melhor dia", best], ["Pior dia", worst], ["Sequência", String(streak)]].map(function (x) { return '<div class="dash-kpi"><span>' + x[0] + "</span><b>" + x[1] + "</b></div>"; }).join("");
+    var maxAbs = 1; days.forEach(function (k) { maxAbs = Math.max(maxAbs, Math.abs(byDay[k])); });
+    var cal = calendarKeys();
+    $("dashCal").innerHTML = (rows.length ? "" : '<div class="dash-empty">Sem trades neste período.</div>') + cal.map(function (k) {
+      if (!Object.prototype.hasOwnProperty.call(byDay, k)) return '<button type="button" class="dash-day empty" data-day="' + k + '">' + k.slice(8) + "</button>";
+      var v = byDay[k], a = Math.min(0.85, Math.abs(v) / maxAbs);
+      return '<button type="button" class="dash-day" data-day="' + k + '" style="background:' + (v >= 0 ? "rgba(34,197,94," + a + ")" : "rgba(239,68,68," + a + ")") + '">' + k.slice(8) + "</button>";
+    }).join("");
+    var c = $("dashChart"), ctx = c.getContext("2d"); ctx.clearRect(0, 0, c.width, c.height);
+    if (rows.length) {
+      var keys = days, cum = 0, cums = [];
+      keys.forEach(function (k) { cum += byDay[k]; cums.push(cum); });
+      var w = c.width / keys.length;
+      keys.forEach(function (k, i) { var h = Math.abs(byDay[k]) / maxAbs * 50; ctx.fillStyle = byDay[k] >= 0 ? "#22c55e" : "#ef4444"; ctx.fillRect(i * w + 1, byDay[k] >= 0 ? 60 - h : 60, Math.max(1, w - 2), h); });
+      var minC = Math.min.apply(null, cums), maxC = Math.max.apply(null, cums), span = Math.max(1, maxC - minC);
+      ctx.strokeStyle = "#38bdf8"; ctx.beginPath();
+      cums.forEach(function (v, i) { var x = i * w + w / 2, y = 130 - (v - minC) / span * 60; if (!i) ctx.moveTo(x, y); else ctx.lineTo(x, y); });
+      ctx.stroke();
+    }
+    function group(title, fn) {
+      var map = {};
+      rows.forEach(function (r) { var k = fn(r) || "?"; if (!map[k]) map[k] = { n: 0, pnl: 0 }; map[k].n++; map[k].pnl += Number(r.pnl_usd) || 0; });
+      var body = rows.length ? "<table class='dash-table'>" + Object.keys(map).sort(function (a, b) { return map[a].pnl - map[b].pnl; }).map(function (k) { return "<tr><td>" + esc(k) + "</td><td>" + map[k].n + "</td><td>$" + map[k].pnl.toFixed(2) + "</td></tr>"; }).join("") + "</table>" : "<div class='mexc-note'>Sem dados</div>";
+      return "<div class='mexc-note'><b>" + title + "</b>" + body + "</div>";
+    }
+    $("dashBreaks").innerHTML = group("Por símbolo", function (r) { return r.symbol; }) + group("Por saída", function (r) { return r.exit_reason; }) + group("Por estratégia", function (r) { return r.strategy; }) + group("Por hora", function (r) { return new Date((r.closed_at || 0) * 1000).getHours() + "h"; }) + group("Por dia da semana", function (r) { return ["dom","seg","ter","qua","qui","sex","sáb"][new Date((r.closed_at || 0) * 1000).getDay()]; }) + group("Por lado", function (r) { return r.side; }) + group("Por venue", function (r) { return r.venue; }) + group("Por risco", function (r) { return r.risk_level; }) + group("Por notícia", function (r) { return (r.news_headline || r.news_impact) ? "influenciado por notícia" : "sem notícia"; });
+    if (rows.length < 5) $("dashDiag").textContent = "Poucos dados ainda.";
+    else {
+      var notes = [];
+      function add(xs, text) { if (xs.length >= 5) notes.push(text + " · " + xs.length + " trades · $" + xs.reduce(function (s, r) { return s + (Number(r.pnl_usd) || 0); }, 0).toFixed(2)); }
+      add(rows.filter(function (r) { return /STOP/i.test(r.exit_reason || "") && (r.duration_s || 0) <= 1200; }), "Stops em até 20 min");
+      add(rows.filter(function (r) { return (r.pnl_usd || 0) < 0 && (r.tp_pct || 0) > 0 && (r.mfe_pct || 0) >= r.tp_pct * 0.6; }), "Perdedores que chegaram a 60% do alvo");
+      add(rows.filter(function (r) { return /TEMPO/i.test(r.exit_reason || "") && (r.pnl_usd || 0) < 0; }), "Saídas por TEMPO negativas");
+      add(rows.filter(function (r) { return r.entry && (r.entry.spread_pct || 0) >= 0.12; }), "Trades com spread alto");
+      $("dashDiag").innerHTML = notes.length ? notes.map(function (n) { return "<div>" + esc(n) + "</div>"; }).join("") : "Poucos dados ainda.";
+    }
+  }
+  function isoLocal(ts) {
+    if (!ts) return "";
+    var d = new Date(ts * 1000);
+    function p(n) { return String(n).padStart(2, "0"); }
+    return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds());
+  }
+  function csvNum(v) {
+    if (v === null || v === undefined || v === "") return "";
+    var n = Number(v);
+    if (!isFinite(n)) return "";
+    return String(n).replace(".", ",");
+  }
+  function csvCell(v) {
+    var s = v === null || v === undefined ? "" : String(v);
+    return '"' + s.replace(/"/g, '""') + '"';
+  }
+  function journalExportRow(r) {
+    var en = r.entry || {};
+    var hasSnap = !!(en.reason || en.verdict || en.score || en.rsi_15m || en.setup);
+    var cost = Number(r.cost_usd);
+    var mfe = r.mfe_pct, mae = r.mae_pct;
+    var dur = r.duration_s != null ? Number(r.duration_s) : ((r.closed_at || 0) - (r.opened_at || 0));
+    return {
+      id: r.id || "", book: r.book === "real" ? "real" : "sim", symbol: r.symbol || "", side: r.side || "",
+      asset_class: r.asset_class || "", leverage: r.leverage || "", strategy: r.strategy || "", profile: r.profile || "",
+      opened_at: isoLocal(r.opened_at), opened_at_unix: r.opened_at || "", closed_at: isoLocal(r.closed_at), closed_at_unix: r.closed_at || "",
+      duration_min: dur ? (dur / 60) : "", entry_price: r.entry_price || "", exit_price: r.exit_price || "",
+      cost_usd: r.cost_usd || "", proceeds_usd: r.proceeds_usd || "",
+      pnl_usd: r.pnl_usd == null || r.pnl_usd === "" ? "" : Number(r.pnl_usd).toFixed(2),
+      pnl_pct: r.pnl_pct == null || r.pnl_pct === "" ? "" : r.pnl_pct, fee_usd: r.fee_usd == null ? "" : r.fee_usd,
+      exit_reason: r.exit_reason || "", route: r.route || "",
+      mfe_pct: mfe == null || mfe === "" ? "" : mfe, mfe_usd: (cost > 0 && mfe != null && mfe !== "") ? (cost * Number(mfe) / 100) : "",
+      mae_pct: mae == null || mae === "" ? "" : mae, mae_usd: (cost > 0 && mae != null && mae !== "") ? (cost * Number(mae) / 100) : "",
+      entry_score: hasSnap ? (en.score || "") : "", entry_verdict: hasSnap ? (en.verdict || "") : "", entry_reason: hasSnap ? (en.reason || "") : "",
+      entry_rsi_15m: hasSnap ? (en.rsi_15m || "") : "", entry_ema_dist_atr: hasSnap ? (en.ema_dist_atr || "") : "",
+      entry_atr_pct: hasSnap ? (en.atr_pct || "") : "", entry_spread_pct: hasSnap ? (en.spread_pct || "") : "",
+      entry_trend_1h: hasSnap ? (en.trend_1h || "") : "", entry_vol_ratio: hasSnap ? (en.vol_ratio || "") : "", entry_setup: hasSnap ? (en.setup || "") : "",
+      venue: r.venue || "", risk_level: r.risk_level || "", news_impact: r.news_impact == null ? "" : r.news_impact, news_headline: r.news_headline || ""
+    };
+  }
+  var JOURNAL_CSV_COLS = ["id","book","symbol","side","asset_class","leverage","strategy","profile","opened_at","opened_at_unix","closed_at","closed_at_unix","duration_min","entry_price","exit_price","cost_usd","proceeds_usd","pnl_usd","pnl_pct","fee_usd","exit_reason","route","mfe_pct","mfe_usd","mae_pct","mae_usd","entry_score","entry_verdict","entry_reason","entry_rsi_15m","entry_ema_dist_atr","entry_atr_pct","entry_spread_pct","entry_trend_1h","entry_vol_ratio","entry_setup","venue","risk_level","news_impact","news_headline"];
+  async function exportJournal(kind) {
+    await loadDashJournal();
+    var rows = dashRows().map(journalExportRow);
+    var text, type;
+    if (kind === "json") {
+      text = JSON.stringify(rows, null, 2);
+      type = "application/json";
+    } else {
+      var numCols = { leverage:1, opened_at_unix:1, closed_at_unix:1, duration_min:1, entry_price:1, exit_price:1, cost_usd:1, proceeds_usd:1, pnl_usd:1, pnl_pct:1, fee_usd:1, mfe_pct:1, mfe_usd:1, mae_pct:1, mae_usd:1, entry_score:1, entry_rsi_15m:1, entry_ema_dist_atr:1, entry_atr_pct:1, entry_spread_pct:1, entry_vol_ratio:1 };
+      text = "\uFEFF" + JOURNAL_CSV_COLS.join(";") + "\n" + rows.map(function (r) {
+        return JOURNAL_CSV_COLS.map(function (c) { return csvCell(numCols[c] ? csvNum(r[c]) : r[c]); }).join(";");
+      }).join("\n");
+      type = "text/csv;charset=utf-8";
+    }
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([text], { type: type }));
+    a.download = "trader-bot-" + (dashBook === "real" ? "real" : "sim") + "." + kind;
+    a.click();
+  }
+  if ($("btnDashTab")) $("btnDashTab").addEventListener("click", async function () {
+    dashBook = (state && state.trade_mode === "real") ? "real" : "paper";
+    if ($("dashBook")) $("dashBook").querySelectorAll("button").forEach(function (x) { x.className = "seg-btn" + (x.getAttribute("data-book") === dashBook ? " active" : ""); });
+    await loadDashJournal();
+    setDashOpen(true);
+    renderDashboard();
+  });
+  if ($("dashBook")) $("dashBook").addEventListener("click", function (ev) {
+    var b = ev.target.closest("button[data-book]"); if (!b) return;
+    dashBook = b.getAttribute("data-book");
+    $("dashBook").querySelectorAll("button").forEach(function (x) { x.className = "seg-btn" + (x === b ? " active" : ""); });
+    renderDashboard();
+  });
+  if ($("dashPeriod")) $("dashPeriod").addEventListener("click", function (ev) {
+    var b = ev.target.closest("button[data-period]"); if (!b) return;
+    dashPeriod = Number(b.getAttribute("data-period"));
+    $("dashPeriod").querySelectorAll("button").forEach(function (x) { x.className = "seg-btn" + (x === b ? " active" : ""); });
+    renderDashboard();
+  });
+  if ($("dashCal")) $("dashCal").addEventListener("click", function (ev) {
+    var b = ev.target.closest("button[data-day]"); if (!b) return;
+    var day = b.getAttribute("data-day");
+    $("dashDay").innerHTML = dashRows().filter(function (r) { return dayKeyLocal(r.closed_at) === day; }).map(function (r) {
+      var en = r.entry || {};
+      return "<div>" + esc(r.symbol) + " · $" + Number(r.pnl_usd || 0).toFixed(2) + " · " + esc(r.exit_reason || "") + "<br>nota " + (en.score || 0) + " · " + esc(en.reason || "") + "</div>";
+    }).join("") || "Sem trades neste dia.";
+  });
+  if ($("btnDashCsv")) $("btnDashCsv").addEventListener("click", function () { exportJournal("csv"); });
+  if ($("btnDashJson")) $("btnDashJson").addEventListener("click", function () { exportJournal("json"); });
 
   updateClock();
   setInterval(updateClock, 1000);

@@ -50,6 +50,22 @@
     min-height: 100vh;
   }
   .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+  #dashPanel { display: none; }
+  #dashPanel.show { display: flex; }
+  body.dash-open #modeBar > .ctrl-row:not(.mode-row),
+  body.dash-open #modeBar > :not(.ctrl-row) { display: none; }
+  body.dash-open .hero, body.dash-open .chart-card, body.dash-open .feed-card, body.dash-open .footer-kpi { display: none; }
+  .dash-empty { grid-column: 1 / -1; width: 100%; color: #94a3b8; font-size: 12px; padding: 6px 0; }
+  .dash-day.empty { background: rgba(148,163,184,.12); color: #64748b; }
+  .dash-kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .dash-kpi { background: rgba(15,23,42,.72); border: 1px solid rgba(148,163,184,.2); border-radius: 8px; padding: 6px; }
+  .dash-kpi b { display: block; font-size: 13px; }
+  .dash-kpi span { color: #94a3b8; font-size: 10px; }
+  .dash-cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+  .dash-day { min-height: 28px; border-radius: 4px; font-size: 9px; text-align: center; padding-top: 6px; }
+  .dash-table { width: 100%; font-size: 10px; border-collapse: collapse; }
+  .dash-table td, .dash-table th { text-align: left; padding: 3px 2px; border-bottom: 1px solid rgba(148,163,184,.15); }
+  #dashChart { width: 100%; height: 140px; background: #0b1220; border-radius: 8px; }
 
   /* Top Header */
   .topbar {
@@ -112,6 +128,8 @@
     padding: 7px 8px; display: flex; flex-direction: column; gap: 6px;
   }
   .ctrl-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .ctrl-row.run-row { flex-wrap: nowrap; }
+  .ctrl-row.run-row .btn-main { min-width: 0; white-space: nowrap; }
   .btn-main {
     flex: 1; border: none; border-radius: 8px; padding: 8px 10px;
     font-size: 13px; font-weight: 800; letter-spacing: 0.01em; cursor: pointer;
@@ -220,6 +238,18 @@
   .dex-radar.show { display: block; }
   .dex-radar-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .dex-radar-title { font-family: var(--mono); font-size: 10px; font-weight: 800; color: #e0f2fe; }
+  .opp-list { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; max-height: 280px; overflow: auto; }
+  .opp-card { border: 1px solid rgba(148,163,184,.18); border-radius: 8px; padding: 6px 7px; background: rgba(2,6,23,.35); }
+  .opp-top { display: flex; align-items: center; gap: 6px; }
+  .opp-sym { font-family: var(--mono); font-size: 12px; font-weight: 800; color: #f8fafc; }
+  .opp-chip, .opp-risk, .opp-status { font-family: var(--mono); font-size: 9px; font-weight: 800; padding: 1px 6px; border-radius: 999px; }
+  .opp-chip { color: #bae6fd; background: rgba(56,189,248,.14); }
+  .opp-risk { color: #fde68a; background: rgba(250,204,21,.12); }
+  .opp-status.escolhido { color: #bbf7d0; background: rgba(34,197,94,.16); }
+  .opp-status.observando { color: #e2e8f0; background: rgba(148,163,184,.16); }
+  .opp-status.filtrado { color: #fecaca; background: rgba(239,68,68,.14); }
+  .opp-nums { display: flex; gap: 10px; margin-top: 3px; font-family: var(--mono); font-size: 11px; color: #e2e8f0; }
+  .opp-why { margin-top: 2px; font-family: var(--mono); font-size: 9px; color: #94a3b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .dex-radar-count { font-family: var(--mono); font-size: 10px; color: #7dd3fc; }
   .dex-radar input { flex: 1 1 160px; min-width: 140px; font-family: var(--mono); font-size: 10px; color: #e2e8f0; background: #0b1220; border: 1px solid rgba(148,163,184,.3); border-radius: 6px; padding: 4px 6px; }
   .dex-radar button { font-family: var(--mono); font-size: 10px; font-weight: 700; color: #e0f2fe; background: rgba(56,189,248,.14); border: 1px solid rgba(56,189,248,.35); border-radius: 6px; padding: 4px 8px; cursor: pointer; }
@@ -246,6 +276,16 @@
   .news-badge.live { color: #fecaca; background: rgba(239, 68, 68, 0.14); border-color: rgba(239, 68, 68, 0.4); }
   .news-next, .news-list { font-family: var(--mono); font-size: 10px; color: #cbd5e1; margin-top: 6px; overflow-wrap: anywhere; line-height: 1.35; }
   .news-list div { margin-top: 2px; }
+  .news-tabs { display: grid; grid-template-columns: 1fr 1fr; margin-top: 6px; }
+  .news-tabs .seg-btn { padding: 5px 4px; font-size: 10px; }
+  .news-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+  .news-tools label { font-family: var(--mono); font-size: 10px; color: #cbd5e1; display: inline-flex; align-items: center; gap: 4px; }
+  .news-item { display: grid; grid-template-columns: 18px 1fr; gap: 4px; margin-top: 5px; }
+  .news-item a { color: #e2e8f0; text-decoration: none; }
+  .news-meta { color: #94a3b8; font-size: 9px; }
+  .news-crypto-list { max-height: 168px; overflow: auto; }
+  .news-token { width: 92px; font-family: var(--mono); font-size: 10px; color: #e2e8f0; background: #0b1220; border: 1px solid rgba(148,163,184,.3); border-radius: 6px; padding: 3px 6px; }
+
   .news-mode { display: grid; grid-template-columns: 1fr 1fr 1fr; margin-top: 6px; min-width: 0; }
   .news-mode .seg-btn { padding: 5px 4px; font-size: 10px; min-width: 0; }
   .mt5-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -469,6 +509,7 @@
     background: #13202e; border: 1px solid #2b425c; color: #e6edf3;
     font-family: var(--mono); font-size: 11px; padding: 7px 12px; border-radius: 8px;
     box-shadow: 0 8px 24px rgba(0,0,0,0.5); opacity: 0; pointer-events: none; transition: opacity 0.2s; z-index: 50;
+    white-space: normal; text-align: center; line-height: 1.35;
   }
   .toast.show { opacity: 1; }
 
@@ -525,6 +566,8 @@
     display: flex; align-items: center; justify-content: center; padding: 16px;
   }
   .modal-backdrop[hidden] { display: none; }
+  #errBanner { display: none; position: fixed; left: 8px; right: 8px; bottom: 8px; z-index: 90; background: #7f1d1d; color: #fff; border-radius: 8px; padding: 8px 10px; font-size: 12px; }
+  #errBanner.show { display: block; }
   .modal-card {
     width: 100%; max-width: 340px; background: #0d141c; border: 1px solid #243244;
     border-radius: 12px; padding: 14px; box-shadow: 0 18px 48px rgba(0,0,0,0.6);
@@ -663,7 +706,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v4.3.3</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v4.15.0</span>
       <span class="pill-paper" id="modePill">PAPER</span>
     </div>
     <div class="top-right">
@@ -673,12 +716,15 @@
     </div>
   </header>
 
-  <section class="controls">
+
+  <div id="errBanner" role="alert"></div>
+  <section class="controls" id="modeBar">
     <div class="ctrl-row mode-row" id="tradeModeGroup">
       <button type="button" class="seg-btn active" data-mode="paper"><span class="run-dot" id="simRunDot"></span>Simulação</button>
-      <button type="button" class="seg-btn" data-mode="real"><span class="run-dot" id="realRunDot"></span>Real · Windows</button>
+      <button type="button" class="seg-btn" data-mode="real"><span class="run-dot" id="realRunDot"></span>Real · Capital.com</button>
+      <button type="button" class="seg-btn" id="btnDashTab" data-dash="1">Dashboard</button>
     </div>
-    <div class="ctrl-row">
+    <div class="ctrl-row run-row">
       <button id="btnToggle" class="btn-main start">▶ Iniciar bot</button>
       <button type="button" id="btnBgMode" class="btn-bg-mode" aria-pressed="false" title="Manter o bot operando com a tela bloqueada e avisar aberturas/fechamentos por notificação"><span class="bg-dot"></span><span id="btnBgModeLabel">🌙 Segundo plano</span></button>
       <span id="stateBadge" class="state-badge">PAUSADO</span>
@@ -689,6 +735,7 @@
         <button class="seg-btn" data-univ="majors">Majors</button>
         <button class="seg-btn active" data-univ="all">Todos</button>
         <button class="seg-btn gold-tab" data-univ="forex">Ouro (XAU)</button>
+        <button class="seg-btn" data-univ="pump">pump.fun</button>
       </div>
     </div>
     <div class="ctrl-row">
@@ -696,7 +743,7 @@
       <button id="btnTestShort" class="btn-test-short" title="Simular venda (SHORT) em XAUUSD com a mão do perfil ativo">⚡ Vender XAU (Short)</button>
     </div>
     <div class="ctrl-row leverage-row" id="leverageRow">
-      <span class="lev-label">Alavancagem:</span>
+      <span class="lev-label">Alavancagem XAU:</span>
       <div class="seg-group lev-group" id="leverageGroup" role="group" aria-label="Alavancagem">
         <button type="button" class="seg-btn" data-lev="0" title="Auto: usa a alavancagem do perfil (2x/3x/5x)">Auto</button>
         <button type="button" class="seg-btn" data-lev="5">5x</button>
@@ -725,16 +772,56 @@
     <div id="profitProgress" class="profit-progress">Meta diária desligada</div>
     <div class="news-radar" id="newsRadar">
       <div class="news-radar-head">
-        <div class="news-radar-title">Radar de Notícias (USD / Ouro)</div>
+        <div class="news-radar-title">Radar de Notícias</div>
         <div class="news-badge" id="newsBadge">Escudo</div>
       </div>
-      <div class="news-next" id="newsNext">Carregando calendário...</div>
+      <div class="seg-group news-tabs" id="newsTabGroup">
+        <button type="button" class="seg-btn active" data-news-tab="crypto">Cripto / Solana</button>
+        <button type="button" class="seg-btn" data-news-tab="macro">USD / Ouro</button>
+      </div>
       <div class="seg-group news-mode" id="newsModeGroup">
         <button type="button" class="seg-btn" data-news="hunter">Caçador</button>
         <button type="button" class="seg-btn active" data-news="shield">Escudo</button>
         <button type="button" class="seg-btn" data-news="off">Desligado</button>
       </div>
-      <div class="news-list" id="newsList"></div>
+      <div id="newsCryptoPane">
+        <div class="news-next" id="newsCryptoNext">Lendo fontes públicas...</div>
+        <div class="news-tools">
+          <label><input id="newsHeldOnly" type="checkbox"> minhas posições</label>
+          <label><input id="newsNotify" type="checkbox"> avisar posição</label>
+          <input id="newsPanicToken" class="news-token" type="password" placeholder="CryptoPanic" title="Token opcional da CryptoPanic">
+        </div>
+        <div class="news-list news-crypto-list" id="newsCryptoList"></div>
+      </div>
+      <div id="newsMacroPane" hidden>
+        <div class="news-next" id="newsNext">Carregando calendário...</div>
+        <div class="news-list" id="newsList"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="dashPanel" class="controls">
+    <div class="ctrl-row">
+      <div class="seg-group" id="dashBook">
+        <button type="button" class="seg-btn active" data-book="paper">Simulação</button>
+        <button type="button" class="seg-btn" data-book="real">Real</button>
+      </div>
+    </div>
+    <div class="ctrl-row" id="dashPeriod">
+      <button type="button" class="seg-btn" data-period="7">7d</button>
+      <button type="button" class="seg-btn active" data-period="30">30d</button>
+      <button type="button" class="seg-btn" data-period="90">90d</button>
+      <button type="button" class="seg-btn" data-period="0">Tudo</button>
+    </div>
+    <div id="dashKpis" class="dash-kpis"></div>
+    <div id="dashCal" class="dash-cal"></div>
+    <div id="dashDay" class="mexc-note">Toque um dia para ver os trades.</div>
+    <canvas id="dashChart" width="520" height="140"></canvas>
+    <div id="dashBreaks"></div>
+    <div id="dashDiag" class="mexc-note"></div>
+    <div class="mexc-actions">
+      <button type="button" id="btnDashCsv">Exportar CSV</button>
+      <button type="button" id="btnDashJson">Exportar JSON</button>
     </div>
   </section>
 
@@ -757,12 +844,13 @@
   <section class="chart-card">
     <div id="dexRadar" class="dex-radar">
       <div class="dex-radar-row">
-        <span class="dex-radar-title">Radar DEX Screener · Solana</span>
-        <span id="dexRadarCount" class="dex-radar-count">Radar DEX: 0 moedas ativas</span>
-        <input id="dexSearch" placeholder="Buscar token ou contrato (CA)..." autocomplete="off" spellcheck="false">
+        <span class="dex-radar-title">pump.fun</span>
+        <span id="dexRadarCount" class="dex-radar-count">Cole o mint ou o link</span>
+        <input id="dexSearch" placeholder="Mint ou https://pump.fun/coin/..." autocomplete="off" spellcheck="false">
         <button type="button" id="btnDexWatch">Adicionar</button>
       </div>
     </div>
+    <div id="oppRadar" class="dex-radar show"><div class="dex-radar-row"><span class="dex-radar-title">Radar de oportunidades</span><button type="button" class="seg-btn radar-chip active" data-venue="">Todas</button><button type="button" class="seg-btn radar-chip" data-venue="capital">Capital</button><button type="button" class="seg-btn radar-chip" data-venue="dex">DEX</button><button type="button" class="seg-btn radar-chip" data-venue="phantom">Phantom</button><button type="button" class="seg-btn radar-chip" data-venue="pump.fun">pump.fun</button></div><div id="oppRadarList" class="mexc-note">Aguardando o primeiro ciclo.</div></div>
     <div class="pair-header">
       <div id="pairTabs" class="pair-tabs"></div>
       <div class="pair-price-box">
@@ -819,13 +907,49 @@
         <label>Margem % por trade<input id="capitalMargin" type="number" min="1" max="100" step="1" value="5"></label>
       </div>
       <label class="mexc-live"><input id="capitalLive" type="checkbox"> Execução na Capital.com</label>
-      <div class="mexc-note">A execução real na Capital.com roda no Trader Bot do Windows. Este iPhone permanece em PAPER e não envia ordens, salvo se estiver ligado ao backend local.</div>
+      <div class="mexc-note">No iPhone a Capital.com usa a ponte nativa e o Keychain. Toda ordem sai com stop e alvo no servidor. Demo é o padrão; Live pede confirmação.</div>
+      <div id="capitalSync" class="mexc-note"></div>
       <div class="mexc-actions">
         <button type="button" id="btnCapitalSave">Salvar</button>
         <button type="button" id="btnCapitalTest">Testar Conexão</button>
         <button type="button" id="btnCapitalClose" class="danger" hidden>Fechar Posição Capital.com</button>
       </div>
-      <div id="capitalLog" class="mexc-log">Ordens Capital.com ficam no app Windows.</div>
+      <div id="capitalLog" class="mexc-log">Credenciais ficam no Keychain. A senha nunca é mostrada de novo.</div>
+    </div>
+    <div id="pumpCard" class="mexc-card show">
+      <div class="mexc-title">pump.fun</div>
+      <div class="mexc-note">Simulação ligada por padrão. Real começa desligado. Curva só no Agressivo.</div>
+      <label class="mexc-note"><input id="pumpSim" type="checkbox" checked> Simulação</label>
+      <label class="mexc-note"><input id="pumpReal" type="checkbox"> Real</label>
+      <label class="mexc-note">Máx. SOL pump.fun <input id="pumpMaxSol" type="number" min="0.01" max="0.05" step="0.01" value="0.03"></label>
+      <label class="mexc-note">Máx. posições <input id="pumpMaxPos" type="number" min="1" max="2" value="1"></label>
+      <label class="mexc-note">Idade mínima (min) <input id="pumpAge" type="number" min="10" max="60" value="15"></label>
+      <label class="mexc-note">Slippage (bps) <input id="pumpSlip" type="number" min="50" max="800" value="300"></label>
+    </div>
+    <div id="phantomCard" class="mexc-card show">
+      <div class="mexc-head">
+        <span class="mexc-title">Phantom / Memecoins</span>
+        <span id="phantomPill" class="mexc-pill off">DESCONECTADA</span>
+      </div>
+      <div id="phantomBal" class="mexc-bal">Carteira: --</div>
+      <div class="mexc-grid">
+        <label>Modo
+          <select id="phantomMode"><option value="approve">Aprovar na Phantom</option><option value="dedicated">Automático (carteira dedicada)</option></select>
+        </label>
+        <label>RPC HTTPS<input id="phantomRPC" value="https://api.mainnet-beta.solana.com" autocomplete="off" spellcheck="false"></label>
+        <label>Chave privada dedicada<input id="phantomSecret" type="password" autocomplete="off" placeholder="export base58 · nunca a seed"></label>
+        <label>Slippage %<input id="phantomSlip" type="number" min="0.1" max="15" step="0.1" value="3"></label>
+        <label>Máx. SOL por trade<input id="phantomMax" type="number" min="0.01" max="5" step="0.01" value="0.05"></label>
+        <label>Máx. posições<input id="phantomPos" type="number" min="1" max="4" step="1" value="1"></label>
+      </div>
+      <div class="mexc-note">Use uma carteira separada, só para o bot, com pouco SOL. Nunca cole a seed phrase. No modo aprovar, cada swap abre a Phantom. No modo automático a chave fica só no Keychain.</div>
+      <div class="mexc-actions">
+        <button type="button" id="btnPhantomConnect">Conectar Phantom</button>
+        <button type="button" id="btnPhantomSave">Salvar carteira dedicada</button>
+        <button type="button" id="btnPhantomRemove" class="danger">Remover carteira</button>
+        <button type="button" id="btnPhantomSell" class="danger">Vender tudo</button>
+      </div>
+      <div id="phantomScan" class="mexc-log">Memecoins em destaque: aguardando o radar.</div>
     </div>
     <div id="mexcCard" class="mexc-card">
       <div class="mexc-head">
@@ -998,9 +1122,107 @@
   function profileFor(p) { return RISK_PROFILES[normalizeProfile(p)]; }
   function profileTag(tag, p) { return tag + " · " + profileFor(p).abbr; }
   function rewardMultiple(p) {
-    if (p.id === "aggressive") return 1.6;
-    if (p.id === "conservative") return 2.2;
-    return 2.0;
+    if (p.id === "aggressive") return 1.5;
+    if (p.id === "conservative") return 2.0;
+    return 1.8;
+  }
+  var XAU_MAX_SPREAD = 0.035;
+  function longRSIChase(p) { return p.id === "aggressive" ? 68 : (p.id === "conservative" ? 64 : 66); }
+  function shortRSIChase(p) { return p.id === "aggressive" ? 32 : (p.id === "conservative" ? 36 : 34); }
+  function emaStretchATR(p) { return p.id === "aggressive" ? 1.8 : 1.5; }
+  function deadVolumeFloor(p) { return p.id === "aggressive" ? 0.45 : 0.55; }
+  function breakoutVolumeFloor(p) { return p.id === "aggressive" ? 0.85 : 1.0; }
+  function longChaseReason(p, rsi, price, ema21, atr) {
+    if (rsi >= longRSIChase(p)) return "Topo esticado (RSI " + rsi.toFixed(0) + ") — aguardando pullback na EMA21";
+    if (atr > 0 && ema21 > 0 && price > ema21 && (price - ema21) > emaStretchATR(p) * atr) return "Topo esticado acima da EMA21 (RSI " + rsi.toFixed(0) + ") — aguardando pullback";
+    return "";
+  }
+  function shortChaseReason(p, rsi, price, ema21, atr) {
+    if (rsi <= shortRSIChase(p)) return "Fundo esticado (RSI " + rsi.toFixed(0) + ") — aguardando repique na EMA21";
+    if (atr > 0 && ema21 > 0 && price < ema21 && (ema21 - price) > emaStretchATR(p) * atr) return "Fundo esticado abaixo da EMA21 (RSI " + rsi.toFixed(0) + ") — aguardando repique";
+    return "";
+  }
+  function inXAURollover(now) {
+    var d = new Date(now * 1000);
+    var mins = d.getUTCHours() * 60 + d.getUTCMinutes();
+    return mins >= (21 * 60 + 50) && mins <= (22 * 60 + 15);
+  }
+  function liquidityBlockReason(p, spreadPct, spreadKnown, volRatio, now, forex) {
+    if (forex && inXAURollover(now)) return "Rollover NY (18:50–19:15 BRT) — sem novas entradas em XAUUSD";
+    var limit = forex ? XAU_MAX_SPREAD : p.max_spread_pct;
+    if (spreadKnown && spreadPct >= limit) return "Spread alto (" + Number(spreadPct).toFixed(2) + "%) — aguardando liquidez";
+    if (volRatio > 0 && volRatio < deadVolumeFloor(p)) return "Volume morto (" + Number(volRatio).toFixed(1) + "x) — aguardando liquidez";
+    return "";
+  }
+  function calcVWAP(candles) {
+    var pv = 0, vol = 0, start = Math.max(0, candles.length - 32);
+    for (var i = start; i < candles.length; i++) {
+      var typical = (candles[i].high + candles[i].low + candles[i].close) / 3;
+      var v = candles[i].volume > 0 ? candles[i].volume : 1;
+      pv += typical * v; vol += v;
+    }
+    return vol > 0 ? pv / vol : 0;
+  }
+  function nearAnchor(price, anchor, atr) {
+    if (!(price > 0) || !(anchor > 0)) return false;
+    var band = price * 0.0012;
+    if (atr > 0) band = Math.max(band, 0.45 * atr);
+    return Math.abs(price - anchor) <= band;
+  }
+  function recentSwing(c5, c15, lowSide) {
+    var best = 0;
+    function take(c, n) {
+      if (!c || !c.length) return;
+      n = Math.min(n, c.length);
+      for (var i = c.length - n; i < c.length; i++) {
+        var v = lowSide ? c[i].low : c[i].high;
+        if (!(v > 0)) continue;
+        if (best === 0 || (lowSide ? v < best : v > best)) best = v;
+      }
+    }
+    take(c15, 8); take(c5, 12);
+    return best;
+  }
+  function intradayStopPct(side, price, atr, c5, c15) {
+    if (!(price > 0) || !(atr > 0)) return 0;
+    var dist = 1.2 * atr;
+    if (side === "SHORT") {
+      var sh = recentSwing(c5, c15, false);
+      if (sh > price) dist = (sh - price) + 0.15 * atr;
+    } else {
+      var sl = recentSwing(c5, c15, true);
+      if (sl > 0 && sl < price) dist = (price - sl) + 0.15 * atr;
+    }
+    dist = clampF(dist, 0.9 * atr, 1.8 * atr);
+    return round2(dist / price * 100);
+  }
+  function earlyBreakoutLongJS(p, c5, c15, rsi, vol) {
+    if (rsi >= 65 || vol < breakoutVolumeFloor(p) || c15.length < 8) return false;
+    var hi = c15[c15.length - 8].high;
+    for (var i = c15.length - 8; i < c15.length - 1; i++) if (c15[i].high > hi) hi = c15[i].high;
+    var last = c15[c15.length - 1];
+    if (c5.length && c5[c5.length - 1].close > last.close) last = c5[c5.length - 1];
+    return last.close > hi && last.close > last.open;
+  }
+  function earlyBreakoutShortJS(p, c5, c15, rsi, vol) {
+    if (rsi <= 35 || vol < breakoutVolumeFloor(p) || c15.length < 8) return false;
+    var lo = c15[c15.length - 8].low;
+    for (var i = c15.length - 8; i < c15.length - 1; i++) if (c15[i].low < lo) lo = c15[i].low;
+    var last = c15[c15.length - 1];
+    if (c5.length && c5[c5.length - 1].close < last.close) last = c5[c5.length - 1];
+    return last.close < lo && last.close < last.open;
+  }
+  function pullbackSetup(side, struct15m, price, ema9, ema21, vwap, rsi, atr, momOK, last5) {
+    if (side === "LONG" && (struct15m !== TREND_UP || rsi < 42 || rsi > 63)) return null;
+    if (side === "SHORT" && (struct15m !== TREND_DOWN || rsi < 37 || rsi > 58)) return null;
+    var label = "", boost = 0;
+    if (nearAnchor(price, ema21, atr)) { label = "Pullback EMA21"; boost = 16; }
+    else if (nearAnchor(price, ema9, atr)) { label = "Pullback EMA9"; boost = 14; }
+    else if (nearAnchor(price, vwap, atr)) { label = "Pullback VWAP"; boost = 12; }
+    if (!label) return null;
+    var reject = side === "LONG" ? (last5.close > last5.open) : (last5.close < last5.open);
+    if (!momOK && !reject) return null;
+    return { label: label, boost: boost };
   }
   function atrStopPct(atrPct, p, forex) {
     var minPct = forex ? p.forex_sl_min_pct : p.sl_min_pct;
@@ -1070,7 +1292,7 @@
       if (candidate > pos.stop_loss) { pos.stop_loss = candidate; return true; }
       return false;
     }
-    if (!pos.breakeven_locked && progress + 1e-9 >= 0.38) {
+    if (!pos.breakeven_locked && progress + 1e-9 >= 0.35) {
       var be = short ? pos.entry_price - buf : pos.entry_price + buf;
       if (tighten(be) || (short ? pos.stop_loss <= pos.entry_price - buf : pos.stop_loss >= pos.entry_price + buf)) {
         pos.breakeven_locked = true;
@@ -1083,7 +1305,7 @@
     if (short && support > 0 && px > 0) nearOpp = (px - support) / px * 100 <= 0.35;
     if (!short && resistance > 0 && px > 0) nearOpp = (resistance - px) / px * 100 <= 0.35;
     var lockFrac = 0;
-    if (progress + 1e-9 >= 0.60 || (nearOpp && progress + 1e-9 >= 0.38)) lockFrac = 0.60;
+    if (progress + 1e-9 >= 0.55 || (nearOpp && progress + 1e-9 >= 0.35)) lockFrac = 0.60;
     var reversal = short
       ? (pattern === "Engolfo de alta" || pattern === "Rompimento c/ volume" || pattern === "Rejeição no suporte")
       : (pattern === "Engolfo de baixa" || pattern === "Exaustão no topo" || pattern === "Rejeição na resistência" || pattern === "Perda de estrutura");
@@ -1135,7 +1357,234 @@
     return false;
   }
 
+  var CAPITAL_WATCH = [
+    { epic: "GOLD", symbol: "XAUUSD", kind: "gold" }, { epic: "SILVER", symbol: "XAGUSD", kind: "commodity" },
+    { epic: "OIL_CRUDE", symbol: "OIL", kind: "commodity" }, { epic: "EURUSD", symbol: "EURUSD", kind: "fx" },
+    { epic: "GBPUSD", symbol: "GBPUSD", kind: "fx" }, { epic: "USDJPY", symbol: "USDJPY", kind: "fx" },
+    { epic: "US100", symbol: "US100", kind: "index" }, { epic: "US500", symbol: "US500", kind: "index" },
+    { epic: "DE40", symbol: "DE40", kind: "index" }, { epic: "BTCUSD", symbol: "BTCUSD", kind: "crypto" },
+    { epic: "ETHUSD", symbol: "ETHUSD", kind: "crypto" }, { epic: "SOLUSD", symbol: "SOLUSD", kind: "crypto" }
+  ];
+  var radarRows = [];
+  var radarAt = 0;
+  var capitalEpicOK = null;
+  function capitalSpec(sym) {
+    for (var i = 0; i < CAPITAL_WATCH.length; i++) if (CAPITAL_WATCH[i].symbol === sym || CAPITAL_WATCH[i].epic === sym) return CAPITAL_WATCH[i];
+    return null;
+  }
+  function isCapitalToken(tok) { return !!(tok && (isForexToken(tok) || tok.epic || capitalSpec(tok.symbol))); }
+  function profileAllowsJS(profile, venue, kind, liq, ageH, core) {
+    profile = normalizeProfile(profile);
+    if (venue === "capital") {
+      if (profile === "conservative" && kind === "crypto") return { ok: false, why: "Conservador não opera CFD de cripto" };
+      return { ok: true, why: "Capital.com liberado para o perfil" };
+    }
+    if (core && profile === "conservative") return (kind === "majors" || kind === "both") ? { ok: true, why: "núcleo líquido" } : { ok: false, why: "Conservador evita memecoin" };
+    var minLiq = profile === "aggressive" ? 100000 : (profile === "medium" ? 500000 : 5000000);
+    var minAge = profile === "aggressive" ? 24 : (profile === "medium" ? 168 : 2160);
+    if (liq > 0 && liq < minLiq) return { ok: false, why: "liquidez abaixo do perfil" };
+    if (ageH > 0 && ageH < minAge) return { ok: false, why: "idade abaixo do perfil" };
+    if (profile === "conservative" && !core) return { ok: false, why: "Conservador não entra em memecoin nova" };
+    return { ok: true, why: "passou no filtro do perfil" };
+  }
+  function riskScoreJS(atr, liq, spread, ageH, rug) {
+    var s = Math.min(30, Math.max(0, atr) * 4);
+    if (!(liq > 0)) s += 18; else if (liq < 100000) s += 22; else if (liq < 500000) s += 14; else if (liq < 5000000) s += 7;
+    s += Math.min(15, Math.max(0, spread) * 20);
+    if (ageH > 0 && ageH < 24) s += 20; else if (ageH > 0 && ageH < 168) s += 12; else if (ageH > 0 && ageH < 2160) s += 5;
+    if (rug === "danger") s += 30; else if (rug === "warn") s += 10;
+    return Math.min(100, Math.round(s * 10) / 10);
+  }
+  function riskLevelJS(score) { return score < 35 ? "baixo" : (score < 65 ? "médio" : "alto"); }
+  function candleATRPctJS(candles) {
+    if (!candles || candles.length < 5) return 0;
+    var start = Math.max(1, candles.length - 14), sum = 0, n = 0;
+    for (var i = start; i < candles.length; i++) {
+      var prev = candles[i - 1].close;
+      if (!(prev > 0)) continue;
+      var tr = candles[i].high - candles[i].low;
+      tr = Math.max(tr, Math.abs(candles[i].high - prev), Math.abs(candles[i].low - prev));
+      sum += tr / prev * 100; n++;
+    }
+    return n ? sum / n : 0;
+  }
+  function metricsFromPairJS(sym) {
+    var ps = (typeof E !== "undefined" && E && E.pairs) ? (E.pairs[sym] || {}) : {};
+    var an = ps.analysis || {};
+    var candles = ps.candles || [];
+    var m = { ready: false, atr: Number(an.atr_15m_pct || 0), vol: Number(an.vol_ratio || ps.vol_ratio || 1), rsi: Number(an.rsi_15m || ps.rsi || 0), analysis: Number(an.score || ps.readiness || 0), spread: Number(ps.spread_pct || 0), liq: Number(ps.liquidity_usd || 0), change: Number(ps.change_pct || 0), trend: an.trend_1h || "" };
+    if ((an.rsi_15m > 0 || an.atr_15m_pct > 0 || an.score > 0) && (candles.length >= 8 || ps.price > 0)) m.ready = true;
+    if (!m.ready && candles.length >= 16 && ps.price > 0) { m.ready = true; if (!(m.atr > 0)) m.atr = candleATRPctJS(candles); if (!(m.analysis > 0)) m.analysis = 45; }
+    if (!(m.vol > 0)) m.vol = 1;
+    return m;
+  }
+  function scoreMetricsJS(m, profile) {
+    profile = normalizeProfile(profile);
+    var momentum = m.change + (m.trend === "Alta" ? 0.8 : (m.trend === "Baixa" ? -0.8 : 0));
+    var setup = (m.vol >= 1.4 && m.change > 0.6) ? "breakout" : ((m.rsi > 0 && m.rsi < 38) ? "pullback" : "");
+    var pot = Math.max(0.2, m.atr) * 1.6 + Math.max(-2, Math.min(6, momentum)) * 0.35;
+    if (m.vol > 1.2) pot += Math.min(3, (m.vol - 1) * 2);
+    if (setup === "breakout") pot += 1.2; else if (setup === "pullback") pot += 0.6;
+    if (m.rsi >= 70) pot *= 0.82;
+    if (pot < 0.2) pot = 0.2;
+    pot = Math.round(pot * 100) / 100;
+    var liq = m.liq > 0 ? m.liq : 8000000;
+    var risk = riskScoreJS(m.atr, liq, m.spread, 2880, "safe");
+    var analysis = m.analysis > 0 ? m.analysis : 40;
+    var win = Math.max(0.15, Math.min(0.85, analysis / 100));
+    var ev = pot * win - Math.max(0.04, m.spread) - risk * 0.01;
+    if (profile === "conservative") ev -= risk * 0.08;
+    if (profile === "aggressive") ev += pot * 0.35;
+    return { potential: pot, risk: risk, ev: Math.round(ev * 100) / 100 };
+  }
+  function applyRadarSelectionJS(rows, profile) {
+    rows.sort(function (a, b) { return Number(b.ev || 0) - Number(a.ev || 0); });
+    var maxOpen = profileFor(profile).max_open;
+    var capN = normalizeProfile(profile) === "conservative" ? 1 : 2;
+    var picked = 0, venueN = {};
+    rows.forEach(function (r) {
+      if (r.status === "filtrado" || r.why === "sem dados" || String(r.why || "").indexOf("sem dados") === 0) {
+        r.picked = false; r.status = "filtrado"; return;
+      }
+      if (!r.picked && r.status !== "observando") { r.picked = false; r.status = "filtrado"; return; }
+      var venue = (r.venue === "phantom" || r.venue === "pump.fun") ? "dex" : (r.venue || "dex");
+      if (picked < maxOpen && (venueN[venue] || 0) < capN) {
+        r.picked = true; r.status = "escolhido"; picked++; venueN[venue] = (venueN[venue] || 0) + 1;
+      } else {
+        r.picked = false; r.status = "observando"; r.why = "observando · passou no filtro";
+      }
+    });
+  }
+  function rescoreRadarRows(rows, profile) {
+    rows.forEach(function (r) {
+      var m = metricsFromPairJS(r.symbol);
+      if (!m.ready) {
+        r.potential = 0; r.ev = 0; r.picked = false; r.status = "filtrado";
+        r.why = (r.venue === "capital") ? "sem dados · Capital desconectada" : "sem dados";
+        if (r.venue === "capital" && metricsFromPairJS(r.symbol).ready) r.why = "sem dados";
+        return;
+      }
+      var sc = scoreMetricsJS(m, profile);
+      r.potential = sc.potential; r.risk_score = sc.risk; r.risk_level = riskLevelJS(sc.risk); r.ev = sc.ev; r.opportunity = m.analysis;
+      var cap = normalizeProfile(profile) === "conservative" ? 38 : (normalizeProfile(profile) === "aggressive" ? 82 : 62);
+      if (r.picked !== false && sc.risk > cap) { r.picked = false; r.status = "filtrado"; r.why = "risco acima do teto do perfil"; return; }
+      if (r.picked !== false && sc.ev <= 0) { r.picked = false; r.status = "filtrado"; r.why = "valor esperado não positivo"; return; }
+      if (r.status !== "filtrado") { r.status = "observando"; if (!r.why) r.why = "passou no filtro do perfil"; r.picked = r.picked !== false; }
+    });
+    applyRadarSelectionJS(rows, profile);
+  }
+  async function refreshOpportunityRadar(force) {
+    if (!force && radarAt && Date.now() - radarAt < 12 * 60 * 1000) return;
+    var profile = (typeof E !== "undefined" && E) ? E.profile : "medium";
+    var rows = [];
+    ALL_TOKENS.forEach(function (t) {
+      var venue = isForexToken(t) ? "capital" : "dex";
+      var kind = isForexToken(t) ? "gold" : t.group;
+      var liq = isForexToken(t) || t.group === "majors" || t.group === "both" ? 20000000 : 8000000;
+      var gate = profileAllowsJS(profile, venue, kind, liq, 9000, true);
+      rows.push({ symbol: t.symbol, venue: venue, category: kind, risk_score: 0, risk_level: "baixo", opportunity: 0, potential: 0, ev: 0, picked: gate.ok, status: gate.ok ? "observando" : "filtrado", why: gate.why, liquidity_usd: liq });
+    });
+    ((typeof E !== "undefined" && E && E.dynTokens) || []).forEach(function (t) {
+      var ps = E.pairs[t.symbol] || {};
+      var gate = profileAllowsJS(profile, "dex", "memecoins", Number(ps.liquidity_usd || 0), 48, false);
+      if (ps.rug_status === "danger") gate = { ok: false, why: "RugCheck marcou risco" };
+      rows.push({ symbol: t.symbol, venue: t.venue || "dex", category: "memecoins", risk_score: 0, risk_level: "baixo", opportunity: 0, potential: 0, ev: 0, picked: gate.ok, status: gate.ok ? "observando" : "filtrado", why: gate.why, liquidity_usd: Number(ps.liquidity_usd || 0) });
+    });
+    var capitalLive = capitalBridgeReady() && capitalMem.configured;
+    for (var i = 0; i < CAPITAL_WATCH.length; i++) {
+      var spec = CAPITAL_WATCH[i];
+      if (rows.some(function (r) { return r.symbol === spec.symbol; })) continue;
+      var gateC = profileAllowsJS(profile, "capital", spec.kind, 20000000, 9000, true);
+      if (capitalLive) {
+        try {
+          var mkt = await Promise.race([
+            capitalCall("market", { epic: spec.epic }),
+            new Promise(function (_, reject) { setTimeout(function () { reject(new Error("Capital.com demorou")); }, 4000); })
+          ]);
+          if (mkt.market_status && String(mkt.market_status).toUpperCase() !== "TRADEABLE") gateC = { ok: false, why: "mercado " + mkt.market_status };
+          if (!E.pairs[spec.symbol]) E.pairs[spec.symbol] = { symbol: spec.symbol, mint: spec.symbol, group: "forex", asset_class: "forex", epic: spec.epic, price: 0, candles: [] };
+          if (Number(mkt.bid) > 0) E.pairs[spec.symbol].price = (Number(mkt.bid) + Number(mkt.offer || mkt.bid)) / 2;
+          E.pairs[spec.symbol].epic = spec.epic;
+        } catch (eM) {
+          gateC = { ok: false, why: "Capital.com: " + (eM.message || eM) };
+        }
+      } else if (!publicCapitalId(spec.symbol)) {
+        gateC = { ok: false, why: "Capital desconectada" };
+      } else if (gateC.ok) {
+        gateC = { ok: true, why: "preço público · Capital desconectada" };
+        if (typeof E !== "undefined" && E && !E.pairs[spec.symbol]) E.pairs[spec.symbol] = { symbol: spec.symbol, mint: spec.symbol, group: "forex", asset_class: "forex", epic: spec.epic, price: 0, candles: [] };
+      }
+      rows.push({ symbol: spec.symbol, venue: "capital", category: spec.kind, risk_score: 0, risk_level: "baixo", opportunity: 0, potential: 0, ev: 0, picked: gateC.ok, status: gateC.ok ? "observando" : "filtrado", why: gateC.why });
+    }
+    try {
+      if (Native.has("phantomBridge")) {
+        var bal = await phantomCall("balances");
+        var held = bal.tokens || [];
+        for (var hi = 0; hi < held.length; hi++) {
+          var tk = held[hi];
+          var mint = tk.mint || tk.address;
+          if (!mint) continue;
+          var sym = String(tk.symbol || "").toUpperCase() || String(mint).slice(0, 6).toUpperCase();
+          try {
+            var px = await httpGetJSON("https://api.dexscreener.com/latest/dex/tokens/" + mint, false);
+            var pair = bestPair((px && px.pairs) || [], mint);
+            if (pair && pair.baseToken && pair.baseToken.symbol) sym = cleanSym(pair.baseToken.symbol, mint);
+            if (pair) ensureDynPair(candFromPair(pair));
+          } catch (eSym) { /* mantém o símbolo curto se a DexScreener falhar */ }
+          rows.push({ symbol: sym, venue: "phantom", risk_score: 0, risk_level: "baixo", opportunity: 0, potential: 0, ev: 0, picked: true, status: "observando", why: "saldo na Phantom" });
+        }
+      }
+    } catch (eP) { /* carteira ainda não conectada */ }
+    try {
+      var pump = await httpGetJSON("https://api.dexscreener.com/latest/dex/search?q=pumpfun", false);
+      ((pump && pump.pairs) || []).forEach(function (p) {
+        if (!p || (p.dexId !== "pumpfun" && p.dexId !== "pumpswap") || !p.baseToken) return;
+        var stage = (p.dexId === "pumpswap" || Number((p.liquidity && p.liquidity.usd) || 0) >= 10000) ? "graduada" : "curva";
+        var ageMin = p.pairCreatedAt ? (Date.now() - Number(p.pairCreatedAt)) / 60000 : 0;
+        var prof = normalizeProfile(profile);
+        var ok = true, why = stage === "curva" ? "curva " + Math.min(99, Math.round(Number(p.marketCap || 0) / 690)) + "%" : "graduada";
+        if (stage === "curva" && prof !== "aggressive") { ok = false; why = "curva pump.fun só no Agressivo"; }
+        if (stage === "graduada" && prof === "conservative") { ok = false; why = "Conservador não opera pump.fun"; }
+        if (ageMin > 0 && ageMin < 15) { ok = false; why = "idade abaixo de 15 min"; }
+        var sym = cleanSym(p.baseToken.symbol, p.baseToken.address);
+        rows.push({ symbol: sym, venue: "pump.fun", stage: stage, risk_score: stage === "curva" ? 72 : 48, risk_level: stage === "curva" ? "alto" : "médio", opportunity: 0, potential: 0, ev: 0, picked: ok, status: ok ? "observando" : "filtrado", why: why, url: "https://pump.fun/coin/" + p.baseToken.address, market_cap: p.marketCap || p.fdv || 0, liquidity_usd: Number((p.liquidity && p.liquidity.usd) || 0) });
+        if (typeof E !== "undefined" && E) {
+          E.dynTokens = E.dynTokens || [];
+          if (!E.dynTokens.some(function (t) { return t.mint === p.baseToken.address; })) E.dynTokens.push({ symbol: sym, mint: p.baseToken.address, decimals: 6, pool: p.pairAddress, group: "memecoins", dynamic: true, venue: "pump.fun" });
+        }
+      });
+      (E.watchedTokens || []).forEach(function (t) {
+        if (!t || t.venue !== "pump.fun") return;
+        if (rows.some(function (r) { return r.symbol === t.symbol; })) return;
+        var meta = E.dexMeta[t.symbol] || {};
+        var stage = t.stage || meta.stage || "curva";
+        var prof = normalizeProfile(profile);
+        var ok = true, why = stage === "curva" ? "curva " + Math.round(meta.curve_pct || 0) + "%" : "graduada";
+        if (stage === "curva" && prof !== "aggressive") { ok = false; why = "curva pump.fun só no Agressivo"; }
+        if (stage === "graduada" && prof === "conservative") { ok = false; why = "Conservador não opera pump.fun"; }
+        rows.push({ symbol: t.symbol, venue: "pump.fun", stage: stage, risk_score: stage === "curva" ? 72 : 48, risk_level: stage === "curva" ? "alto" : "médio", opportunity: 0, potential: 0, ev: 0, picked: ok, status: ok ? "observando" : "filtrado", why: why, url: "https://pump.fun/coin/" + t.mint, market_cap: meta.market_cap_usd || 0 });
+      });
+    } catch (ePump) { /* DexScreener pump.fun indisponível neste ciclo */ }
+    rescoreRadarRows(rows, profile);
+    radarRows = rows;
+    radarAt = Date.now();
+  }
   function tokensForUniverse(univ) {
+    if (univ === "pump") {
+      var pumpToks = (E.dynTokens || []).filter(function (t) { return t.venue === "pump.fun"; });
+      (E.watchedTokens || []).forEach(function (t) {
+        if (t && t.venue === "pump.fun" && !pumpToks.some(function (x) { return x.mint === t.mint; })) pumpToks.push(t);
+      });
+      return pumpToks;
+    }
+    if (univ === "auto" || univ === "all") {
+      var seenA = {}, outA = [];
+      function addA(t) { if (t && !seenA[t.symbol]) { seenA[t.symbol] = true; outA.push(t); } }
+      radarRows.forEach(function (r) { if (r.picked) addA(findToken(r.symbol) || (capitalSpec(r.symbol) ? { symbol: r.symbol, mint: r.symbol, decimals: 2, pool: capitalSpec(r.symbol).epic, epic: capitalSpec(r.symbol).epic, group: "forex", asset_class: "forex" } : null)); });
+      ALL_TOKENS.forEach(addA);
+      if (typeof E !== "undefined" && E) (E.positions || []).forEach(function (p) { addA(findToken(p.symbol)); });
+      return outA;
+    }
     var base = ALL_TOKENS.filter(function (t) {
       if (univ === "forex") return isForexToken(t);
       if (isForexToken(t)) return false;
@@ -1172,6 +1621,8 @@
     for (var i = 0; i < ALL_TOKENS.length; i++) if (ALL_TOKENS[i].symbol === sym) return ALL_TOKENS[i];
     var extra = (typeof E !== "undefined" && E && E.dynTokens) ? E.dynTokens.concat(E.watchedTokens || []) : [];
     for (var j = 0; j < extra.length; j++) if (extra[j].symbol === sym) return extra[j];
+    var spec = capitalSpec(sym);
+    if (spec) return { symbol: spec.symbol, mint: spec.symbol, decimals: 2, pool: spec.epic, epic: spec.epic, group: "forex", asset_class: "forex" };
     return null;
   }
   function nowUnix() { return Math.floor(Date.now() / 1000); }
@@ -1229,7 +1680,10 @@
     var vol = Number((p.volume && p.volume.h24) || 0);
     var buys = p.txns && p.txns.h1 ? Number(p.txns.h1.buys || 0) : 0;
     var sells = p.txns && p.txns.h1 ? Number(p.txns.h1.sells || 0) : 0;
-    return px > 0 && liq >= 50000 && vol >= 100000 && (buys + sells) >= 20;
+    var created = Number(p.pairCreatedAt || 0);
+    var ageMin = created > 0 ? (Date.now() - created) / 60000 : 999;
+    var ratio = sells > 0 ? buys / sells : buys;
+    return px > 0 && liq >= 30000 && vol >= 40000 && (buys + sells) >= 12 && ageMin >= 15 && ratio >= 0.7;
   }
   async function rugSummary(mint) {
     var hit = rugCache[mint];
@@ -1294,7 +1748,7 @@
         cands.push(cand);
       }
       cands.sort(function (a, b) { return b.score - a.score; });
-      cands = cands.slice(0, 8);
+      cands = cands.slice(0, 20);
       var held = {};
       (E.positions || []).forEach(function (p) { held[p.symbol] = true; });
       var next = [], used = {};
@@ -1329,6 +1783,56 @@
     }
     if (meta.rug_status === "danger") { an.should_buy = false; an.verdict = "EVITAR"; an.reason = "RugCheck marcou risco alto · compra automática bloqueada"; }
     return an;
+  }
+  function parsePumpQueryJS(raw) {
+    var q = String(raw || "").trim();
+    if (!q) throw new Error("cole o mint ou o link da pump.fun");
+    var m = q.match(/pump\.fun\/(?:coin|coins)\/([1-9A-HJ-NP-Za-km-z]{32,48})/i);
+    if (m) q = m[1];
+    if (!/^[1-9A-HJ-NP-Za-km-z]{32,48}$/.test(q)) throw new Error("informe um mint Solana ou um link pump.fun/coin/...");
+    return q;
+  }
+  function migrateWatchedTokens() {
+    (E.watchedTokens || []).forEach(function (t) {
+      if (!t) return;
+      var meta = (E.dexMeta && E.dexMeta[t.symbol]) || {};
+      if (t.venue === "pump.fun" || meta.venue === "pump.fun" || /pump$/i.test(t.mint || "")) {
+        t.venue = "pump.fun";
+        t.stage = t.stage || meta.stage || "curva";
+        if (!E.dynTokens.some(function (d) { return d.mint === t.mint; })) E.dynTokens.push(t);
+      }
+    });
+  }
+  async function watchPumpIOS(query) {
+    var mint = parsePumpQueryJS(query);
+    var resp = await httpGetJSON(DEX_BASE + "/latest/dex/tokens/" + encodeURIComponent(mint), false);
+    var best = null;
+    ((resp && resp.pairs) || []).forEach(function (p) {
+      if (!p || p.chainId !== "solana" || !p.baseToken || p.baseToken.address !== mint) return;
+      if (p.dexId !== "pumpfun" && p.dexId !== "pumpswap") return;
+      if (!best || Number((p.liquidity && p.liquidity.usd) || 0) > Number((best.liquidity && best.liquidity.usd) || 0)) best = p;
+    });
+    if (!best) throw new Error("esse mint não aparece como pump.fun ou PumpSwap");
+    var cand = candFromPair(best);
+    var stage = (best.dexId === "pumpswap" || Number((best.liquidity && best.liquidity.usd) || 0) >= 10000) ? "graduada" : "curva";
+    var curve = Math.min(99, Math.round(Number(best.marketCap || best.fdv || 0) / 690));
+    var rug = await rugSummary(cand.mint);
+    cand.rug_status = rug.level; cand.rug_label = rug.label;
+    cand.venue = "pump.fun"; cand.stage = stage; cand.curve_pct = curve;
+    if (findToken(cand.symbol) && E.pairs[cand.symbol] && E.pairs[cand.symbol].mint !== cand.mint) cand.symbol = cleanSym(cand.symbol + cand.mint.slice(-4), cand.mint);
+    var tok = tokenFromCand(cand);
+    tok.venue = "pump.fun"; tok.stage = stage;
+    E.watchedTokens = (E.watchedTokens || []).filter(function (t) { return t.mint !== cand.mint; });
+    E.watchedTokens.push(tok);
+    E.dynTokens = (E.dynTokens || []).filter(function (t) { return t.mint !== cand.mint; });
+    E.dynTokens.push(tok);
+    E.dexMeta[cand.symbol] = cand;
+    ensureDynPair(cand);
+    E.pairs[cand.symbol].venue = "pump.fun";
+    pushFeed("SCAN", "$" + cand.symbol, "pump.fun: " + stage + " · mcap $" + Math.round(cand.market_cap_usd || 0) + " · curva " + curve + "% · " + (rug.label || "RugCheck"), "OK", "blue");
+    saveState(); changed();
+    cand.note = stage + " · mcap $" + Math.round(cand.market_cap_usd || 0) + " · curva " + curve + "% · " + (rug.label || "RugCheck sem alerta");
+    return cand;
   }
   async function watchDexIOS(query) {
     query = String(query || "").trim();
@@ -1390,6 +1894,11 @@
         }
       });
     },
+    invoke: function (op, payload, timeoutMs) {
+      var body = payload || {};
+      body.op = op;
+      return this.call("nativeBridge", body, timeoutMs || 30000);
+    },
     resolve: function (id, ok, value) {
       var p = this.pending[id];
       if (!p) return;
@@ -1400,6 +1909,131 @@
   };
   if (typeof window !== "undefined") {
     window.__nativeResolve = function (id, ok, value) { Native.resolve(id, ok, value); };
+  }
+
+  // v4.5.0: Capital.com no iPhone passa só pela ponte Swift (URLSession + Keychain).
+  var capitalMem = { configured: false, connected: false, live_enabled: false, demo: true, equity: 0, available: 0, starting: 0, epic: "GOLD", min_deal_size: 0, leverage: 0, currency: "USD" };
+  function capitalBridgeReady() { return Native.has("capitalBridge"); }
+  function capitalExecReady() { return capitalBridgeReady() && !!capitalMem.configured && !!capitalMem.live_enabled && !!capitalMem.connected; }
+  async function capitalCall(action, extra) {
+    if (!capitalBridgeReady()) throw new Error("esta versão do iPhone ainda não tem a ponte Capital.com");
+    var payload = Object.assign({ action: action }, extra || {});
+    return Native.call("capitalBridge", payload, 25000);
+  }
+  function rememberCapital(st) {
+    if (!st) return capitalMem;
+    ["configured", "connected", "live_enabled", "demo", "epic", "currency"].forEach(function (k) {
+      if (st[k] !== undefined && st[k] !== null) capitalMem[k] = st[k];
+    });
+    if (Number(st.equity) > 0) capitalMem.equity = Number(st.equity);
+    if (Number(st.available) > 0) capitalMem.available = Number(st.available);
+    if (Number(st.min_deal_size) > 0) capitalMem.min_deal_size = Number(st.min_deal_size);
+    if (Number(st.leverage) > 0) capitalMem.leverage = Number(st.leverage);
+    if (!(capitalMem.starting > 0) && capitalMem.equity > 0) capitalMem.starting = capitalMem.equity;
+    return capitalMem;
+  }
+  function brokerPosition(row) {
+    var side = row.side === "SHORT" ? "SHORT" : "LONG";
+    var px = Number(row.level) || 0;
+    var size = Number(row.size) || 0;
+    var lev = capitalMem.leverage > 0 ? capitalMem.leverage : 1;
+    var notional = size * px;
+    var cost = lev > 0 ? notional / lev : notional;
+    return {
+      id: row.deal_id || nextID("cap"), deal_id: row.deal_id || "", symbol: (capitalSpec(row.epic) && capitalSpec(row.epic).symbol) || row.epic || "XAUUSD", mint: row.epic || "XAUUSD", decimals: 2, epic: row.epic || "GOLD", venue: "capital",
+      side: side, asset_class: "forex", leverage: lev, notional_usd: notional, qty: size,
+      entry_price: px, current_price: px, peak_price: px, cost_usd: cost,
+      stop_loss: Number(row.stop_level) || 0, take_profit: Number(row.profit_level) || 0,
+      broker_stop: Number(row.stop_level) || 0, broker_profit: Number(row.profit_level) || 0,
+      trail_act_pct: 0, trail_dist_pct: 0, trailing_active: false, max_hold_min: 0,
+      opened_at: nowUnix(), strategy: "Capital.com", route: "Capital.com " + (row.epic || "GOLD"), reason: "posição ressincronizada",
+      unrealized_usd: Number(row.upl) || 0, unrealized_pct: 0, capital_real: true
+    };
+  }
+  function phantomKept(list) {
+    return (list || []).filter(function (p) { return p && (p.phantom_real || p.venue === "phantom"); });
+  }
+  function writeRealBook(positions) {
+    var prev = (viewMode === "real" ? E.positions : ((slots.real && slots.real.positions) || [])) || [];
+    var book = (positions || []).concat(phantomKept(prev));
+    if (viewMode === "real") {
+      E.positions = book;
+      if (capitalMem.available > 0) E.cashUSD = capitalMem.available;
+      if (capitalMem.starting > 0) E.startingUSD = capitalMem.starting;
+    } else {
+      if (!slots.real) slots.real = freshRealSlot();
+      slots.real.positions = book;
+      if (capitalMem.available > 0) slots.real.cashUSD = capitalMem.available;
+      if (capitalMem.starting > 0) slots.real.startingUSD = capitalMem.starting;
+    }
+  }
+  async function resyncCapital(announce) {
+    if (!capitalBridgeReady()) return null;
+    var st = await capitalCall("status");
+    rememberCapital(st);
+    if (!st.configured) return st;
+    var acc = await capitalCall("accounts");
+    rememberCapital(acc);
+    capitalMem.connected = true;
+    try {
+      var mkt = await capitalCall("market");
+      rememberCapital(mkt);
+    } catch (e) { /* mercado pode estar fechado */ }
+    var rows = await capitalCall("positions");
+    var prev = (viewMode === "real" ? E.positions : ((slots.real && slots.real.positions) || [])) || [];
+    var byDeal = {};
+    prev.forEach(function (p) { if (p && p.deal_id) byDeal[p.deal_id] = p; });
+    var liveDeals = {};
+    (rows || []).forEach(function (r) { if (r && r.deal_id) liveDeals[r.deal_id] = true; });
+    prev.forEach(function (p) {
+      if (!p || p.phantom_real || !p.deal_id || liveDeals[p.deal_id]) return;
+      var exitPx = Number(p.current_price) || Number(p.entry_price) || 0;
+      var pnl = p.side === "SHORT" ? (p.entry_price - exitPx) * p.qty : (exitPx - p.entry_price) * p.qty;
+      var tr = { id: "broker-" + p.deal_id, symbol: p.symbol || "XAUUSD", side: p.side, asset_class: p.asset_class, leverage: p.leverage, strategy: p.strategy, entry_price: p.entry_price, exit_price: exitPx, pnl_usd: pnl, pnl_pct: p.cost_usd > 0 ? pnl / p.cost_usd * 100 : 0, fee_usd: 0, exit_reason: "broker close", route: p.route || "Capital.com GOLD", opened_at: p.opened_at, closed_at: nowUnix() };
+      var prevMode = viewMode;
+      viewMode = "real";
+      appendJournal(tr, p);
+      viewMode = prevMode;
+    });
+    var book = (rows || []).filter(function (r) { return r && r.deal_id; }).map(function (r) {
+      var mapped = brokerPosition(r);
+      var old = byDeal[r.deal_id];
+      if (old) {
+        mapped.opened_at = old.opened_at || mapped.opened_at;
+        mapped.strategy = old.strategy || mapped.strategy;
+        mapped.reason = old.reason || mapped.reason;
+        mapped.peak_price = old.peak_price || mapped.peak_price;
+        mapped.trail_act_pct = old.trail_act_pct || 0;
+        mapped.trail_dist_pct = old.trail_dist_pct || 0;
+        mapped.trailing_active = !!old.trailing_active;
+        mapped.max_hold_min = old.max_hold_min || 0;
+      }
+      return mapped;
+    });
+    writeRealBook(book);
+    if (announce) {
+      var note = "App retomado · Capital.com ressincronizada · " + book.length + " posição(ões) · equity $" + Number(capitalMem.equity || 0).toFixed(2);
+      if (viewMode === "real") E.banner = { kind: "scan", text: note, ts: nowUnix() };
+      else if (slots.real) slots.real.banner = { kind: "scan", text: note, ts: nowUnix() };
+    }
+    return capitalMem;
+  }
+  async function pushCapitalStops() {
+    if (viewMode !== "real" || !capitalExecReady()) return;
+    for (var i = 0; i < E.positions.length; i++) {
+      var pos = E.positions[i];
+      if (!pos.deal_id || !(pos.stop_loss > 0)) continue;
+      var stopMoved = Math.abs((pos.broker_stop || 0) - pos.stop_loss) > 0.009;
+      var tpMoved = pos.take_profit > 0 && Math.abs((pos.broker_profit || 0) - pos.take_profit) > 0.009;
+      if (!stopMoved && !tpMoved) continue;
+      try {
+        await capitalCall("stops", { deal_id: pos.deal_id, stop: pos.stop_loss, profit: pos.take_profit || 0 });
+        pos.broker_stop = pos.stop_loss;
+        if (pos.take_profit > 0) pos.broker_profit = pos.take_profit;
+      } catch (e) {
+        pushFeed("FILTER", "XAUUSD", "Falha ao atualizar stop na Capital.com: " + (e.message || e), "ERRO", "red");
+      }
+    }
   }
 
   async function httpGetJSON(url, gecko) {
@@ -1426,7 +2060,8 @@
         }
         if (status === 429 || status >= 500) {
           lastErr = new Error("HTTP " + status);
-          await sleep(status === 429 ? (attempt + 2) * 2500 : (attempt + 1) * 1500);
+          await sleep(status === 429 ? 800 : (attempt + 1) * 700);
+          if (status === 429 && attempt >= 1) break;
           continue;
         }
         if (status < 200 || status >= 300) throw new Error("HTTP " + status + ": " + text.slice(0, 160));
@@ -1489,6 +2124,18 @@
   var FOREX_SLIP_BPS = 1.5;
 
   async function getXAUQuote() {
+    if (capitalBridgeReady() && capitalMem.configured) {
+      try {
+        var cm = await capitalCall("market");
+        rememberCapital(cm);
+        var bidC = Number(cm.bid) || 0, askC = Number(cm.offer) || 0;
+        if (bidC > 0 && askC > 0) {
+          var midC = (bidC + askC) / 2;
+          var spC = Math.max(0, (askC - bidC) / midC * 100);
+          return { bid: bidC, ask: askC, mid: midC, spread_pct: round2(spC), source: "Capital.com GOLD" };
+        }
+      } catch (eCap) { /* cai para o feed público se a sessão falhar */ }
+    }
     try {
       var d = await httpGetJSON(OKX_BASE + "/api/v5/market/ticker?instId=XAUT-USDT", false);
       if (d && d.data && d.data.length > 0) {
@@ -1527,7 +2174,16 @@
 
     var stepSec = tf === "1h" ? 3600 : (tf === "5m" ? 300 : 900);
     var candles = null;
+    if (capitalBridgeReady() && capitalMem.configured) {
+      try {
+        var capRows = await capitalCall("candles", { tf: tf, limit: Math.min(200, Math.max(20, limit || 100)) });
+        if (Array.isArray(capRows) && capRows.length >= 20) {
+          candles = normalizeAndFillCandles(capRows, stepSec);
+        }
+      } catch (eCapC) { /* fallback público */ }
+    }
     try {
+      if (candles && candles.length >= 20) throw new Error("capital-ok");
       var bar = tf === "1h" ? "1H" : (tf === "5m" ? "5m" : "15m");
       var lim = Math.min(100, Math.max(20, limit || 100));
       var d = await httpGetJSON(OKX_BASE + "/api/v5/market/candles?instId=XAUT-USDT&bar=" + bar + "&limit=" + lim, false);
@@ -1544,7 +2200,7 @@
         out.sort(function (a, b) { return a.ts - b.ts; });
         candles = normalizeAndFillCandles(out, stepSec);
       }
-    } catch (e) { /* fallback to Kraken */ }
+    } catch (e) { if (String(e && e.message) !== "capital-ok") { /* fallback to Kraken */ } }
 
     if (!candles || candles.length < 20) {
       var iv = tf === "1h" ? 60 : (tf === "5m" ? 5 : 15);
@@ -1602,6 +2258,14 @@
         var fxq = await getXAUQuote();
         if (fxq && fxq.mid > 0) prices.XAUUSD = fxq.mid;
       } catch (fxErr) { if (Object.keys(prices).length === 0 && !err) err = fxErr; }
+      for (var fi = 0; fi < tokens.length; fi++) {
+        var ft = tokens[fi];
+        if (!isCapitalToken(ft) || ft.symbol === "XAUUSD" || !ft.epic || !capitalBridgeReady() || !capitalMem.configured) continue;
+        try {
+          var cm = await capitalCall("market", { epic: ft.epic });
+          if (Number(cm.bid) > 0) prices[ft.symbol] = (Number(cm.bid) + Number(cm.offer || cm.bid)) / 2;
+        } catch (eCm) { /* mercado indisponível neste ciclo */ }
+      }
     }
     if (Object.keys(prices).length === 0) throw err || new Error("nenhum preço retornado");
     return prices;
@@ -1750,8 +2414,58 @@
     return out;
   }
 
+  function publicCapitalId(symbol) {
+    var map = { XAUUSD: "xau", XAGUSD: "XAG-USD", OIL: "CL-USD", EURUSD: "EURUSD", GBPUSD: "GBPUSD", USDJPY: "USDJPY", US100: "US100-USD", US500: "US500-USD", BTCUSD: "BTC-USDT", ETHUSD: "ETH-USDT", SOLUSD: "SOL-USDT" };
+    return map[String(symbol || "").toUpperCase()] || "";
+  }
+  async function fetchPublicCapitalCandles(symbol, tf, limit) {
+    var id = publicCapitalId(symbol);
+    if (!id) throw new Error("sem fonte pública");
+    if (id === "xau") return getXAUCandles(tf, limit);
+    var step = tf === "1h" ? 3600 : (tf === "5m" ? 300 : 900);
+    if (id === "EURUSD" || id === "GBPUSD" || id === "USDJPY") {
+      var interval = tf === "1h" ? 60 : (tf === "5m" ? 5 : 15);
+      var kr = await httpGetJSON("https://api.kraken.com/0/public/OHLC?pair=" + id + "&interval=" + interval, false);
+      var result = (kr && kr.result) || {};
+      var key = Object.keys(result).filter(function (k) { return k !== "last"; })[0];
+      var rows = key ? result[key] : [];
+      return normalizeAndFillCandles(rows.map(function (r) { return { ts: Number(r[0]), open: Number(r[1]), high: Number(r[2]), low: Number(r[3]), close: Number(r[4]), volume: Number(r[6] || 0) }; }), step);
+    }
+    var bar = tf === "1h" ? "1H" : (tf === "5m" ? "5m" : "15m");
+    var path = (id.indexOf("-USDT") >= 0) ? "/api/v5/market/candles" : "/api/v5/market/index-candles";
+    var okx = await httpGetJSON(OKX_BASE + path + "?instId=" + encodeURIComponent(id) + "&bar=" + bar + "&limit=" + Math.min(100, Math.max(20, limit || 72)), false);
+    var data = (okx && okx.data) || [];
+    var out = [];
+    for (var i = data.length - 1; i >= 0; i--) {
+      var r = data[i];
+      out.push({ ts: Math.floor(Number(r[0]) / 1000), open: Number(r[1]), high: Number(r[2]), low: Number(r[3]), close: Number(r[4]), volume: Number(r[5] || 0) });
+    }
+    return normalizeAndFillCandles(out, step);
+  }
+  async function resolveSolanaPool(mint) {
+    if (!mint) return "";
+    var resp = await httpGetJSON(GECKO_BASE + "/networks/solana/tokens/" + encodeURIComponent(mint) + "/pools?page=1", true);
+    var row = resp && resp.data && resp.data[0];
+    return (row && row.attributes && row.attributes.address) || "";
+  }
+  function withChartTimeout(promise, ms) {
+    return Promise.race([promise, new Promise(function (_, reject) { setTimeout(function () { reject(new Error("velas demoraram")); }, ms); })]);
+  }
   async function getCandles(pool, tf, limit) {
     if (pool === "XAUT-USDT" || pool === "XAUUSD") return getXAUCandles(tf, limit);
+    var capSpec = capitalSpec(pool);
+    if (capSpec && capSpec.epic !== "GOLD" && capitalBridgeReady() && capitalMem.configured) {
+      try {
+        var capRows2 = await capitalCall("candles", { tf: tf, limit: Math.min(200, Math.max(20, limit || 100)), epic: capSpec.epic });
+        if (Array.isArray(capRows2) && capRows2.length >= 16) return normalizeAndFillCandles(capRows2, tf === "1h" ? 3600 : (tf === "5m" ? 300 : 900));
+      } catch (eCap2) { /* cai para a fonte pública */ }
+    }
+    if (capSpec && capSpec.epic !== "GOLD") {
+      try {
+        var pub = await fetchPublicCapitalCandles(capSpec.symbol, tf, limit);
+        if (pub && pub.length >= 16) return pub;
+      } catch (ePub) { /* sem fonte pública neste ciclo */ }
+    }
     var ttl = tf === "1h" ? 240000 : (tf === "15m" ? 90000 : (tf === "5m" ? 45000 : 25000));
     var key = pool + ":" + tf + ":" + limit;
     var ce = candleCache[key];
@@ -2195,7 +2909,10 @@
 
     var momBullSpot = momentumBull(last5.close, last5.open, ema9_5, ema21_5);
     var momBearSpot = momentumBear(last5.close, last5.open, ema9_5, ema21_5);
-    if (!hasPos && out.spread_ok && out.score >= p.min_buy_score && rsi15 <= p.max_rsi && !bearPat && trendAllowsBuy && profileConfirmsLong(p, t1.trend, t15.trend, momBullSpot, momBearSpot)) {
+    var spotChase = longChaseReason(p, rsi15, lastClose, t15.ema21, atr15);
+    if (pattern === PAT_BREAKOUT && rsi15 < longRSIChase(p) && volRatio15 >= breakoutVolumeFloor(p)) spotChase = "";
+    var spotLiq = liquidityBlockReason(p, spreadPct, spreadKnown, volRatio15, now, false);
+    if (!hasPos && out.spread_ok && !spotChase && !spotLiq && out.score >= p.min_buy_score && rsi15 <= p.max_rsi && !bearPat && trendAllowsBuy && profileConfirmsLong(p, t1.trend, t15.trend, momBullSpot, momBearSpot)) {
       out.should_buy = true;
     }
 
@@ -2235,6 +2952,8 @@
       out.reason = "Tendência de baixa no 1h (nota " + out.score + "/100) — aguardando reversão no suporte";
       return out;
     }
+    if (spotLiq) { out.verdict = VERDICT_AVOID; out.reason = spotLiq; return out; }
+    if (spotChase) { out.verdict = VERDICT_WAIT; out.reason = spotChase; return out; }
     if (rsi15 > p.max_rsi) {
       out.verdict = VERDICT_WAIT;
       out.reason = "RSI " + rsi15.toFixed(0) + " esticado (máx " + p.max_rsi.toFixed(0) + ") — aguardando recuo";
@@ -2404,7 +3123,7 @@
       trend_1h: TREND_FLAT, structure_15m: TREND_FLAT,
       support: 0, resistance: 0, dist_supp_pct: 0, dist_res_pct: 0, rr_ratio: 0,
       pattern: PATTERN_NONE, rsi_15m: 50, rsi_5m: 50, vol_ratio: 1, atr_15m_pct: 0,
-      spread_pct: round2(spreadPct), spread_ok: (!spreadKnown || spreadPct <= prof.forex_max_spread_pct),
+      spread_pct: round2(spreadPct), spread_ok: (!spreadKnown || spreadPct < XAU_MAX_SPREAD),
       reason: "", should_buy: false, should_short: false, should_sell: false, sell_reason: "",
       sl_pct: 0, tp_pct: 0, trail_act_pct: prof.forex_trail_act_pct, trail_dist_pct: prof.forex_trail_dist_pct,
       max_hold_min: prof.max_hold_min, forex_closed: !!forexClosed
@@ -2444,8 +3163,10 @@
     var pattern = detectForexCandlePattern(c15m, use5m, sr.support, sr.resistance, out.dist_supp_pct, out.dist_res_pct, t15.ema9, t15.ema21, rsi15, volRatio15);
     out.pattern = pattern;
 
-    var longSL = atrStopPct(atr15Pct, prof, true);
-    var shortSL = longSL;
+    var longSL = intradayStopPct("LONG", lastClose, atr15, use5m, c15m);
+    var shortSL = intradayStopPct("SHORT", lastClose, atr15, use5m, c15m);
+    if (!(longSL > 0)) longSL = atrStopPct(atr15Pct, prof, true);
+    if (!(shortSL > 0)) shortSL = longSL;
 
     var longRR = longSL > 0 ? round2(out.dist_res_pct / longSL) : 0;
     var shortRR = shortSL > 0 ? round2(out.dist_supp_pct / shortSL) : 0;
@@ -2486,6 +3207,11 @@
     if (longRR >= 2.0) longScore += 6;
     else if (longRR >= 1.2) longScore += 3;
     if (out.dist_supp_pct <= 0.75 && t1.trend !== TREND_DOWN) longScore += 4;
+    var vwap = calcVWAP(c15m);
+    var setupLabel = "";
+    var pbLong = pullbackSetup("LONG", t15.trend, lastClose, t15.ema9, t15.ema21, vwap, rsi15, atr15, momentumBull(last5.close, last5.open, ema9_5, ema21_5), last5);
+    if (pbLong) { longScore += pbLong.boost; setupLabel = pbLong.label; }
+    else if (earlyBreakoutLongJS(prof, use5m, c15m, rsi15, volRatio15)) { longScore += 10; setupLabel = "Rompimento c/ Volume"; }
     longScore = clampInt(longScore, 0, 100);
 
     var shortScore = 45;
@@ -2514,6 +3240,10 @@
     if (shortRR >= 2.0) shortScore += 6;
     else if (shortRR >= 1.2) shortScore += 3;
     if (out.dist_res_pct <= 0.75 && t1.trend !== TREND_UP) shortScore += 4;
+    var shortSetup = "";
+    var pbShort = pullbackSetup("SHORT", t15.trend, lastClose, t15.ema9, t15.ema21, vwap, rsi15, atr15, momentumBear(last5.close, last5.open, ema9_5, ema21_5), last5);
+    if (pbShort) { shortScore += pbShort.boost; shortSetup = pbShort.label; }
+    else if (earlyBreakoutShortJS(prof, use5m, c15m, rsi15, volRatio15)) { shortScore += 10; shortSetup = "Rompimento c/ Volume"; }
     shortScore = clampInt(shortScore, 0, 100);
     out.short_score = shortScore;
 
@@ -2564,21 +3294,26 @@
     var counterLongOK = prof.allow_counter_trend && (pattern === PATTERN_ENGULF_BULL || pattern === PATTERN_REJECT_SUPP || pattern === PATTERN_EXHAUSTION_LOW) && out.dist_supp_pct <= 0.9 && rsi15 <= 36.0 && longScore >= prof.min_buy_score + 12;
     var momBullFx = momentumBull(last5.close, last5.open, ema9_5, ema21_5);
     var momBearFx = momentumBear(last5.close, last5.open, ema9_5, ema21_5);
-    var canBuy = out.spread_ok && longScore >= prof.min_buy_score && rsi15 <= prof.max_rsi && !bearPat && (t1.trend !== TREND_DOWN || counterLongOK || reversalClearsHourlyVeto(prof, bullishReversalLive(t15.trend, momBullFx, rsi15))) && profileConfirmsLong(prof, t1.trend, t15.trend, momBullFx, momBearFx);
+    var liqBlock = liquidityBlockReason(prof, spreadPct, spreadKnown, volRatio15, now, true);
+    var longChase = longChaseReason(prof, rsi15, lastClose, t15.ema21, atr15);
+    var shortChase = shortChaseReason(prof, rsi15, lastClose, t15.ema21, atr15);
+    if (setupLabel === "Rompimento c/ Volume" && rsi15 < longRSIChase(prof)) longChase = "";
+    if (shortSetup === "Rompimento c/ Volume" && rsi15 > shortRSIChase(prof)) shortChase = "";
+    var canBuy = out.spread_ok && !liqBlock && !longChase && longScore >= prof.min_buy_score && rsi15 <= prof.max_rsi && !bearPat && (t1.trend !== TREND_DOWN || counterLongOK || reversalClearsHourlyVeto(prof, bullishReversalLive(t15.trend, momBullFx, rsi15))) && profileConfirmsLong(prof, t1.trend, t15.trend, momBullFx, momBearFx);
 
     var counterShortOK = prof.allow_counter_trend && (pattern === PATTERN_ENGULF_BEAR || pattern === PATTERN_REJECT_RES || pattern === PATTERN_EXHAUSTION) && out.dist_res_pct <= 0.9 && rsi15 >= 64.0 && shortScore >= prof.min_buy_score + 12;
-    var canShort = out.spread_ok && shortScore >= prof.min_buy_score && rsi15 >= prof.min_short_rsi && !bullPat && (t1.trend !== TREND_UP || counterShortOK || reversalClearsHourlyVeto(prof, bearishReversalLive(t15.trend, momBearFx, rsi15))) && profileConfirmsShort(prof, t1.trend, t15.trend, momBullFx, momBearFx);
+    var canShort = out.spread_ok && !liqBlock && !shortChase && shortScore >= prof.min_buy_score && rsi15 >= prof.min_short_rsi && !bullPat && (t1.trend !== TREND_UP || counterShortOK || reversalClearsHourlyVeto(prof, bearishReversalLive(t15.trend, momBearFx, rsi15))) && profileConfirmsShort(prof, t1.trend, t15.trend, momBullFx, momBearFx);
 
     if (canBuy && (!canShort || longScore >= shortScore)) {
       out.should_buy = true; out.direction = "LONG"; out.score = longScore; out.sl_pct = longSL; out.tp_pct = takeProfitPct(longSL, prof); out.rr_ratio = longRR;
       out.verdict = VERDICT_BUY;
-      out.reason = "LONG · " + t1.trend + " no 1h + " + (pattern && pattern !== PATTERN_NONE ? pattern : "Força compradora") + " · RSI " + rsi15.toFixed(0) + " · vol " + volRatio15.toFixed(1) + "x · R:R " + longRR.toFixed(2) + "x";
+      out.reason = "LONG · " + (setupLabel || (pattern && pattern !== PATTERN_NONE ? pattern : "Força compradora")) + " · " + t1.trend + " no 1h · RSI " + rsi15.toFixed(0) + " · vol " + volRatio15.toFixed(1) + "x · R:R " + longRR.toFixed(2) + "x";
       return out;
     }
     if (canShort) {
       out.should_short = true; out.direction = "SHORT"; out.score = shortScore; out.sl_pct = shortSL; out.tp_pct = takeProfitPct(shortSL, prof); out.rr_ratio = shortRR;
       out.verdict = VERDICT_SHORT;
-      out.reason = "SHORT · " + t1.trend + " no 1h + " + (pattern && pattern !== PATTERN_NONE ? pattern : "Força vendedora") + " · RSI " + rsi15.toFixed(0) + " · vol " + volRatio15.toFixed(1) + "x · R:R " + shortRR.toFixed(2) + "x";
+      out.reason = "SHORT · " + (shortSetup || (pattern && pattern !== PATTERN_NONE ? pattern : "Força vendedora")) + " · " + t1.trend + " no 1h · RSI " + rsi15.toFixed(0) + " · vol " + volRatio15.toFixed(1) + "x · R:R " + shortRR.toFixed(2) + "x";
       return out;
     }
 
@@ -2589,11 +3324,13 @@
       out.direction = "LONG"; out.score = longScore; out.sl_pct = longSL; out.tp_pct = takeProfitPct(longSL, prof); out.rr_ratio = longRR;
     }
 
-    if (!out.spread_ok) {
+    if (liqBlock) {
       out.verdict = VERDICT_AVOID;
-      out.reason = "Spread XAUUSD " + spreadPct.toFixed(2) + "% acima do limite (" + prof.forex_max_spread_pct.toFixed(2) + "%)";
+      out.reason = liqBlock;
       return out;
     }
+    if (!preferShort && longChase) { out.verdict = VERDICT_WAIT; out.reason = longChase; return out; }
+    if (preferShort && shortChase) { out.verdict = VERDICT_WAIT; out.reason = shortChase; return out; }
     if (preferShort) {
       if (rsi15 < prof.min_short_rsi) { out.verdict = VERDICT_WAIT; out.reason = "RSI " + rsi15.toFixed(0) + " sobrevendido (mín. " + prof.min_short_rsi.toFixed(0) + " p/ SHORT) — aguardando repique"; return out; }
       if (bullPat) { out.verdict = VERDICT_WAIT; out.reason = "Viés SHORT (" + out.score + "/100), mas padrão " + pattern + " no curto prazo — aguardando confirmação"; return out; }
@@ -2635,8 +3372,15 @@
   function posSideOf(pos) { return pos.side === "SHORT" ? "SHORT" : "LONG"; }
   function posIsForex(pos) { return pos.asset_class === "forex" || pos.symbol === "XAUUSD"; }
   function effectiveSpotLeverage(setting) {
-    setting = normalizeForexLeverageSetting(setting);
-    return setting > 1 ? setting : 1;
+    return 1;
+  }
+  function spotCoinTo1x(pos) {
+    if (!pos || posIsForex(pos)) return pos;
+    pos.leverage = 1;
+    if (pos.entry_price > 0 && pos.cost_usd > 0) pos.qty = pos.cost_usd / pos.entry_price;
+    pos.notional_usd = pos.cost_usd;
+    delete pos.liq_price;
+    return pos;
   }
   function leveragedMarginPnL(pos, exitPx) {
     var qty = Number(pos.qty) || 0;
@@ -2648,7 +3392,7 @@
     return liquidationPrice(pos.entry_price, posSideOf(pos), Number(pos.leverage) || 0);
   }
   function isLiquidated(pos, px) {
-    if (!(Number(pos.leverage) > 1.0) || !(px > 0)) return false;
+    if (posIsForex(pos) === false || !(Number(pos.leverage) > 1.0) || !(px > 0)) return false;
     var liq = liquidationPrice(pos.entry_price, posSideOf(pos), Number(pos.leverage));
     if (!(liq > 0)) return false;
     if (posSideOf(pos) === "SHORT") return px >= liq;
@@ -2668,6 +3412,7 @@
     dailyProfitTarget: 0, profitSmart: true, profitLockDay: "", profitResumeDay: "", profitNotifyDay: "", profitHitPnL: 0,
     profitPeakUSD: 0, profitPeakDay: "", profitTrailDay: "", profitFloorUSD: 0,
     newsMode: "shield", newsEvents: [], newsError: "", newsFetchedAt: 0,
+    cryptoNewsItems: [], cryptoNewsError: "", cryptoNewsAt: 0, cryptoNewsBusy: false,
     newsRefKey: "", newsRefPrice: 0, newsFiredKey: "", newsLastPrice: 0, newsHunterBypass: false
   };
   ALL_TOKENS.forEach(function (t) {
@@ -2689,10 +3434,111 @@
   function setStage(stage) { E.activeStage = stage; changed(); }
   function hasPosition(sym) { return E.positions.some(function (p) { return p.symbol === sym; }); }
 
+  var JOURNAL_KEY = "trader_bot_journal_v1";
+  var journalMem = { paper: [], real: [], seeded: {} };
+  function journalBookKey() { return viewMode === "real" ? "real" : "paper"; }
+  function pruneJournalRows(rows) {
+    var cut = nowUnix() - 180 * 24 * 3600;
+    rows = (rows || []).filter(function (r) { return !r.closed_at || r.closed_at >= cut; });
+    if (rows.length > 5000) rows = rows.slice(rows.length - 5000);
+    return rows;
+  }
+  async function loadJournal() {
+    var raw = await storeLoad(JOURNAL_KEY);
+    if (!raw) return;
+    try {
+      var parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object") journalMem = { paper: parsed.paper || [], real: parsed.real || [], seeded: parsed.seeded || {} };
+    } catch (e) { /* ignore */ }
+  }
+  function saveJournal() {
+    journalMem.paper = pruneJournalRows(journalMem.paper);
+    journalMem.real = pruneJournalRows(journalMem.real);
+    storeSave(JOURNAL_KEY, JSON.stringify(journalMem));
+  }
+  function entrySnapshot(symbol) {
+    var ps = E.pairs[symbol] || {};
+    var an = ps.analysis || {};
+    var price = Number(ps.price || 0);
+    var ema = Number(an.ema21 || 0);
+    var atrPct = Number(an.atr_15m_pct || 0);
+    var atr = price > 0 && atrPct > 0 ? price * atrPct / 100 : 0;
+    var dist = (atr > 0 && ema > 0) ? (price - ema) / atr : 0;
+    var reason = String(an.reason || ps.signal_note || "");
+    var pattern = String(an.pattern || "");
+    var setup = "";
+    if (/pullback/i.test(pattern + " " + reason)) setup = "pullback";
+    else if (/romp/i.test(pattern + " " + reason)) setup = "breakout";
+    return {
+      score: Number(an.score || ps.readiness || 0), verdict: an.verdict || "", reason: reason,
+      rsi_15m: Number(an.rsi_15m || ps.rsi || 0), ema_dist_atr: dist, atr_pct: atrPct,
+      spread_pct: Number(ps.spread_pct || an.spread_pct || 0), trend_1h: an.trend_1h || "",
+      vol_ratio: Number(an.vol_ratio || 0), setup: setup
+    };
+  }
+  function stampEntry(pos) {
+    if (!pos) return pos;
+    pos.trough_price = pos.entry_price;
+    pos.entry_snap = entrySnapshot(pos.symbol);
+    var hit = strongestNewsJS(recentNewsForJS(E.cryptoNewsItems || [], pos.symbol, nowUnix()));
+    if (hit) {
+      pos.news_impact = hit.impact;
+      pos.news_headline = hit.title;
+    }
+    return pos;
+  }
+  function excursionOf(pos) {
+    var entry = Number(pos.entry_price) || 0;
+    if (!(entry > 0)) return { mfe: 0, mae: 0 };
+    var peak = Number(pos.peak_price) || entry;
+    var trough = Number(pos.trough_price) || entry;
+    if (pos.side === "SHORT") return { mfe: (entry - peak) / entry * 100, mae: (trough - entry) / entry * 100 };
+    return { mfe: (peak - entry) / entry * 100, mae: (entry - trough) / entry * 100 };
+  }
+  function appendJournal(tr, pos) {
+    if (!tr || !tr.id) return;
+    var book = journalBookKey();
+    var rows = journalMem[book] || [];
+    if (rows.some(function (r) { return r.id === tr.id; })) return;
+    var ex = pos ? excursionOf(pos) : { mfe: 0, mae: 0 };
+    var tpPct = 0;
+    if (pos && pos.entry_price > 0 && pos.take_profit > 0) {
+      tpPct = pos.side === "SHORT" ? (pos.entry_price - pos.take_profit) / pos.entry_price * 100 : (pos.take_profit - pos.entry_price) / pos.entry_price * 100;
+    }
+    rows.push({
+      id: tr.id, book: book, symbol: tr.symbol, side: (pos && pos.side) || tr.side, asset_class: tr.asset_class || "",
+      leverage: tr.leverage || 1, strategy: tr.strategy || "", profile: E.profile || "", cost_usd: tr.cost_usd, proceeds_usd: tr.proceeds_usd,
+      entry_price: tr.entry_price, exit_price: tr.exit_price,
+      opened_at: tr.opened_at, closed_at: tr.closed_at, pnl_usd: tr.pnl_usd, pnl_pct: tr.pnl_pct, fee_usd: tr.fee_usd || 0,
+      exit_reason: tr.exit_reason, route: tr.route || "", venue: tr.venue || (pos && pos.venue) || "", risk_level: (pos && pos.risk_level) || "", news_impact: (pos && pos.news_impact) || 0, news_headline: (pos && pos.news_headline) || "", mfe_pct: ex.mfe, mae_pct: ex.mae,
+      duration_s: Math.max(0, (tr.closed_at || 0) - (tr.opened_at || 0)), tp_pct: tpPct,
+      entry: (pos && pos.entry_snap) || {}
+    });
+    journalMem[book] = rows;
+    saveJournal();
+  }
+  function seedJournalFromTrades(book, trades) {
+    (trades || []).forEach(function (tr) {
+      if (!tr || !tr.id) return;
+      var rows = journalMem[book] || [];
+      if (rows.some(function (r) { return r.id === tr.id; })) return;
+      rows.push({
+        id: tr.id, book: book, symbol: tr.symbol, side: tr.side, asset_class: tr.asset_class || "", leverage: tr.leverage || 1,
+        strategy: tr.strategy || "", cost_usd: tr.cost_usd, proceeds_usd: tr.proceeds_usd, entry_price: tr.entry_price, exit_price: tr.exit_price, opened_at: tr.opened_at, closed_at: tr.closed_at,
+        pnl_usd: tr.pnl_usd, pnl_pct: tr.pnl_pct, fee_usd: tr.fee_usd || 0, exit_reason: tr.exit_reason, route: tr.route || "",
+        mfe_pct: 0, mae_pct: 0, duration_s: Math.max(0, (tr.closed_at || 0) - (tr.opened_at || 0)), tp_pct: 0, entry: {}
+      });
+      journalMem[book] = rows;
+    });
+    journalMem.seeded[book] = true;
+    saveJournal();
+  }
+  function journalRows(book) { return (journalMem[book === "real" ? "real" : "paper"] || []).slice(); }
+
   function saveState() {
     slots[viewMode] = captureSlot();
     storeSave(STATE_KEY, JSON.stringify({
-      dual: true, view_mode: viewMode, sim: slots.paper, real: slots.real,
+      dual: true, view_mode: uiViewMode, sim: slots.paper, real: slots.real,
       version: STATE_VERSION
     }));
   }
@@ -2704,16 +3550,21 @@
       if (ps && ps.dual) {
         slots.paper = ps.sim || null;
         slots.real = ps.real || null;
-        viewMode = ps.view_mode === "real" ? "real" : "paper";
-        // The iOS build has no live broker execution. Never resume a locally simulated
-        // "real" slot as if it were connected to Capital.com.
-        if (slots.real) slots.real.running = false;
+        uiViewMode = ps.view_mode === "real" ? "real" : "paper";
+        viewMode = uiViewMode;
+        // Livro real antigo sem dealId da Capital.com não pode voltar como posição real.
+        if (slots.real) {
+          slots.real.running = false;
+          slots.real.positions = (slots.real.positions || []).filter(function (p) { return p && p.deal_id && p.capital_real; });
+        }
         if (slots[viewMode]) applySlot(slots[viewMode]);
+        seedJournalFromTrades("paper", (slots.paper && slots.paper.trades) || []);
+        seedJournalFromTrades("real", (slots.real && slots.real.trades) || []);
         return;
       }
       if (validSavedStartingUSD(ps.starting_usd)) E.startingUSD = ps.starting_usd;
       if (typeof ps.cash_usd === "number" && ps.cash_usd >= 0) E.cashUSD = ps.cash_usd;
-      if (ps.universe === "memecoins" || ps.universe === "majors" || ps.universe === "all" || ps.universe === "forex") E.universe = ps.universe;
+      if (ps.universe === "memecoins" || ps.universe === "majors" || ps.universe === "all" || ps.universe === "forex" || ps.universe === "auto" || ps.universe === "pump") E.universe = ps.universe === "auto" ? "all" : ps.universe;
       E.mode = CHART_MODE;
       E.profile = normalizeProfile(ps.profile);
       E.forexLeverage = normalizeForexLeverageSetting(ps.forex_leverage);
@@ -2722,8 +3573,10 @@
         if (!p.side) p.side = "LONG";
         if (!p.asset_class) p.asset_class = (p.symbol === "XAUUSD") ? "forex" : "solana";
         if (!p.leverage || p.leverage <= 0) p.leverage = 1.0;
-        if (!p.notional_usd || p.notional_usd <= 0) p.notional_usd = p.cost_usd * p.leverage;
-        var lp = posLiqPrice(p); if (lp > 0) p.liq_price = lp; else delete p.liq_price;
+        if (!posIsForex(p)) spotCoinTo1x(p);
+        else if (!p.notional_usd || p.notional_usd <= 0) p.notional_usd = p.cost_usd * p.leverage;
+        if (posIsForex(p)) { var lp = posLiqPrice(p); if (lp > 0) p.liq_price = lp; else delete p.liq_price; }
+        else delete p.liq_price;
         return p;
       });
       if (Array.isArray(ps.trades)) E.trades = ps.trades;
@@ -2748,6 +3601,7 @@
       if (profitLockedNow()) E.running = false;
       if (Array.isArray(ps.dex_watch)) {
         E.watchedTokens = ps.dex_watch;
+        migrateWatchedTokens();
         E.watchedTokens.forEach(function (t) { if (t && t.symbol && !E.pairs[t.symbol]) E.pairs[t.symbol] = { symbol: t.symbol, mint: t.mint, group: "memecoins", price: 0, dynamic: true, candles: [] }; });
       }
     } catch (e) { /* ignore */ }
@@ -2758,11 +3612,13 @@
       var px = prices[pos.symbol];
       if (!px || px <= 0) return;
       pos.current_price = px;
-      var lpNow = posLiqPrice(pos); if (lpNow > 0) pos.liq_price = lpNow;
+      if (posIsForex(pos)) { var lpNow = posLiqPrice(pos); if (lpNow > 0) pos.liq_price = lpNow; }
+      else delete pos.liq_price;
       var isShort = pos.side === "SHORT";
       var isFx = pos.asset_class === "forex" || pos.symbol === "XAUUSD";
       if (isShort) {
         if (!pos.peak_price || px < pos.peak_price) pos.peak_price = px;
+        if (!pos.trough_price || px > pos.trough_price) pos.trough_price = px;
         if (pos.trail_act_pct > 0 && pos.trail_dist_pct > 0 && pos.peak_price <= pos.entry_price * (1 - pos.trail_act_pct / 100)) {
           pos.trailing_active = true;
           var trailSLShort = pos.peak_price * (1 + pos.trail_dist_pct / 100);
@@ -2771,6 +3627,7 @@
         pos.unrealized_usd = (pos.entry_price - px) * pos.qty;
       } else {
         if (px > pos.peak_price) pos.peak_price = px;
+        if (!pos.trough_price || px < pos.trough_price) pos.trough_price = px;
         if (pos.trail_act_pct > 0 && pos.trail_dist_pct > 0 && pos.peak_price >= pos.entry_price * (1 + pos.trail_act_pct / 100)) {
           pos.trailing_active = true;
           var trailSL = pos.peak_price * (1 - pos.trail_dist_pct / 100);
@@ -2811,12 +3668,23 @@
   async function fetchTokenChartData(tok) {
     var res = { c1h: [], c15m: [], c5m: [], spreadPct: 0, spreadOK: false, haveData: false };
     var c1h = [], c15m = [], c5m = [];
-    try { c1h = await getCandles(tok.pool, "1h", 72); } catch (e) { /* ignore */ }
-    try { c15m = await getCandles(tok.pool, "15m", 72); } catch (e) { /* ignore */ }
-    try { c5m = await getCandles(tok.pool, "5m", 72); } catch (e) { /* ignore */ }
+    try { c1h = await withChartTimeout(getCandles(tok.pool || tok.epic || tok.symbol, "1h", 72), 45000); } catch (e) { res.error = String(e.message || e); }
+    try { c15m = await withChartTimeout(getCandles(tok.pool || tok.epic || tok.symbol, "15m", 72), 45000); } catch (e) { res.error = String(e.message || e); }
+    if (!c15m.length || !c1h.length) {
+      try { c5m = await withChartTimeout(getCandles(tok.pool || tok.epic || tok.symbol, "5m", 72), 20000); } catch (e) { /* 5m é auxiliar */ }
+    }
+    if ((!c15m.length || !c1h.length) && tok.mint && !isForexToken(tok) && !capitalSpec(tok.symbol)) {
+      try {
+        var alt = await withChartTimeout(resolveSolanaPool(tok.mint), 8000);
+        if (alt && alt !== tok.pool) {
+          c1h = await withChartTimeout(getCandles(alt, "1h", 72), 12000);
+          c15m = await withChartTimeout(getCandles(alt, "15m", 72), 12000);
+        }
+      } catch (eAlt) { res.error = String(eAlt.message || eAlt); }
+    }
     if (!c15m.length && c5m.length >= 12) c15m = resampleCandles(c5m, 900);
     if (!c1h.length && c15m.length >= 16) c1h = resampleCandles(c15m, 3600);
-    if (!c15m.length || !c1h.length) return res;
+    if (!c15m.length || !c1h.length) { res.error = res.error || "sem velas"; return res; }
     res.c1h = c1h; res.c15m = c15m; res.c5m = c5m; res.haveData = true;
     try {
       res.spreadPct = await getRoundTripSpreadPct(tok);
@@ -2852,6 +3720,7 @@
       changed();
       if (prices.XAUUSD > 0) await maybeFireNewsHunter(prices.XAUUSD);
       if (E.running) await checkExits(prices);
+      await pushCapitalStops();
       await enforceProfitTarget();
     } catch (e) {
       E.connected = false; E.lastError = String(e.message || e); changed();
@@ -2869,6 +3738,7 @@
     var prices;
     await refreshDexRadar(false);
     await refreshNewsCalendar(false);
+    kickCryptoNews();
     try { prices = await getPrices(trackedTokens()); }
     catch (e) { E.connected = false; E.lastError = String(e.message || e); changed(); return; }
     E.connected = true; E.lastError = "";
@@ -2876,17 +3746,37 @@
     updatePositionsMark(prices);
     changed();
     var tokens = tokensForUniverse(E.universe);
+    if (typeof selectedSymbol === "string") {
+      tokens = tokens.slice().sort(function (a, b) { return (a.symbol === selectedSymbol ? 0 : 1) - (b.symbol === selectedSymbol ? 0 : 1); });
+    }
     var prof = profileFor(E.profile);
     var now = nowUnix();
     for (var i = 0; i < tokens.length; i++) {
       var tok = tokens[i];
       var data = await fetchTokenChartData(tok);
-      if (!data.haveData) continue;
+      if (!data.haveData) {
+        if (E.pairs[tok.symbol]) E.pairs[tok.symbol].chart_error = "Sem velas · toque para tentar de novo";
+        continue;
+      }
+      if (E.pairs[tok.symbol]) E.pairs[tok.symbol].chart_error = "";
       var pi = positionInfo(tok.symbol);
       var an = analyzeToken(tok, data, now, prof, pi);
       applyAnalysisToPair(tok.symbol, prices, data.c15m, data, an);
       changed();
+      if (i === 0) await refreshOpportunityRadar(true);
+      else if (radarRows.length) { rescoreRadarRows(radarRows, E.profile); radarAt = Date.now(); changed(); }
     }
+    for (var ci = 0; ci < CAPITAL_WATCH.length; ci++) {
+      var cspec = CAPITAL_WATCH[ci];
+      if (!E.pairs[cspec.symbol]) E.pairs[cspec.symbol] = { symbol: cspec.symbol, mint: cspec.symbol, group: "forex", asset_class: "forex", epic: cspec.epic, pool: cspec.epic, price: 0, candles: [] };
+      var ctok = { symbol: cspec.symbol, mint: cspec.symbol, pool: cspec.epic, epic: cspec.epic, group: "forex", asset_class: "forex" };
+      var cdata = await fetchTokenChartData(ctok);
+      if (!cdata.haveData) { E.pairs[cspec.symbol].chart_error = publicCapitalId(cspec.symbol) ? "Sem velas · toque para tentar de novo" : "Capital desconectada"; continue; }
+      E.pairs[cspec.symbol].chart_error = "";
+      var can = analyzeToken(ctok, cdata, now, prof, positionInfo(cspec.symbol));
+      applyAnalysisToPair(cspec.symbol, prices, cdata.c15m, cdata, can);
+    }
+    await refreshOpportunityRadar(true);
   }
 
 
@@ -3080,11 +3970,17 @@
       var hu = activeNewsEvent(NEWS_HUNTER_ARM_SEC, NEWS_HUNTER_FIRE_SEC);
       if (hu) badge = E.newsFiredKey === newsEventKey(hu) ? "Caçador disparado" : "Caçador armado — aguardando estouro";
     }
+    var risk = marketRiskHighJS(E.cryptoNewsItems || [], nowUnix());
+    if (risk.high && mode !== "off") badge = "Risco de mercado alto";
     return {
       mode: mode, badge: badge, events: events,
       next_title: events.length ? events[0].title : "",
       next_unix: events.length ? events[0].unix : 0,
-      updated_at: E.newsFetchedAt || 0, last_error: E.newsError || ""
+      updated_at: E.newsFetchedAt || 0, last_error: E.newsError || "",
+      crypto: (E.cryptoNewsItems || []).slice(0, 24),
+      crypto_updated_at: E.cryptoNewsAt ? Math.floor(E.cryptoNewsAt / 1000) : 0,
+      crypto_error: E.cryptoNewsError || "",
+      market_risk: risk.high ? ("Risco de mercado alto" + (risk.why ? " · " + risk.why : "")) : ""
     };
   }
   async function refreshNewsCalendar(force) {
@@ -3105,6 +4001,275 @@
     E.newsMode = normalizeNewsMode(mode);
     saveState(); changed();
   }
+
+  var CRYPTO_NEWS_FEEDS = [
+    { name: "CoinDesk", url: "https://www.coindesk.com/arc/outboundfeeds/rss/" },
+    { name: "Cointelegraph", url: "https://cointelegraph.com/rss" },
+    { name: "The Block", url: "https://www.theblock.co/rss.xml" },
+    { name: "Decrypt", url: "https://decrypt.co/feed" },
+    { name: "Solana Status", url: "https://status.solana.com/history.rss" },
+    { name: "Blockworks", url: "https://blockworks.com/feed" },
+    { name: "Rekt", url: "https://rekt.news/feed" }
+  ];
+  var CORE_NEWS_ASSETS = [
+    { symbol: "SOL", name: "solana" }, { symbol: "WIF", name: "dogwifhat" }, { symbol: "FARTCOIN", name: "fartcoin" },
+    { symbol: "BOME", name: "book of meme" }, { symbol: "BONK", name: "bonk" }, { symbol: "POPCAT", name: "popcat" },
+    { symbol: "MEW", name: "cat in a dogs world" }, { symbol: "JUP", name: "jupiter" }, { symbol: "RAY", name: "raydium" },
+    { symbol: "BTC", name: "bitcoin" }, { symbol: "ETH", name: "ethereum" }
+  ];
+  var CRYPTO_NEWS_RULES = [
+    { kind: "exploit", tone: "bear", impact: -3, words: ["exploit", "exploited", "hack", "hacked", "hacker", "ataque hacker", "drained", "stolen funds"] },
+    { kind: "rug", tone: "bear", impact: -3, words: ["rug pull", "rugpull", "rug-pull", "rugged"] },
+    { kind: "delisting", tone: "bear", impact: -2, words: ["delist", "delisting", "delisted", "deslistagem"] },
+    { kind: "depeg", tone: "bear", impact: -3, words: ["depeg", "depegged", "lost its peg"] },
+    { kind: "outage", tone: "bear", impact: -2, words: ["outage", "halted", "halt", "network down", "mainnet down", "degraded performance", "cluster instability"] },
+    { kind: "lawsuit", tone: "bear", impact: -2, words: ["lawsuit", "sues", "sued", "sec charges", "sec lawsuit"] },
+    { kind: "unlock", tone: "bear", impact: -1, words: ["token unlock", "unlocks", "desbloqueio"] },
+    { kind: "whale", tone: "bear", impact: -2, words: ["whale dump", "whale sold", "whale sells"] },
+    { kind: "listing", tone: "bull", impact: 3, words: ["lists", "listing", "listed on", "listagem", "will list"] },
+    { kind: "etf", tone: "bull", impact: 3, words: ["etf approval", "etf approved", "approves etf", "etf aprovado"] },
+    { kind: "partnership", tone: "bull", impact: 2, words: ["partnership", "partners with", "parceria"] },
+    { kind: "upgrade", tone: "bull", impact: 2, words: ["mainnet launch", "mainnet", "network upgrade", "upgrade"] },
+    { kind: "buyback", tone: "bull", impact: 2, words: ["buyback", "buy back", "token burn", "recompra", "queima"] },
+    { kind: "inflow", tone: "bull", impact: 1, words: ["inflow", "inflows", "etf inflow"] }
+  ];
+  function newsWordMatch(text, word) {
+    word = String(word || "").toLowerCase().trim();
+    if (!word) return false;
+    var re = new RegExp("(^|[^a-z0-9])" + word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "([^a-z0-9]|$)");
+    return re.test(String(text || "").toLowerCase());
+  }
+  function newsAssetMentioned(text, asset) {
+    var sym = String(asset.symbol || "").toUpperCase();
+    if (!sym) return false;
+    var lower = String(text || "").toLowerCase();
+    if (lower.indexOf("$" + sym.toLowerCase()) >= 0) return true;
+    var name = String(asset.name || "").toLowerCase().trim();
+    if (name && name !== sym.toLowerCase() && name.length >= 4 && newsWordMatch(lower, name)) return true;
+    if (sym.length > 4 && newsWordMatch(lower, sym.toLowerCase())) return true;
+    return false;
+  }
+  function mapNewsAssetsJS(text, extra) {
+    var seen = {}, out = [];
+    function add(sym) {
+      sym = String(sym || "").toUpperCase();
+      if (!sym || seen[sym]) return;
+      seen[sym] = true;
+      out.push(sym);
+    }
+    CORE_NEWS_ASSETS.forEach(function (a) { if (newsAssetMentioned(text, a)) add(a.symbol); });
+    (extra || []).forEach(function (a) { if (newsAssetMentioned(text, a)) add(a.symbol); });
+    return out.sort();
+  }
+  function classifyCryptoHeadline(title, source, extra, nowSec, published) {
+    var text = String(title || "").toLowerCase();
+    var item = { source: source || "", title: String(title || ""), published: published || 0, assets: mapNewsAssetsJS(title, extra), tone: "neutral", impact: 0, confidence: 0.35, kind: "", url: "" };
+    var best = 0, kind = "", tone = "neutral";
+    CRYPTO_NEWS_RULES.forEach(function (rule) {
+      rule.words.forEach(function (w) {
+        if (text.indexOf(w) >= 0 && (Math.abs(rule.impact) > Math.abs(best) || (Math.abs(rule.impact) === Math.abs(best) && rule.tone === "bear"))) {
+          best = rule.impact; kind = rule.kind; tone = rule.tone;
+        }
+      });
+    });
+    item.impact = best; item.kind = kind; item.tone = tone;
+    if (best !== 0) {
+      item.confidence = 0.62 + (item.assets.length ? 0.18 : 0) + (Math.abs(best) >= 3 ? 0.1 : 0);
+      if (item.confidence > 0.95) item.confidence = 0.95;
+    }
+    if (source === "Solana Status") {
+      item.market_risk = text.indexOf("resolved") < 0;
+      if (item.market_risk && item.impact > -2) { item.impact = -2; item.tone = "bear"; item.kind = "outage"; item.confidence = 0.8; }
+      if (item.assets.indexOf("SOL") < 0) item.assets.push("SOL");
+    }
+    item.decayed = decayNewsImpact(item.impact, published, nowSec);
+    item.id = String(item.title || "").toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 80);
+    return item;
+  }
+  function decayNewsImpact(impact, published, nowSec) {
+    if (!impact || !published) return impact || 0;
+    var ageH = Math.max(0, (nowSec - published) / 3600);
+    if (ageH >= 48) return 0;
+    return impact * Math.max(0.15, 1 - ageH / 48);
+  }
+  function recentNewsForJS(items, symbol, nowSec) {
+    var cut = nowSec - 6 * 3600;
+    symbol = String(symbol || "").toUpperCase();
+    return (items || []).filter(function (it) {
+      if (it.published && it.published < cut) return false;
+      return (it.assets || []).indexOf(symbol) >= 0;
+    });
+  }
+  function strongestNewsJS(items) {
+    if (!items || !items.length) return null;
+    var best = items[0];
+    items.forEach(function (it) {
+      if (Math.abs(it.impact) > Math.abs(best.impact) || (Math.abs(it.impact) === Math.abs(best.impact) && it.published > best.published)) best = it;
+    });
+    return best;
+  }
+  function cryptoEntryDecisionJS(mode, symbol, items, nowSec, technicalBuy) {
+    mode = normalizeNewsMode(mode);
+    var d = { block: false, boost: 0, impact: 0, headline: "", reason: "" };
+    if (mode === "off") return d;
+    var hit = strongestNewsJS(recentNewsForJS(items, symbol, nowSec));
+    if (!hit) return d;
+    d.impact = hit.impact; d.headline = hit.title;
+    if (hit.impact <= -1 && hit.tone === "bear") {
+      d.block = true;
+      d.reason = "Escudo: notícia negativa — " + (hit.kind || "risco") + " em " + symbol + " · " + hit.title;
+      return d;
+    }
+    if (mode === "hunter" && technicalBuy && hit.impact >= 2 && hit.tone === "bull") {
+      d.boost = hit.impact >= 3 ? 6 : 4;
+      d.reason = "Caçador: catalisador positivo · " + hit.title;
+    }
+    return d;
+  }
+  function cryptoPositionDecisionJS(mode, symbol, items, nowSec) {
+    mode = normalizeNewsMode(mode);
+    var d = { exit: false, tighten: false, impact: 0, headline: "", reason: "" };
+    if (mode === "off") return d;
+    var hit = strongestNewsJS(recentNewsForJS(items, symbol, nowSec));
+    if (!hit || hit.tone !== "bear" || hit.impact > -2) return d;
+    d.impact = hit.impact; d.headline = hit.title; d.tighten = true;
+    d.reason = "Escudo: notícia negativa — " + (hit.kind || "risco") + " em " + symbol + " · " + hit.title;
+    if (hit.impact <= -3 || hit.kind === "exploit" || hit.kind === "rug" || hit.kind === "delisting" || hit.kind === "depeg") d.exit = true;
+    return d;
+  }
+  function marketRiskHighJS(items, nowSec) {
+    var cut = nowSec - 6 * 3600, riskN = 0, headline = "";
+    for (var i = 0; i < (items || []).length; i++) {
+      var it = items[i];
+      if (it.published && it.published < cut) continue;
+      if (it.source === "Solana Status" && it.market_risk) return { high: true, why: it.title };
+      if (it.kind === "exploit" || it.kind === "outage" || it.kind === "depeg") {
+        riskN++;
+        if (!headline) headline = it.title;
+      }
+    }
+    return { high: riskN >= 3, why: headline };
+  }
+  function parseFeedTimeJS(raw) {
+    var t = Date.parse(String(raw || ""));
+    return isFinite(t) ? Math.floor(t / 1000) : 0;
+  }
+  function parseCryptoFeedJS(source, xmlText) {
+    var out = [];
+    try {
+      var doc = new DOMParser().parseFromString(String(xmlText || ""), "text/xml");
+      var nodes = doc.querySelectorAll("item");
+      if (!nodes.length) nodes = doc.querySelectorAll("entry");
+      for (var i = 0; i < nodes.length && i < 40; i++) {
+        var n = nodes[i];
+        var title = (n.querySelector("title") && n.querySelector("title").textContent) || "";
+        title = title.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+        if (!title) continue;
+        var linkEl = n.querySelector("link");
+        var link = "";
+        if (linkEl) link = linkEl.getAttribute("href") || linkEl.textContent || "";
+        var when = (n.querySelector("pubDate") && n.querySelector("pubDate").textContent) || (n.querySelector("published") && n.querySelector("published").textContent) || (n.querySelector("updated") && n.querySelector("updated").textContent) || "";
+        out.push({ source: source, title: title, url: String(link || "").trim(), published: parseFeedTimeJS(when) });
+      }
+    } catch (e) { /* feed inválido */ }
+    return out;
+  }
+  async function httpGetTextNews(url) {
+    if (typeof Native !== "undefined" && Native.has && Native.has("nativeFetch")) {
+      var r = await Native.call("nativeFetch", { url: url }, 12000);
+      var status = Number(r.status);
+      if (status < 200 || status >= 300) throw new Error("HTTP " + status);
+      return String(r.body || "");
+    }
+    var resp = await fetch(url);
+    if (!resp.ok) throw new Error("HTTP " + resp.status);
+    return await resp.text();
+  }
+  function extraNewsAssets() {
+    var extra = [];
+    try {
+      var meta = E.dexMeta || {};
+      Object.keys(meta).forEach(function (k) {
+        var c = meta[k] || {};
+        extra.push({ symbol: c.symbol || k, name: c.name || "" });
+      });
+      (E.positions || []).forEach(function (p) { extra.push({ symbol: p.symbol, name: "" }); });
+    } catch (e) { /* ignore */ }
+    return extra;
+  }
+  function kickCryptoNews() {
+    if (E.cryptoNewsBusy) return;
+    var fresh = E.cryptoNewsAt && (Date.now() - E.cryptoNewsAt) < 7 * 60 * 1000 && !E.cryptoNewsError;
+    if (fresh) return;
+    E.cryptoNewsBusy = true;
+    refreshCryptoNews().catch(function () {}).then(function () { E.cryptoNewsBusy = false; });
+  }
+  async function refreshCryptoNews() {
+    var nowSec = Math.floor(Date.now() / 1000);
+    var extra = extraNewsAssets();
+    var collected = [];
+    var failed = [];
+    var jobs = CRYPTO_NEWS_FEEDS.map(function (feed) {
+      return httpGetTextNews(feed.url).then(function (text) {
+        parseCryptoFeedJS(feed.name, text).forEach(function (raw) {
+          var item = classifyCryptoHeadline(raw.title, feed.name, extra, nowSec, raw.published);
+          item.url = raw.url;
+          collected.push(item);
+        });
+      }).catch(function () { failed.push(feed.name); });
+    });
+    var token = "";
+    try { token = localStorage.getItem("traderbot_cryptopanic") || ""; } catch (e) { token = ""; }
+    if (token) {
+      jobs.push(httpGetTextNews("https://cryptopanic.com/api/v1/posts/?auth_token=" + encodeURIComponent(token) + "&public=true").then(function (text) {
+        var parsed = JSON.parse(text);
+        (parsed.results || []).forEach(function (row) {
+          var item = classifyCryptoHeadline(row.title, "CryptoPanic", extra, nowSec, parseFeedTimeJS(row.published_at));
+          item.url = row.url || "";
+          (row.currencies || []).forEach(function (c) {
+            var code = String(c.code || "").toUpperCase();
+            if (code && item.assets.indexOf(code) < 0) item.assets.push(code);
+          });
+          collected.push(item);
+        });
+      }).catch(function () { failed.push("CryptoPanic"); }));
+    }
+    await Promise.all(jobs);
+    var seen = {}, kept = [];
+    collected.sort(function (a, b) { return (b.published || 0) - (a.published || 0); });
+    collected.forEach(function (it) {
+      var key = (it.url || it.title || "").toLowerCase();
+      if (!key || seen[key]) return;
+      if (it.published && nowSec - it.published > 48 * 3600) return;
+      seen[key] = true;
+      kept.push(it);
+    });
+    if (kept.length) E.cryptoNewsItems = kept.slice(0, 80);
+    E.cryptoNewsError = (!kept.length && failed.length) ? ("falha nas fontes: " + failed.join(", ")) : (failed.length ? ("algumas fontes falharam: " + failed.join(", ")) : "");
+    E.cryptoNewsAt = Date.now();
+    maybeNotifyHeldNews();
+    if (typeof changed === "function") changed();
+  }
+  function maybeNotifyHeldNews() {
+    var on = false;
+    try { on = localStorage.getItem("traderbot_news_notify") === "1"; } catch (e) { on = false; }
+    if (!on) return;
+    var held = {};
+    (E.positions || []).forEach(function (p) { held[String(p.symbol || "").toUpperCase()] = true; });
+    var seen = {};
+    try { seen = JSON.parse(localStorage.getItem("traderbot_news_notified") || "{}") || {}; } catch (e) { seen = {}; }
+    var nowSec = Math.floor(Date.now() / 1000);
+    (E.cryptoNewsItems || []).forEach(function (it) {
+      if (Math.abs(it.impact || 0) < 2) return;
+      if (it.published && nowSec - it.published > 6 * 3600) return;
+      var hit = (it.assets || []).some(function (sym) { return held[sym]; });
+      if (!hit || seen[it.id]) return;
+      seen[it.id] = nowSec;
+      if (typeof notifyTradeEvent === "function") notifyTradeEvent("Trader Bot — notícia", (it.impact < 0 ? "Risco" : "Catalisador") + " · " + it.title);
+    });
+    try { localStorage.setItem("traderbot_news_notified", JSON.stringify(seen)); } catch (e) { /* ignore */ }
+  }
+
   async function maybeFireNewsHunter(price) {
     if (!(price > 0)) return;
     await refreshNewsCalendar(false);
@@ -3146,8 +4311,56 @@
     E.newsHunterBypass = false;
   }
 
+  async function executeOpenCapital(tok, side, strategy, reason, slPct, tpPct, trailAct, trailDist, maxHoldMin, fallbackSpot) {
+    if (!capitalExecReady()) throw new Error("Operação Real na Capital.com exige conta configurada, testada e com execução ligada.");
+    if (!isCapitalToken(tok)) throw new Error("este ativo não é um mercado da Capital.com");
+    if (tok.epic && tok.epic !== "GOLD" && capitalEpicOK === false) throw new Error("atualize o TraderBot.ipa para operar " + tok.symbol + " na Capital.com");
+    if (side !== "SHORT") side = "LONG";
+    var epic = tok.epic || (capitalSpec(tok.symbol) && capitalSpec(tok.symbol).epic) || "GOLD";
+    var q = side === "SHORT" ? await getSellQuote(tok, 1, fallbackSpot) : await getBuyQuote(tok, 1, fallbackSpot);
+    if (!q.price || q.price <= 0) throw new Error("cotação Capital.com inválida");
+    var sl, tp;
+    if (side === "SHORT") {
+      sl = q.price * (1 + slPct / 100);
+      tp = q.price * (1 - (tpPct > 0 ? tpPct : slPct * 1.8) / 100);
+    } else {
+      sl = q.price * (1 - slPct / 100);
+      tp = q.price * (1 + (tpPct > 0 ? tpPct : slPct * 1.8) / 100);
+    }
+    if (!(sl > 0) || !(tp > 0)) throw new Error("stop e alvo obrigatórios no servidor da Capital.com");
+    var sized = await capitalCall("size", { price: q.price, epic: epic });
+    var size = Number(sized.size) || 0;
+    if (!(size > 0)) throw new Error("Capital.com não calculou o tamanho da ordem");
+    var fill = await capitalCall("open", { side: side, size: size, stop: sl, profit: tp, epic: epic });
+    var level = Number(fill.level) > 0 ? Number(fill.level) : q.price;
+    var lev = capitalMem.leverage > 0 ? capitalMem.leverage : 1;
+    var notional = size * level;
+    var pos = {
+      id: fill.deal_id, deal_id: fill.deal_id, symbol: tok.symbol, mint: tok.symbol, decimals: 2, epic: epic, venue: "capital",
+      side: side, asset_class: "forex", leverage: lev, notional_usd: notional, qty: size,
+      entry_price: level, current_price: level, peak_price: level, cost_usd: lev > 0 ? notional / lev : notional,
+      stop_loss: sl, take_profit: tp, broker_stop: sl, broker_profit: tp,
+      trail_act_pct: trailAct, trail_dist_pct: trailDist, trailing_active: false, max_hold_min: maxHoldMin,
+      opened_at: nowUnix(), strategy: strategy, route: "Capital.com " + epic, reason: reason,
+      unrealized_usd: 0, unrealized_pct: 0, capital_real: true
+    };
+    stampEntry(pos);
+    E.positions.push(pos);
+    E.counters.trades++;
+    if (E.pairs[tok.symbol]) { E.pairs[tok.symbol].has_position = true; E.pairs[tok.symbol].position_side = side; E.pairs[tok.symbol].price = level; }
+    E.banner = { kind: "buy", text: "✔ " + side + " " + tok.symbol + " na Capital.com · fill " + level.toFixed(2) + " · SL/TP no servidor", ts: nowUnix() };
+    pushFeed(side === "SHORT" ? "SHORT" : "BUY", tok.symbol, reason + " · Capital.com · SL/TP no servidor", size.toFixed(2), side === "SHORT" ? "red" : "green");
+    try { await resyncCapital(false); } catch (e) { /* o fill já foi confirmado */ }
+    saveState(); changed();
+    notifyOpen(pos);
+    return pos;
+  }
+
   async function executeOpen(tok, side, amountUSD, strategy, reason, slPct, tpPct, trailAct, trailDist, maxHoldMin, fallbackSpot) {
-    if (viewMode === "real") throw new Error("Operação Real é executada somente no Trader Bot Windows; o iPhone não envia ordens.");
+    if (viewMode === "real") {
+      if (isCapitalToken(tok)) return executeOpenCapital(tok, side, strategy, reason, slPct, tpPct, trailAct, trailDist, maxHoldMin, fallbackSpot);
+      return phantomBuy(tok, strategy, reason, slPct, tpPct, trailAct, trailDist, maxHoldMin, fallbackSpot);
+    }
     refreshProfitDay();
     if (profitLockedNow() || (E.profitSmart !== false && E.profitTrailDay === localDayKey() && E.profitResumeDay !== localDayKey())) throw new Error("meta diária batida · novas entradas bloqueadas até amanhã ou Retomar hoje");
     if (isForexToken(tok) && !E.newsHunterBypass) {
@@ -3170,8 +4383,7 @@
       entryFee = 0.0;
       assetClass = "forex";
     } else {
-      leverage = effectiveSpotLeverage(E.forexLeverage);
-      slPct = clampForexSLPct(slPct, leverage);
+      leverage = 1;
     }
     var notionalUSD = amountUSD * leverage;
     var qty = notionalUSD / q.price;
@@ -3194,6 +4406,7 @@
     };
     var lp = posLiqPrice(pos);
     if (lp > 0) pos.liq_price = lp;
+    stampEntry(pos);
     if (E.cashUSD < amountUSD + entryFee) throw new Error("saldo insuficiente");
     E.cashUSD -= (amountUSD + entryFee);
     E.positions.push(pos);
@@ -3209,8 +4422,54 @@
     return pos;
   }
 
+  async function phantomCall(action, extra) {
+    if (!Native.has("phantomBridge")) throw new Error("Atualize o app (TraderBot.ipa) para usar a Phantom");
+    return Native.call("phantomBridge", Object.assign({ action: action }, extra || {}), 120000);
+  }
+  async function phantomBuy(tok, strategy, reason, slPct, tpPct, trailAct, trailDist, maxHoldMin, fallbackSpot) {
+    var st = await phantomCall("status");
+    if (!st.connected) throw new Error("conecte a Phantom antes de operar memecoin real");
+    var bal = await phantomCall("balances");
+    var maxSOL = Number(st.max_sol || 0.05);
+    var reserve = Number(st.reserve_sol || 0.01);
+    if (Number(bal.sol || 0) < maxSOL + reserve) throw new Error("SOL insuficiente · mantenha reserva para taxas");
+    var lamports = Math.floor(maxSOL * 1e9);
+    var action = st.mode === "dedicated" ? "autoSwap" : "approveSwap";
+    var fill = await phantomCall(action, { input_mint: "So11111111111111111111111111111111111111112", output_mint: tok.mint, amount: lamports });
+    var px = fallbackSpot > 0 ? fallbackSpot : 0;
+    var qty = Number(fill.out_amount || 0) / Math.pow(10, tok.decimals || 6);
+    try {
+      var after = await phantomCall("balances");
+      (after.tokens || []).forEach(function (tk) {
+        if ((tk.mint || tk.address) === tok.mint && Number(tk.amount || tk.ui_amount || 0) > 0) qty = Number(tk.ui_amount || tk.amount);
+      });
+    } catch (eBal) { /* usa a quantidade cotada */ }
+    var solPx = 0;
+    try { var solQ = await getPrices([{ symbol: "SOL", mint: "So11111111111111111111111111111111111111112" }]); solPx = solQ.SOL || 0; } catch (eSol) { /* ignore */ }
+    var cost = maxSOL * (solPx || 0);
+    if (qty > 0 && cost > 0) px = cost / qty;
+    var pos = {
+      id: fill.signature || nextID("pos"), symbol: tok.symbol, mint: tok.mint, decimals: tok.decimals || 6,
+      side: "LONG", asset_class: "solana", leverage: 1, qty: qty, entry_price: px, current_price: px, peak_price: px,
+      cost_usd: cost, venue: "phantom", phantom_real: true, stop_loss: px * (1 - slPct / 100), take_profit: tpPct > 0 ? px * (1 + tpPct / 100) : 0,
+      trail_act_pct: trailAct, trail_dist_pct: trailDist, trailing_active: false, max_hold_min: maxHoldMin,
+      opened_at: nowUnix(), strategy: strategy, route: "Phantom " + (fill.signature || ""), reason: reason,
+      unrealized_usd: 0, unrealized_pct: 0, signature: fill.signature || ""
+    };
+    stampEntry(pos);
+    E.positions.push(pos);
+    E.counters.trades++;
+    E.banner = { kind: "buy", text: "✔ COMPRA real " + tok.symbol + " · Phantom · " + (fill.signature || ""), ts: nowUnix() };
+    pushFeed("BUY", "$" + tok.symbol, reason + " · Phantom", fill.signature || "", "green");
+    saveState(); changed();
+    return pos;
+  }
+
   async function executeBuy(tok, amountUSD, strategy, reason, slPct, tpPct, trailAct, trailDist, maxHoldMin, fallbackSpot) {
-    if (viewMode === "real") throw new Error("Operação Real é executada somente no Trader Bot Windows; o iPhone não envia ordens.");
+    if (viewMode === "real") {
+      if (isForexToken(tok)) throw new Error("Operação Real de XAUUSD usa a Capital.com.");
+      return phantomBuy(tok, strategy, reason, slPct, tpPct, trailAct, trailDist, maxHoldMin, fallbackSpot);
+    }
     var q = await getBuyQuote(tok, amountUSD, fallbackSpot);
     if (!q.price || q.price <= 0) throw new Error("cotação inválida para " + tok.symbol);
     if (E.cashUSD < amountUSD + SOLANA_FEE_USD) throw new Error("saldo insuficiente");
@@ -3223,6 +4482,7 @@
       trail_act_pct: trailAct, trail_dist_pct: trailDist, trailing_active: false, max_hold_min: maxHoldMin,
       opened_at: nowUnix(), strategy: strategy, route: q.route, reason: reason, unrealized_usd: 0, unrealized_pct: 0
     };
+    stampEntry(pos);
     E.cashUSD -= (amountUSD + SOLANA_FEE_USD);
     E.positions.push(pos);
     E.counters.trades++;
@@ -3235,7 +4495,41 @@
   }
 
   async function executeClose(posID, exitReason, fallbackSpot) {
-    if (viewMode === "real") throw new Error("Este livro no iPhone não representa posições reais da Capital.com. Consulte o Trader Bot Windows.");
+    if (viewMode === "real") {
+      var memePos = E.positions.find(function (p) { return p.id === posID; });
+      if (memePos && memePos.phantom_real) {
+        var stP = await phantomCall("status");
+        var actionP = stP.mode === "dedicated" ? "autoSwap" : "approveSwap";
+        var sold = await phantomCall(actionP, { input_mint: memePos.mint, output_mint: "So11111111111111111111111111111111111111112", amount: 0 });
+        E.positions = E.positions.filter(function (p) { return p.id !== posID; });
+        var exitM = Number(memePos.current_price) || fallbackSpot || memePos.entry_price;
+        var pnlM = (exitM - memePos.entry_price) * (Number(memePos.qty) || 0);
+        appendJournal({ id: sold.signature || memePos.id, symbol: memePos.symbol, side: "LONG", strategy: memePos.strategy, entry_price: memePos.entry_price, exit_price: exitM, cost_usd: memePos.cost_usd, proceeds_usd: (memePos.cost_usd || 0) + pnlM, pnl_usd: pnlM, pnl_pct: memePos.cost_usd > 0 ? pnlM / memePos.cost_usd * 100 : 0, exit_reason: exitReason, route: memePos.route, venue: "phantom", opened_at: memePos.opened_at, closed_at: nowUnix() }, memePos);
+        E.banner = { kind: "sell", text: exitReason + " " + memePos.symbol + " · Phantom · " + (sold.signature || ""), ts: nowUnix() };
+        saveState(); changed();
+        return { id: sold.signature, symbol: memePos.symbol, exit_reason: exitReason };
+      }
+      if (!capitalExecReady()) throw new Error("Operação Real no iPhone exige Capital.com configurada e execução ligada.");
+      var realPos = E.positions.find(function (p) { return p.id === posID; });
+      if (!realPos || !realPos.deal_id) throw new Error("posição real sem dealId da Capital.com");
+      var closed = await capitalCall("close", { deal_id: realPos.deal_id });
+      var exitPx = Number(closed.level) > 0 ? Number(closed.level) : (fallbackSpot || realPos.current_price);
+      var pnlReal = realPos.side === "SHORT" ? (realPos.entry_price - exitPx) * realPos.qty : (exitPx - realPos.entry_price) * realPos.qty;
+      E.positions = E.positions.filter(function (p) { return p.id !== posID; });
+      E.trades.unshift({
+        id: nextID("tr"), symbol: "XAUUSD", side: realPos.side, asset_class: "forex", leverage: realPos.leverage,
+        strategy: realPos.strategy, entry_price: realPos.entry_price, exit_price: exitPx, cost_usd: realPos.cost_usd,
+        proceeds_usd: realPos.cost_usd + pnlReal, pnl_usd: pnlReal, pnl_pct: realPos.cost_usd > 0 ? pnlReal / realPos.cost_usd * 100 : 0,
+        fee_usd: 0, exit_reason: exitReason, route: "Capital.com GOLD", opened_at: realPos.opened_at, closed_at: nowUnix()
+      });
+      if (E.trades.length > 100) E.trades.length = 100;
+      appendJournal(E.trades[0], realPos);
+      E.banner = { kind: pnlReal < 0 ? "stop" : "sell", text: exitReason + " XAUUSD · Capital.com · " + (pnlReal >= 0 ? "+$" : "-$") + Math.abs(pnlReal).toFixed(2), ts: nowUnix() };
+      pushFeed(pnlReal < 0 ? "STOP" : "SELL", "XAUUSD", exitReason + " · Capital.com", (pnlReal >= 0 ? "+$" : "-$") + Math.abs(pnlReal).toFixed(2), pnlReal < 0 ? "red" : "green");
+      try { await resyncCapital(false); } catch (e) { /* livro local já removeu a posição fechada */ }
+      saveState(); changed();
+      return E.trades[0];
+    }
     var pos = E.positions.find(function (p) { return p.id === posID; });
     if (!pos) throw new Error("posição já encerrada");
     var tok = findToken(pos.symbol);
@@ -3278,6 +4572,7 @@
     E.cashUSD += netProceeds;
     E.trades.unshift(tr);
     if (E.trades.length > 100) E.trades.length = 100;
+    appendJournal(tr, pos);
     if (E.pairs[pos.symbol]) { E.pairs[pos.symbol].has_position = hasPosition(pos.symbol); E.pairs[pos.symbol].position_side = ""; }
 
     var stopLike = exitReason === "STOP" || exitReason === SELL_REASON_BREAKDOWN || exitReason === EXIT_REASON_LIQUIDATION;
@@ -3317,22 +4612,49 @@
         else if (pos.take_profit > 0 && px >= pos.take_profit) reason = "ALVO";
         else if (pos.max_hold_min > 0 && now - pos.opened_at >= pos.max_hold_min * 60) reason = "TEMPO";
       }
+      if (!reason) {
+        var newsExit = cryptoPositionDecisionJS(E.newsMode, pos.symbol, E.cryptoNewsItems || [], now);
+        if (newsExit.exit) {
+          reason = newsExit.reason;
+          pos.news_impact = newsExit.impact;
+          pos.news_headline = newsExit.headline;
+        } else if (newsExit.tighten && pos.stop_loss > 0 && px > 0) {
+          pos.news_impact = newsExit.impact;
+          pos.news_headline = newsExit.headline;
+          if (pos.side === "SHORT") {
+            var tightS = px + (pos.stop_loss - px) * 0.45;
+            if (tightS < pos.stop_loss && tightS > px) pos.stop_loss = tightS;
+          } else {
+            var tightL = px - (px - pos.stop_loss) * 0.45;
+            if (tightL > pos.stop_loss && tightL < px) pos.stop_loss = tightL;
+          }
+        }
+      }
       if (reason) { try { await executeClose(pos.id, reason, px); } catch (e) { /* ignore */ } }
     }
   }
 
   function runCycle() { return enqueue(runCycleInner); }
   async function runCycleInner() {
-    if (viewMode === "real") {
+    if (viewMode === "real" && !capitalExecReady() && !Native.has("phantomBridge")) {
       E.running = false;
       E.activeStage = "Idle";
-      E.banner = { kind: "scan", text: "Operação Real disponível somente no Trader Bot Windows · nenhuma ordem é enviada pelo iPhone", ts: nowUnix() };
+      E.banner = { kind: "scan", text: "Operação Real: ligue a Capital.com ou conecte a Phantom", ts: nowUnix() };
       saveState(); changed();
       return;
     }
+    if (viewMode === "real" && capitalExecReady()) {
+      try { await resyncCapital(false); } catch (e) {
+        E.lastError = String(e.message || e);
+        E.banner = { kind: "scan", text: "Falha ao ressincronizar a Capital.com: " + E.lastError, ts: nowUnix() };
+        changed();
+      }
+    }
     setStage("Scout");
     await refreshDexRadar(false);
+    refreshOpportunityRadar(false).catch(function () {});
     await refreshNewsCalendar(false);
+    kickCryptoNews();
     var prices;
     try { prices = await getPrices(trackedTokens()); }
     catch (e) {
@@ -3347,10 +4669,16 @@
 
     setStage("Exit");
     await checkExits(prices);
+    await pushCapitalStops();
     await enforceProfitTarget();
 
     var profID = normalizeProfile(E.profile);
     var prof = profileFor(profID);
+    var newsRisk = marketRiskHighJS(E.cryptoNewsItems || [], nowUnix());
+    if (newsRisk.high && normalizeNewsMode(E.newsMode) !== "off" && profID === "aggressive") {
+      profID = "medium";
+      prof = profileFor(profID);
+    }
     var seen = {}, scanTokens = [];
     tokensForUniverse(E.universe).forEach(function (t) { seen[t.symbol] = true; scanTokens.push(t); });
     E.positions.forEach(function (pos) {
@@ -3363,13 +4691,16 @@
     var now = nowUnix();
     for (var i = 0; i < scanTokens.length; i++) {
       var tok = scanTokens[i];
+      if (viewMode === "real" && !isForexToken(tok) && !(Native.has("phantomBridge"))) continue;
       setStage("Filter");
       var data = await fetchTokenChartData(tok);
       if (!data.haveData) {
+        if (E.pairs[tok.symbol]) E.pairs[tok.symbol].chart_error = "Sem velas · toque para tentar de novo";
         E.counters.blocked++;
-        pushFeed("FILTER", "$" + tok.symbol, "Sem velas GeckoTerminal (1h/15m)", "BLOQ", "red");
+        pushFeed("FILTER", "$" + tok.symbol, "Sem velas (1h/15m)", "BLOQ", "red");
         changed(); continue;
       }
+      if (E.pairs[tok.symbol]) E.pairs[tok.symbol].chart_error = "";
 
       setStage("Analyst");
       E.counters.analyzed++;
@@ -3393,6 +4724,18 @@
         pushFeed("FILTER", "$" + tok.symbol, an.reason, "BLOQ", "red");
         changed(); continue;
       }
+      if (tok.venue === "pump.fun") {
+        var pst = tok.stage || ((E.dexMeta[tok.symbol] || {}).stage) || "curva";
+        var pwhy = "";
+        if (pst === "curva" && normalizeProfile(E.profile) !== "aggressive") pwhy = "curva pump.fun só no Agressivo";
+        if (pst === "graduada" && normalizeProfile(E.profile) === "conservative") pwhy = "Conservador não opera pump.fun";
+        if (viewMode === "real" && !($("pumpReal") && $("pumpReal").checked)) pwhy = "pump.fun Real desligado";
+        if (pwhy) {
+          E.counters.blocked++;
+          pushFeed("FILTER", "$" + tok.symbol, pwhy, "BLOQ", "red");
+          changed(); continue;
+        }
+      }
       if (!an.should_buy && !an.should_short) {
         E.counters.skipped++;
         pushFeed("SKIP", "$" + tok.symbol, "Nota " + an.score + "/100 · " + an.reason, "SKIP", "gray");
@@ -3406,6 +4749,17 @@
           pushFeed("FILTER", "XAUUSD", newsWhy, "BLOQ", "red");
           changed(); continue;
         }
+      } else {
+        var cryptoDec = cryptoEntryDecisionJS(E.newsMode, tok.symbol, E.cryptoNewsItems || [], now, !!an.should_buy);
+        if (cryptoDec.block) {
+          E.counters.blocked++;
+          pushFeed("FILTER", "$" + tok.symbol, cryptoDec.reason, "BLOQ", "red");
+          changed(); continue;
+        }
+        if (cryptoDec.boost > 0) {
+          an.score = Math.min(100, an.score + cryptoDec.boost);
+          an.reason = cryptoDec.reason + " · " + an.reason;
+        }
       }
 
       var cdUntil = E.cooldownUntil[tok.symbol] || 0;
@@ -3413,6 +4767,14 @@
         var remMin = Math.ceil((cdUntil - now) / 60);
         E.counters.blocked++;
         pushFeed("FILTER", "$" + tok.symbol, "Cooldown pós-stop ativo (" + remMin + " min restantes)", "BLOQ", "red");
+        changed(); continue;
+      }
+      var venueNow = isCapitalToken(tok) ? "capital" : "dex";
+      var venueOpen = E.positions.filter(function (p) { return (isCapitalToken(p) || p.asset_class === "forex" || p.symbol === "XAUUSD") ? venueNow === "capital" : venueNow === "dex"; }).length;
+      var venueCap = normalizeProfile(E.profile) === "conservative" ? 1 : 2;
+      if (venueOpen >= venueCap) {
+        E.counters.blocked++;
+        pushFeed("FILTER", "$" + tok.symbol, "limite de posições nesta venue", "BLOQ", "red");
         changed(); continue;
       }
       if (E.positions.length >= prof.max_open) {
@@ -3428,8 +4790,10 @@
 
       setStage("Sniper");
       var orderUSD = positionSizeUSD(equityNow(), E.cashUSD, prof);
+      if (newsRisk.high && normalizeNewsMode(E.newsMode) !== "off") orderUSD *= 0.5;
       var tag = profileTag("Gráfico", profID);
       var reason = "Nota " + an.score + "/100 · " + an.reason;
+      if (newsRisk.high && newsRisk.why && normalizeNewsMode(E.newsMode) !== "off") reason += " · Risco de mercado alto · " + newsRisk.why;
       try {
         var entrySide = (an.should_short && isForexToken(tok)) ? "SHORT" : "LONG";
       await executeOpen(tok, entrySide, orderUSD, tag, reason, an.sl_pct, an.tp_pct, an.trail_act_pct, an.trail_dist_pct, an.max_hold_min, spotPx);
@@ -3444,6 +4808,7 @@
         ? { kind: "scan", text: "Exit · monitorando " + E.positions.length + " posição(ões) no gráfico + SL/trailing ao vivo", ts: nowUnix() }
         : { kind: "scan", text: "Scout · ciclo #" + E.cycleCount + " · analisando " + scanTokens.length + " gráficos (" + prof.label + ")", ts: nowUnix() };
     }
+    await refreshOpportunityRadar(true);
     saveState(); changed();
   }
 
@@ -3460,10 +4825,10 @@
     saveState(); changed();
   }
   function start() {
-    if (viewMode === "real") {
+    if (viewMode === "real" && !capitalExecReady() && !Native.has("phantomBridge")) {
       E.running = false;
       E.activeStage = "Idle";
-      E.banner = { kind: "scan", text: "Operação Real disponível somente no Trader Bot Windows · nenhuma ordem é enviada pelo iPhone", ts: nowUnix() };
+      E.banner = { kind: "scan", text: "Operação Real: ligue a Capital.com ou conecte a Phantom", ts: nowUnix() };
       saveState(); changed();
       return false;
     }
@@ -3505,9 +4870,8 @@
     E.forexLeverage = v;
     var eff = effectiveForexLeverage(v, profileFor(E.profile));
     var label = v > 0 ? (v.toFixed(0) + "x") : ("Auto (perfil " + profileFor(E.profile).forex_leverage.toFixed(0) + "x)");
-    var spot = effectiveSpotLeverage(v).toFixed(0) + "x";
-    E.banner = { kind: "scan", text: "Alavancagem: " + label + " · XAU " + eff.toFixed(0) + "x · moedas " + spot + " · posições abertas mantidas", ts: nowUnix() };
-    pushFeed("SCAN", "PARES", "Alavancagem: " + label + " · XAU " + eff.toFixed(0) + "x · moedas " + spot, spot, "blue");
+    E.banner = { kind: "scan", text: "Alavancagem XAU: " + label + " · XAU " + eff.toFixed(0) + "x · moedas sempre 1x · posições abertas mantidas", ts: nowUnix() };
+    pushFeed("SCAN", "PARES", "Alavancagem XAU: " + label + " · XAU " + eff.toFixed(0) + "x · moedas sempre 1x", eff.toFixed(0) + "x", "blue");
     saveState(); changed();
     return status();
   }
@@ -3593,6 +4957,7 @@
   }
 
   function equityNow() {
+    if (viewMode === "real" && capitalMem.equity > 0) return capitalMem.equity;
     var eq = E.cashUSD;
     E.positions.forEach(function (pos) {
       var px = pos.current_price > 0 ? pos.current_price : pos.entry_price;
@@ -3606,9 +4971,9 @@
   }
 
   function setUniverse(univ) {
-    if (univ !== "memecoins" && univ !== "majors" && univ !== "all" && univ !== "forex") throw new Error("universo inválido: " + univ);
+    if (univ !== "memecoins" && univ !== "majors" && univ !== "all" && univ !== "forex" && univ !== "auto" && univ !== "pump") throw new Error("universo inválido: " + univ);
     E.universe = univ;
-    var lbl = univ === "forex" ? "Ouro (XAUUSD)" : (univ === "majors" ? "Majors (4)" : (univ === "all" ? "Todos (9)" : "Memecoins (6)"));
+    var lbl = univ === "auto" ? "Automático (melhor do perfil)" : (univ === "forex" ? "Ouro (XAUUSD)" : (univ === "majors" ? "Majors (4)" : (univ === "all" ? "Todos (9)" : "Memecoins (6)")));
     pushFeed("SCAN", "PARES", "Universo: " + lbl, "OK", "blue");
     saveState(); changed();
     if (E.running) runCycle(); else refreshMarketOnly();
@@ -3654,7 +5019,6 @@
   }
 
   async function simBuy(symbol, amountUSD) {
-    if (viewMode === "real") throw new Error("Operação Real é executada somente no Trader Bot Windows; o iPhone não envia ordens.");
     var sym = String(symbol || "WIF").toUpperCase().trim();
     var tok = findToken(sym);
     if (!tok) throw new Error("par desconhecido: " + sym);
@@ -3662,7 +5026,9 @@
     var prof = profileFor(profID);
     var amt = (typeof amountUSD === "number" && amountUSD > 0) ? amountUSD : positionSizeUSD(equityNow(), E.cashUSD, prof);
     if (amt < MIN_ORDER_USD) amt = MIN_ORDER_USD;
-    if (E.cashUSD < amt + SOLANA_FEE_USD) throw new Error("saldo insuficiente ($" + E.cashUSD.toFixed(2) + " disponível)");
+    if (viewMode !== "real" && E.cashUSD < amt + SOLANA_FEE_USD) throw new Error("saldo insuficiente ($" + E.cashUSD.toFixed(2) + " disponível)");
+    if (viewMode === "real" && isCapitalToken(tok) && !capitalExecReady()) throw new Error("ligue a execução da Capital.com para este mercado");
+    if (viewMode === "real" && !isCapitalToken(tok) && !Native.has("phantomBridge")) throw new Error("conecte a Phantom para comprar esta moeda");
     var ps = E.pairs[tok.symbol];
     var spot = ps ? ps.price : 0;
     if (!spot || spot <= 0) {
@@ -3691,13 +5057,13 @@
   }
 
   async function simShort(symbol, amountUSD) {
-    if (viewMode === "real") throw new Error("Operação Real é executada somente no Trader Bot Windows; o iPhone não envia ordens.");
+    if (viewMode === "real" && !capitalExecReady()) throw new Error("SHORT real exige a Capital.com ligada");
     var tok = findToken(String(symbol || "XAUUSD").toUpperCase());
-    if (!tok || !isForexToken(tok)) throw new Error("SHORT disponível apenas para XAUUSD");
+    if (!tok || !isCapitalToken(tok)) throw new Error("SHORT disponível apenas para mercados da Capital.com");
     var profID = normalizeProfile(E.profile), prof = profileFor(profID);
     var amt = (amountUSD > 0) ? amountUSD : positionSizeUSD(equityNow(), E.cashUSD, prof);
     if (amt < MIN_ORDER_USD) amt = MIN_ORDER_USD;
-    if (E.cashUSD < amt) throw new Error("saldo insuficiente ($" + E.cashUSD.toFixed(2) + " disponível)");
+    if (viewMode !== "real" && E.cashUSD < amt) throw new Error("saldo insuficiente ($" + E.cashUSD.toFixed(2) + " disponível)");
     var ps = E.pairs[tok.symbol];
     var spot = ps ? ps.price : 0;
     if (!spot || spot <= 0) { var pr = await getPrices([tok]); spot = pr[tok.symbol] || 0; }
@@ -3709,7 +5075,6 @@
   }
 
   async function simClose(posID) {
-    if (viewMode === "real") throw new Error("Este livro no iPhone não representa posições reais da Capital.com. Consulte o Trader Bot Windows.");
     var target = posID ? E.positions.find(function (p) { return p.id === posID; }) : E.positions[0];
     if (!target) throw new Error("posição não encontrada");
     var spot = target.current_price;
@@ -3741,6 +5106,7 @@
       banner: E.banner, counters: E.counters, pairs: pairs, positions: E.positions.slice(),
       trades: E.trades.slice(), feed: E.feed.slice(),
       dex_radar: E.dexRadar || { active: false, count: 0, last_scan_at: 0 },
+      radar: radarRows.slice(),
       daily_profit_target_usd: Number(E.dailyProfitTarget || 0),
       daily_profit_smart_trailing: E.profitSmart !== false,
       daily_pnl_usd: dailyPnLNow(),
@@ -3750,16 +5116,22 @@
       profit_trailing: E.profitTrailDay === localDayKey() && !profitLockedNow(),
       profit_floor_usd: Number(E.profitFloorUSD || 0),
       news: newsStatusNow(),
-      trade_mode: viewMode,
-      view_mode: viewMode,
-      sim_running: viewMode === "paper" ? !!E.running : !!(slots.paper && slots.paper.running),
-      real_running: viewMode === "real" ? !!E.running : !!(slots.real && slots.real.running)
+      trade_mode: uiViewMode,
+      view_mode: uiViewMode,
+      real_equity_usd: capitalMem.equity || 0,
+      real_starting_usd: capitalMem.starting || capitalMem.equity || 0,
+      real_pnl_usd: (capitalMem.equity || 0) - (capitalMem.starting || capitalMem.equity || 0),
+      capital: capitalMem,
+      sim_running: uiViewMode === "paper" ? (viewMode === "paper" ? !!E.running : !!(slots.paper && slots.paper.running)) : !!(slots.paper && slots.paper.running),
+      real_running: uiViewMode === "real" ? (viewMode === "real" ? !!E.running : !!(slots.real && slots.real.running)) : !!(slots.real && slots.real.running)
     };
   }
 
   var viewMode = "paper";
+  var uiViewMode = "paper";
   var slots = { paper: null, real: null };
   var swappingMode = false;
+  var tickBothBusy = false;
   function captureSlot() {
     return {
       running: !!E.running, universe: E.universe, profile: E.profile, forexLeverage: E.forexLeverage,
@@ -3778,13 +5150,14 @@
     E.running = !!slot.running; E.universe = slot.universe || "all"; E.profile = normalizeProfile(slot.profile);
     E.forexLeverage = normalizeForexLeverageSetting(slot.forexLeverage);
     E.cashUSD = slot.cashUSD; E.startingUSD = slot.startingUSD;
-    E.positions = slot.positions || []; E.trades = slot.trades || []; E.feed = slot.feed || [];
+    E.positions = (slot.positions || []).map(function (p) { return posIsForex(p) ? p : spotCoinTo1x(p); }); E.trades = slot.trades || []; E.feed = slot.feed || [];
     E.counters = slot.counters || { analyzed: 0, skipped: 0, blocked: 0, trades: 0 };
     E.cooldownUntil = slot.cooldownUntil || {}; E.banner = slot.banner || E.banner;
     E.sessionStartTS = slot.sessionStartTS || nowUnix(); E.lastCycleTS = slot.lastCycleTS || 0;
     E.cycleCount = slot.cycleCount || 0; E.activeStage = slot.activeStage || "Idle";
     if (slot.pairs) E.pairs = slot.pairs;
     E.watchedTokens = slot.watchedTokens || []; E.dexMeta = slot.dexMeta || {};
+    migrateWatchedTokens();
     E.dailyProfitTarget = Number(slot.dailyProfitTarget || 0); E.profitSmart = slot.profitSmart !== false;
     E.profitLockDay = slot.profitLockDay || ""; E.profitResumeDay = slot.profitResumeDay || "";
     E.profitNotifyDay = slot.profitNotifyDay || ""; E.profitHitPnL = Number(slot.profitHitPnL || 0);
@@ -3802,20 +5175,40 @@
       running: false, universe: "forex", profile: E.profile, forexLeverage: 0,
       cashUSD: STARTING_BALANCE, startingUSD: STARTING_BALANCE, positions: [], trades: [], feed: [],
       counters: { analyzed: 0, skipped: 0, blocked: 0, trades: 0 }, cooldownUntil: {},
-      banner: { kind: "scan", text: "Operação Real disponível somente no Trader Bot Windows", ts: nowUnix() },
+      banner: { kind: "scan", text: "Operação Real · configure a Capital.com e inicie o bot", ts: nowUnix() },
       sessionStartTS: nowUnix(), lastCycleTS: 0, cycleCount: 0, activeStage: "Idle", pairs: pairs,
       watchedTokens: [], dexMeta: {}, dailyProfitTarget: 0, profitSmart: true,
       newsMode: "shield"
     };
   }
+  function userTakeover() {
+    if (!swappingMode) return;
+    tickGen++;
+    slots[viewMode] = captureSlot();
+    viewMode = uiViewMode;
+    if (slots[viewMode]) applySlot(slots[viewMode]);
+    swappingMode = false;
+    tickBothBusy = false;
+  }
   function switchViewMode(mode) {
+    userTakeover();
     mode = mode === "real" ? "real" : "paper";
-    if (mode === viewMode) return;
+    uiViewMode = mode;
+    if (swappingMode) { saveState(); return; }
+    if (mode === viewMode) { saveState(); changed(); return; }
     slots[viewMode] = captureSlot();
     viewMode = mode;
     if (!slots[viewMode]) slots[viewMode] = mode === "real" ? freshRealSlot() : captureSlot();
     applySlot(slots[viewMode]);
     saveState(); changed();
+  }
+  function showEngineSlot(mode) {
+    mode = mode === "real" ? "real" : "paper";
+    if (viewMode === mode) return;
+    slots[viewMode] = captureSlot();
+    viewMode = mode;
+    if (!slots[viewMode]) slots[viewMode] = mode === "real" ? freshRealSlot() : captureSlot();
+    applySlot(slots[viewMode]);
   }
   async function runModeTick(full) {
     await refreshPricesOnly();
@@ -3824,25 +5217,39 @@
       else await refreshMarketOnly();
     }
   }
+  var tickGen = 0;
+  function withTickTimeout(promise, ms) {
+    return Promise.race([
+      promise,
+      new Promise(function (_, reject) { setTimeout(function () { reject(new Error("ciclo excedeu o tempo")); }, ms); })
+    ]);
+  }
   async function tickBoth(full) {
-    var shown = viewMode;
+    if (tickBothBusy) return;
+    tickBothBusy = true;
     swappingMode = true;
+    var gen = ++tickGen;
     try {
-      await runModeTick(full);
-      slots[shown] = captureSlot();
-      var other = shown === "paper" ? "real" : "paper";
+      showEngineSlot(uiViewMode);
+      await withTickTimeout(runModeTick(full), full ? 20000 : 12000);
+      if (gen !== tickGen) return;
+      slots[viewMode] = captureSlot();
+      var other = uiViewMode === "paper" ? "real" : "paper";
       if (!slots[other] && other === "real") slots[other] = freshRealSlot();
       if (slots[other]) {
-        applySlot(slots[other]);
-        viewMode = other;
-        await runModeTick(full);
+        showEngineSlot(other);
+        await withTickTimeout(runModeTick(full), full ? 20000 : 12000);
+        if (gen !== tickGen) return;
         slots[other] = captureSlot();
-        applySlot(slots[shown]);
-        viewMode = shown;
       }
-    } finally {
-      swappingMode = false;
-      saveState(); changed();
+    } catch (e) { /* um ciclo lento não pode travar a tela */ }
+    finally {
+      if (gen === tickGen) {
+        showEngineSlot(uiViewMode);
+        swappingMode = false;
+        tickBothBusy = false;
+        saveState(); changed();
+      }
     }
   }
 
@@ -3858,12 +5265,16 @@
     E: E, status: status, start: start, stop: stop, setMode: setMode, setProfile: setProfile, setUniverse: setUniverse, simShort: simShort, analyzeChart: analyzeChart, analyzeForexChart: analyzeForexChart, isForexMarketClosed: isForexMarketClosed, reset: reset,
     simBuy: simBuy, simClose: simClose, setForexLeverage: setForexLeverage, executeOpen: executeOpen, setStartingBalance: setStartingBalance, runCycle: runCycle, refreshMarketOnly: refreshMarketOnly, refreshPricesOnly: refreshPricesOnly,
     loadState: loadState, saveState: saveState, tick: tick, setOnChange: function (fn) { onChange = fn; },
-    setNewsMode: setNewsMode, refreshNewsCalendar: refreshNewsCalendar,
+    loadJournal: loadJournal, journalRows: journalRows,
+    uiLocked: function () { return swappingMode || viewMode !== uiViewMode; },
+    resyncCapital: resyncCapital, capitalMem: function () { return capitalMem; }, capitalCall: capitalCall, phantomCall: phantomCall,
+    setNewsMode: setNewsMode, refreshNewsCalendar: refreshNewsCalendar, refreshCryptoNews: refreshCryptoNews,
     _test: {
       ALL_TOKENS: ALL_TOKENS, tokensForUniverse: tokensForUniverse, getPrices: getPrices, getRoundTripSpreadPct: getRoundTripSpreadPct,
       getBuyQuote: getBuyQuote, getSellQuote: getSellQuote, getCandles: getCandles,
       closedCandles: closedCandles, analyzeChart: analyzeChart, analyzeTimeframeTrend: analyzeTimeframeTrend,
       detectSupportResistance: detectSupportResistance, detectCandlePattern: detectCandlePattern,
+      classifyCryptoHeadline: classifyCryptoHeadline, cryptoEntryDecisionJS: cryptoEntryDecisionJS, cryptoPositionDecisionJS: cryptoPositionDecisionJS,
       calcRSI: calcRSI, calcATR: calcATR, calcADX: calcADX, calcEMA: calcEMA, normalizeAndFillCandles: normalizeAndFillCandles,
       updatePositionsMark: updatePositionsMark, checkExits: checkExits, executeClose: executeClose,
       RISK_PROFILES: RISK_PROFILES, profileFor: profileFor, normalizeProfile: normalizeProfile, positionSizeUSD: positionSizeUSD, profileTag: profileTag,
@@ -3882,12 +5293,12 @@
 
   function $(id) { return document.getElementById(id); }
 
-  function showToast(msg) {
+  function showToast(msg, ms) {
     var el = $("toast");
     el.textContent = msg;
     el.classList.add("show");
     clearTimeout(el._t);
-    el._t = setTimeout(function () { el.classList.remove("show"); }, 2600);
+    el._t = setTimeout(function () { el.classList.remove("show"); }, ms || 2600);
   }
 
   function fmtPrice(px) {
@@ -3935,7 +5346,13 @@
     var wrap = $("chartWrap");
     var candles = (pair && pair.candles) ? pair.candles : [];
     if (!candles || candles.length < 2) {
-      wrap.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#5b6b7d;font-family:var(--mono);font-size:11px;">Carregando velas ao vivo...</div>';
+      var chartErr = pair && pair.chart_error;
+      wrap.innerHTML = '<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:6px;color:#5b6b7d;font-family:var(--mono);font-size:11px;">' +
+        (chartErr ? esc(chartErr) : "Carregando velas ao vivo...") +
+        (chartErr ? '<button type="button" id="btnChartRetry" class="btn-reset">Tentar de novo</button>' : "") +
+        "</div>";
+      var retry = $("btnChartRetry");
+      if (retry) retry.onclick = function () { if (pair) pair.chart_error = ""; Engine.refreshMarketOnly(); };
       return;
     }
 
@@ -4179,12 +5596,13 @@
       var lv = Number(btns[i].getAttribute("data-lev"));
       var on = lv === set;
       btns[i].className = "seg-btn" + (on ? (lv >= 50 ? " lev-red" : (lv >= 20 ? " lev-amber" : " lev-on")) : "");
-      if (lv === 0) btns[i].title = "Auto: XAU usa o perfil (" + (PROFILES[state && PROFILES[state.profile] ? state.profile : "medium"].xauLev) + "x) · moedas ficam em 1x";
+      if (lv === 0) btns[i].title = "Auto: XAU usa o perfil (" + (PROFILES[state && PROFILES[state.profile] ? state.profile : "medium"].xauLev) + "x). Vale só para XAUUSD.";
     }
   }
 
   var backendTrade = null;
   function render() {
+    if (!backendTrade && Engine.uiLocked && Engine.uiLocked() && state) return;
     state = backendTrade || Engine.status();
     if (!state) return;
 
@@ -4235,25 +5653,26 @@
     var eq = realMode ? Number(state.real_equity_usd || 0) : Number(state.equity_usd || 0);
     var pnl = realMode ? Number(state.real_pnl_usd || 0) : Number(state.total_pnl_usd || 0);
     var mult = realMode ? (Number(state.real_starting_usd) > 0 ? eq / Number(state.real_starting_usd) : 1) : Number(state.multiple || 1);
-    if ($("heroLabel")) $("heroLabel").textContent = realMode ? "OPERAÇÃO REAL · WINDOWS" : "SALDO SIMULADO";
+    if ($("heroLabel")) $("heroLabel").textContent = realMode ? "OPERAÇÃO REAL · CAPITAL.COM" : "SALDO SIMULADO";
     if ($("btnEditBalance")) $("btnEditBalance").style.display = realMode ? "none" : "";
     if ($("heroStart")) $("heroStart").style.display = realMode ? "none" : "";
     if ($("btnReset")) $("btnReset").style.display = realMode ? "none" : "";
     if ($("modePill")) {
-      $("modePill").textContent = realMode ? "SOMENTE WINDOWS" : "PAPER";
+      $("modePill").textContent = realMode ? (capitalUsesDemo(state) ? "REAL · DEMO" : "REAL · LIVE") : "PAPER";
       $("modePill").className = realMode ? "pill-real" : "pill-paper";
     }
     if ($("tradeModeGroup")) {
       var modeBtns = $("tradeModeGroup").querySelectorAll("button[data-mode]");
       for (var mi = 0; mi < modeBtns.length; mi++) {
         var mv = modeBtns[mi].getAttribute("data-mode");
-        modeBtns[mi].className = "seg-btn" + ((realMode ? "real" : "paper") === mv ? " active" : "");
+        modeBtns[mi].className = "seg-btn" + (!dashOpen && (realMode ? "real" : "paper") === mv ? " active" : "");
       }
+      if ($("btnDashTab")) $("btnDashTab").className = "seg-btn" + (dashOpen ? " active" : "");
     }
     if ($("simRunDot")) $("simRunDot").className = "run-dot" + (state.sim_running ? " on" : "");
     if ($("realRunDot")) $("realRunDot").className = "run-dot" + (state.real_running ? " on" : "");
     var balEl = $("heroBalance");
-    balEl.textContent = realMode ? "Windows" : fmtUSD(eq, false);
+    balEl.textContent = realMode ? fmtUSD(eq, false) : fmtUSD(eq, false);
     balEl.className = "hero-balance" + (!realMode && pnl > 0.005 ? " pos" : (!realMode && pnl < -0.005 ? " neg" : ""));
 
     var activity = "pausado";
@@ -4264,7 +5683,7 @@
     }
     var pnlCls = pnl >= 0 ? "pos" : "neg";
     $("heroSub").innerHTML = realMode
-      ? "Saldo e posições reais são consultados no Trader Bot Windows"
+      ? ('<span class="' + pnlCls + '">' + fmtUSD(pnl, true) + '</span> · equity Capital.com · ' + esc(activity))
       : '<span class="' + pnlCls + '">' + fmtUSD(pnl, true) + '</span> · ' + mult.toFixed(2) + 'x · ' + esc(activity);
     if ($("heroStartVal")) $("heroStartVal").textContent = fmtUSD(startingUSDNow(), false);
     if ($("btnReset")) $("btnReset").title = "Zerar a sessão e voltar ao saldo inicial de " + fmtUSD(startingUSDNow(), false);
@@ -4292,6 +5711,7 @@
     }
     $("pairTabs").innerHTML = tabsHtml;
     renderDexRadarIOS(state, activePair);
+    renderOppRadarIOS(state);
 
     var openPosForPair = null;
     if (state.positions && activePair) {
@@ -4362,7 +5782,7 @@
       $("analysisVerdict").className = "verdict-pill v-wait";
       $("analysisScore").textContent = "0/100";
       progFill.style.width = "0%";
-      $("analysisReason").textContent = (activePair && activePair.signal_note) || "Carregando leitura do gráfico...";
+      $("analysisReason").textContent = (activePair && (activePair.chart_error || activePair.signal_note)) || "Carregando leitura do gráfico...";
     }
 
     var isForexUniv = state.universe === "forex" || (activePair && activePair.symbol === "XAUUSD");
@@ -4373,14 +5793,12 @@
     if ($("mexcCard")) $("mexcCard").className = "mexc-card" + (isForexUniv ? " show" : "");
     var bEl = $("statusBanner");
     var ban = state.banner || { kind: "scan", text: "Scout · pronto" };
-    bEl.textContent = realMode
-      ? "Operação Real disponível somente no Trader Bot Windows · nenhuma ordem é enviada pelo iPhone"
-      : (ban.text || "Scout · pronto");
+    bEl.textContent = ban.text || "Scout · pronto";
     bEl.className = "banner " + (ban.kind || "scan");
-    $("btnToggle").disabled = realMode;
-    $("btnToggle").textContent = realMode ? "Operar pelo Windows" : (state.running ? "⏸ Pausar bot" : "▶ Iniciar bot");
-    $("btnTestBuy").disabled = realMode;
-    if ($("btnTestShort")) $("btnTestShort").disabled = realMode;
+    $("btnToggle").disabled = false;
+    $("btnToggle").textContent = state.running ? "⏸ Pausar bot" : "▶ Iniciar bot";
+    $("btnTestBuy").disabled = false;
+    if ($("btnTestShort")) $("btnTestShort").disabled = false;
     renderProfitTargetIOS(state);
     renderNewsRadarIOS(state);
 
@@ -4464,7 +5882,6 @@
   });
 
   $("btnToggle").addEventListener("click", async function () {
-    if (viewMode === "real") { showToast("Operação Real no iPhone não envia ordens. Use o Trader Bot Windows."); return; }
     var backend = location.protocol === "http:" || location.protocol === "https:";
     if (backend) {
       try {
@@ -4479,13 +5896,36 @@
       return;
     }
     if (Engine.E.running) { Engine.stop(); showToast("Bot pausado · só este modo"); }
-    else { Engine.start(); showToast("Bot iniciado · só este modo"); }
+    else {
+      var cap = Engine.capitalMem ? Engine.capitalMem() : null;
+      if (viewMode === "real" && cap && cap.live_enabled && cap.demo === false) {
+        var okLive = window.confirm("Confirmar Operação Real LIVE na Capital.com? O iPhone vai enviar ordens com dinheiro real. Stop e alvo ficam no servidor da corretora.");
+        if (!okLive) { showToast("Início em Live cancelado"); return; }
+      }
+      if (viewMode === "real" && Engine.E.universe === "memecoins") {
+        if (!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.phantomBridge)) {
+          showToast("Atualize o app (TraderBot.ipa) para usar a Phantom");
+          return;
+        }
+        var okMeme = window.confirm("Confirmar memecoins reais com a Phantom? O bot pode comprar tokens voláteis. Use só uma carteira separada com pouco SOL.");
+        if (!okMeme) { showToast("Início de memecoin real cancelado"); return; }
+      }
+      Engine.start();
+      showToast("Bot iniciado · só este modo");
+    }
     render();
   });
 
+  if ($("oppRadar")) $("oppRadar").addEventListener("click", function (ev) {
+    var chip = ev.target.closest ? ev.target.closest("button[data-venue]") : null;
+    if (!chip) return;
+    $("oppRadar").querySelectorAll(".radar-chip").forEach(function (b) { b.className = "seg-btn radar-chip" + (b === chip ? " active" : ""); });
+    renderOppRadarIOS(state);
+  });
   $("univGroup").addEventListener("click", function (ev) {
     var b = ev.target.closest("button[data-univ]");
     if (!b) return;
+    if (typeof userTakeover === "function") userTakeover();
     userPinnedSymbol = false;
     Engine.setUniverse(b.getAttribute("data-univ"));
     render();
@@ -4495,6 +5935,7 @@
   $("profileGroup").addEventListener("click", function (ev) {
     var b = ev.target.closest("button[data-profile]");
     if (!b) return;
+    if (typeof userTakeover === "function") userTakeover();
     try {
       Engine.setProfile(b.getAttribute("data-profile"));
       render();
@@ -4509,6 +5950,7 @@
     $("leverageGroup").addEventListener("click", async function (ev) {
       var btn = ev.target.closest ? ev.target.closest("button[data-lev]") : null;
       if (!btn || busy) return;
+      if (typeof userTakeover === "function") userTakeover();
       var lv = Number(btn.getAttribute("data-lev"));
       busy = true;
       try {
@@ -4626,9 +6068,40 @@
     function offlineNote() {
       showToast("MEXC ao vivo roda no Trader Bot do Windows.");
     }
+    function nativeCapital() {
+      return window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.capitalBridge;
+    }
+    function maskCapitalFields(st) {
+      if ($("capitalApiKey") && st && st.api_key_masked) { $("capitalApiKey").value = ""; $("capitalApiKey").placeholder = st.api_key_masked; }
+      if ($("capitalEmail") && st && st.identifier_masked) { $("capitalEmail").value = ""; $("capitalEmail").placeholder = st.identifier_masked; }
+      if ($("capitalPass") && st && st.has_password) { $("capitalPass").value = ""; $("capitalPass").placeholder = "•••• (salva no Keychain)"; }
+      if ($("capitalDemo") && st) $("capitalDemo").value = st.demo === false ? "live" : "demo";
+      if ($("capitalLive") && st) $("capitalLive").checked = !!st.live_enabled;
+      if ($("capitalEpic") && st && st.epic) $("capitalEpic").value = st.epic;
+    }
+    async function saveNativeCapital() {
+      var payload = capitalPayloadIOS();
+      payload.action = "save";
+      var st = await NativeBridgeCapital(payload);
+      if (Engine.resyncCapital) await Engine.resyncCapital(false);
+      maskCapitalFields(st);
+      paintCapital(Object.assign({}, st, Engine.capitalMem ? Engine.capitalMem() : {}));
+      return st;
+    }
+    function NativeBridgeCapital(payload) {
+      if (window.TraderBotEngine && window.TraderBotEngine.capitalCall) {
+        return window.TraderBotEngine.capitalCall(payload.action, payload);
+      }
+      return Promise.reject(new Error("ponte Capital.com indisponível"));
+    }
     if ($("btnCapitalSave")) $("btnCapitalSave").addEventListener("click", async function () {
-      if (!backendReady()) { showToast("A execução real na Capital.com roda no Trader Bot do Windows."); return; }
       try {
+        if (nativeCapital()) {
+          await saveNativeCapital();
+          showToast("Capital.com salva no Keychain");
+          return;
+        }
+        if (!backendReady()) { showToast("Abra o app iPhone para salvar a Capital.com no Keychain."); return; }
         var st = await mexcApi("/api/capital/config", "POST", capitalPayloadIOS());
         if ($("capitalPass")) $("capitalPass").value = "";
         paintCapital(st);
@@ -4636,8 +6109,18 @@
       } catch (e) { showToast("Capital.com: " + e.message); }
     });
     if ($("btnCapitalTest")) $("btnCapitalTest").addEventListener("click", async function () {
-      if (!backendReady()) { showToast("A execução real na Capital.com roda no Trader Bot do Windows."); return; }
       try {
+        if (nativeCapital()) {
+          await saveNativeCapital();
+          var tested = await window.TraderBotEngine.capitalCall("test", {});
+          if (Engine.resyncCapital) await Engine.resyncCapital(false);
+          maskCapitalFields(tested);
+          paintCapital(tested);
+          if ($("capitalLog")) $("capitalLog").textContent = "Conectada · equity $" + Number(tested.equity || 0).toFixed(2) + " · " + (tested.market_status || "GOLD");
+          showToast("Capital.com conectada");
+          return;
+        }
+        if (!backendReady()) { showToast("Abra o app iPhone para testar a Capital.com."); return; }
         await mexcApi("/api/capital/config", "POST", capitalPayloadIOS());
         var st = await mexcApi("/api/capital/test", "POST");
         paintCapital(st);
@@ -4645,8 +6128,18 @@
       } catch (e) { showToast("Capital.com: " + e.message); }
     });
     if ($("btnCapitalClose")) $("btnCapitalClose").addEventListener("click", async function () {
-      if (!backendReady()) { showToast("A execução real na Capital.com roda no Trader Bot do Windows."); return; }
       try {
+        if (nativeCapital()) {
+          var rows = await window.TraderBotEngine.capitalCall("positions", {});
+          var n = 0;
+          for (var i = 0; i < (rows || []).length; i++) {
+            if (rows[i].deal_id) { await window.TraderBotEngine.capitalCall("close", { deal_id: rows[i].deal_id }); n++; }
+          }
+          if (Engine.resyncCapital) await Engine.resyncCapital(true);
+          showToast("Posições Capital.com fechadas: " + n);
+          return;
+        }
+        if (!backendReady()) { showToast("Abra o app iPhone para fechar posições da Capital.com."); return; }
         var out = await mexcApi("/api/capital/close", "POST");
         paintCapital(out.capital || out);
         showToast("Posições Capital.com fechadas: " + (out.closed || 0));
@@ -4745,7 +6238,7 @@
     runCycle();
   });
 
-  var APP_VERSION = "4.3.4";
+  var APP_VERSION = "4.15.0";
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
 
@@ -4785,15 +6278,33 @@
     if (n >= 1e3) return "$" + (n / 1e3).toFixed(0) + "k";
     return "$" + n.toFixed(0);
   }
+  function renderOppRadarIOS(st) {
+    var box = $("oppRadarList");
+    if (!box) return;
+    var rows = (st && st.radar) || [];
+    var chip = document.querySelector("#oppRadar .radar-chip.active");
+    var venue = chip ? chip.getAttribute("data-venue") : "";
+    if (venue) rows = rows.filter(function (r) { return r.venue === venue; });
+    if (!rows.length) { box.textContent = "Radar ainda sem candidatos."; return; }
+    rows = rows.slice().sort(function (a, b) { return Number(b.ev || 0) - Number(a.ev || 0); });
+    box.className = "opp-list";
+    box.innerHTML = rows.slice(0, 24).map(function (r) {
+      var status = r.status || (r.picked ? "escolhido" : "filtrado");
+      var label = status === "escolhido" ? "Escolhido" : (status === "observando" ? "Observando" : "Filtrado");
+      var nums = (r.why === "sem dados" || String(r.why || "").indexOf("sem dados") === 0)
+        ? "<span>sem dados</span>"
+        : "<span>Pot " + Number(r.potential || 0).toFixed(1) + "%</span><span>EV " + Number(r.ev || 0).toFixed(2) + "</span>";
+      return '<div class="opp-card"><div class="opp-top"><span class="opp-sym">' + esc(r.symbol) + '</span><span class="opp-chip">' + esc(r.venue || "") + '</span><span class="opp-risk">' + esc(r.risk_level || "") + '</span><span class="opp-status ' + esc(status) + '">' + label + '</span></div><div class="opp-nums">' + nums + '</div><div class="opp-why">' + esc(r.why || "") + "</div></div>";
+    }).join("");
+  }
   function renderDexRadarIOS(st, pair) {
     var radar = $("dexRadar");
     if (!radar) return;
-    var show = st && (st.universe === "memecoins" || st.universe === "all");
+    var show = st && (st.universe === "memecoins" || st.universe === "all" || st.universe === "pump");
     radar.className = "dex-radar" + (show ? " show" : "");
     var meta = $("dexMeta");
     if (!show) { if (meta) meta.className = "dex-meta"; return; }
-    var info = st.dex_radar || {};
-    $("dexRadarCount").textContent = "Radar DEX: " + Number(info.count || 0) + " moedas ativas" + (info.last_scan_at ? " · atualizado" : "");
+    $("dexRadarCount").textContent = "Cole o mint ou o link";
     if (!meta) return;
     var isMeme = pair && pair.symbol !== "XAUUSD" && pair.group !== "majors";
     if (!isMeme && pair) {
@@ -4818,11 +6329,11 @@
     var q = ($("dexSearch") && $("dexSearch").value || "").trim();
     if (!q) return;
     try {
-      var cand = await watchDexIOS(q);
+      var cand = await watchPumpIOS(q);
       selectedSymbol = cand.symbol; userPinnedSymbol = true;
       $("dexSearch").value = "";
       state = Engine.status(); render();
-      showToast("Radar: " + cand.symbol + " adicionado");
+      showToast("pump.fun: " + cand.symbol + " · " + (cand.note || "adicionado"));
     } catch (e) { showToast("Radar: " + e.message); }
   }
   if ($("btnDexWatch")) $("btnDexWatch").addEventListener("click", watchDexClick);
@@ -4990,8 +6501,54 @@
     var d = new Date(Number(unix || 0) * 1000);
     return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
   }
+  
+  var newsTab = "crypto";
+  function newsAgo(unix) {
+    var sec = Math.max(0, Math.floor(Date.now() / 1000) - Number(unix || 0));
+    if (!unix) return "";
+    if (sec < 90) return "agora";
+    if (sec < 3600) return Math.floor(sec / 60) + " min";
+    if (sec < 86400) return Math.floor(sec / 3600) + " h";
+    return Math.floor(sec / 86400) + " d";
+  }
+  function newsImpactBadge(impact) {
+    if (impact > 0) return "🟢";
+    if (impact < 0) return "🔴";
+    return "⚪";
+  }
+  function heldNewsSymbols(st) {
+    var held = {};
+    ((st && st.positions) || []).forEach(function (p) { held[String(p.symbol || "").toUpperCase()] = true; });
+    return held;
+  }
+  function renderCryptoNewsPane(st) {
+    var news = (st && st.news) || {};
+    var items = news.crypto || [];
+    var heldOnly = $("newsHeldOnly") && $("newsHeldOnly").checked;
+    var held = heldNewsSymbols(st);
+    if (heldOnly) items = items.filter(function (it) { return (it.assets || []).some(function (s) { return held[s]; }); });
+    if ($("newsCryptoNext")) {
+      $("newsCryptoNext").textContent = news.market_risk || (news.crypto_error ? news.crypto_error : (items.length ? (items.length + " notícias recentes") : "Nenhuma notícia cripto no cache"));
+    }
+    if ($("newsCryptoList")) {
+      $("newsCryptoList").innerHTML = items.slice(0, 8).map(function (it) {
+        var title = esc(it.title || "");
+        var link = it.url ? '<a href="' + esc(it.url) + '" target="_blank" rel="noopener">' + title + "</a>" : title;
+        var assets = (it.assets || []).slice(0, 4).join(" ");
+        return '<div class="news-item"><span>' + newsImpactBadge(it.impact) + '</span><div>' + link + '<div class="news-meta">' + esc(it.source || "") + " · " + newsAgo(it.published) + (assets ? " · " + esc(assets) : "") + "</div></div></div>";
+      }).join("");
+    }
+    if ($("newsCryptoPane")) $("newsCryptoPane").hidden = newsTab !== "crypto";
+    if ($("newsMacroPane")) $("newsMacroPane").hidden = newsTab !== "macro";
+    if ($("newsTabGroup")) {
+      var tabs = $("newsTabGroup").querySelectorAll("button[data-news-tab]");
+      for (var t = 0; t < tabs.length; t++) tabs[t].className = "seg-btn" + (tabs[t].getAttribute("data-news-tab") === newsTab ? " active" : "");
+    }
+  }
+
   function renderNewsRadarIOS(st) {
     if (!$("newsRadar") || !st) return;
+    renderCryptoNewsPane(st);
     var news = st.news || {};
     var mode = news.mode || "shield";
     var badge = news.badge || (mode === "hunter" ? "Caçador" : (mode === "off" ? "Desligado" : "Escudo"));
@@ -5025,6 +6582,30 @@
       }
     }
   }
+  
+  if ($("newsTabGroup")) $("newsTabGroup").addEventListener("click", function (ev) {
+    var btn = ev.target.closest ? ev.target.closest("button[data-news-tab]") : null;
+    if (!btn) return;
+    newsTab = btn.getAttribute("data-news-tab") || "crypto";
+    render();
+  });
+  if ($("newsHeldOnly")) $("newsHeldOnly").addEventListener("change", function () { render(); });
+  if ($("newsNotify")) {
+    try { $("newsNotify").checked = localStorage.getItem("traderbot_news_notify") === "1"; } catch (e) {}
+    $("newsNotify").addEventListener("change", function () {
+      try { localStorage.setItem("traderbot_news_notify", $("newsNotify").checked ? "1" : "0"); } catch (e) {}
+    });
+  }
+  if ($("newsPanicToken")) $("newsPanicToken").addEventListener("change", function () {
+    var token = $("newsPanicToken").value.trim();
+    try { localStorage.setItem("traderbot_cryptopanic", token); } catch (e) {}
+    if (location.protocol === "http:" || location.protocol === "https:") {
+      fetch("/api/news/cryptopanic", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: token }) }).catch(function () {});
+    } else if (window.Engine && Engine.refreshCryptoNews) {
+      Engine.refreshCryptoNews();
+    }
+  });
+
   if ($("newsModeGroup")) $("newsModeGroup").addEventListener("click", async function (ev) {
     var btn = ev.target.closest ? ev.target.closest("button[data-news]") : null;
     if (!btn) return;
@@ -5046,6 +6627,8 @@
   if ($("tradeModeGroup")) $("tradeModeGroup").addEventListener("click", async function (ev) {
     var btn = ev.target.closest ? ev.target.closest("button[data-mode]") : null;
     if (!btn) return;
+    if (typeof userTakeover === "function") userTakeover();
+    if (typeof setDashOpen === "function") setDashOpen(false);
     var mode = btn.getAttribute("data-mode");
     var backend = location.protocol === "http:" || location.protocol === "https:";
     if (backend) {
@@ -5142,6 +6725,8 @@
   // ---------------- v3.3.0: "🌙 Segundo plano" (somente app iPhone com suporte nativo) ----------------
   var BG_PREF_KEY = "traderbot_bg_mode";
   var bgModeOn = false;
+  var bgLeftForeground = false;
+  var bgCyclesAtLeave = 0;
 
   function bgSupported() {
     try { return window.__TRADERBOT_BG_SUPPORTED === true && Native.has("setBackgroundMode"); } catch (e) { return false; }
@@ -5163,9 +6748,60 @@
   function applyBgMode(on, userInitiated) {
     return Native.call("setBackgroundMode", { enabled: !!on, userInitiated: !!userInitiated }, 8000).then(function (r) {
       if (r && r.error) throw new Error(String(r.error));
-      return !!(r && r.enabled);
+      if (on && r && r.playing === false) throw new Error("o áudio de segundo plano não está tocando");
+      return !!(r && r.enabled && r.playing !== false);
     });
   }
+  function startBgAudioInPage() {
+    try {
+      var el = document.getElementById("bgAudio");
+      if (!el) {
+        el = document.createElement("audio");
+        el.id = "bgAudio";
+        el.loop = true;
+        el.setAttribute("playsinline", "true");
+        el.volume = 0.01;
+        el.src = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=";
+        document.body.appendChild(el);
+      }
+      var p = el.play();
+      if (p && p.catch) p.catch(function () {});
+    } catch (e) { /* o áudio nativo continua sendo a âncora */ }
+  }
+  function bgCycleCount() {
+    try { return Number(localStorage.getItem("traderbot_bg_js_cycles") || 0); } catch (e) { return 0; }
+  }
+  function markBgLeftForeground() {
+    if (!bgModeOn || bgLeftForeground) return;
+    bgLeftForeground = true;
+    bgCyclesAtLeave = bgCycleCount();
+  }
+  window.__bgTick = function () {
+    try {
+      var n = bgCycleCount() + 1;
+      localStorage.setItem("traderbot_bg_js_cycles", String(n));
+      localStorage.setItem("traderbot_bg_js_last", String(Math.floor(Date.now() / 1000)));
+      if (Engine && Engine.tick) Engine.tick();
+    } catch (e) { /* um ciclo de fundo não pode derrubar a tela */ }
+  };
+  window.__bgReport = function (beats, age, playing) {
+    var wasOn = bgModeOn;
+    if (bgModeOn && (!playing || (age >= 0 && age > 45))) {
+      bgModeOn = false;
+      renderBgButton();
+    }
+    var ran = Math.max(0, bgCycleCount() - bgCyclesAtLeave);
+    if (wasOn && (bgLeftForeground || ran > 0)) {
+      var label = ran === 1 ? "ciclo" : "ciclos";
+      showToast("Segundo plano: " + ran + " " + label + " com a tela bloqueada", 3800);
+    }
+    bgLeftForeground = false;
+    bgCyclesAtLeave = bgCycleCount();
+  };
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "hidden") markBgLeftForeground();
+  });
+  window.addEventListener("pagehide", markBgLeftForeground);
   window.__traderBotNotifyTrade = function (title, body) {
     try {
       if (!Native.has("notifyTrade")) return;
@@ -5183,13 +6819,14 @@
         return;
       }
       var want = !bgModeOn;
+      if (want) startBgAudioInPage();
       applyBgMode(want, true).then(function (on) {
         bgModeOn = on;
         bgPrefWrite(on);
         renderBgButton();
         showToast(on
-          ? "🌙 Segundo plano ON · o bot segue operando com a tela bloqueada e avisa por notificação"
-          : "🌙 Segundo plano OFF");
+          ? "🌙 Segundo plano ON · Modo de baixo consumo e fechar o app deslizando param o bot."
+          : "🌙 Segundo plano OFF", on ? 4800 : 2600);
       }).catch(function (e) {
         bgModeOn = false;
         renderBgButton();
@@ -5198,9 +6835,362 @@
     });
   }
 
+  function paintCapitalBoot(st) {
+    if (!st) return;
+    if ($("capitalApiKey") && st.api_key_masked) $("capitalApiKey").placeholder = st.api_key_masked;
+    if ($("capitalEmail") && st.identifier_masked) $("capitalEmail").placeholder = st.identifier_masked;
+    if ($("capitalPass") && st.has_password) $("capitalPass").placeholder = "•••• (salva no Keychain)";
+    if ($("capitalDemo")) $("capitalDemo").value = st.demo === false ? "live" : "demo";
+    if ($("capitalLive")) $("capitalLive").checked = !!st.live_enabled;
+    if (window.renderCapitalCardIOS) window.renderCapitalCardIOS(true, st);
+  }
+
+  function bindPhantomCard() {
+    async function refreshPhantom() {
+      if (!NativeHasPhantom()) {
+        if ($("phantomPill")) { $("phantomPill").textContent = "ATUALIZE O APP"; $("phantomPill").className = "mexc-pill off"; }
+        if ($("phantomBal")) $("phantomBal").textContent = "Atualize o app (TraderBot.ipa) para usar a Phantom";
+        if ($("phantomScan")) $("phantomScan").textContent = "Atualize o app (TraderBot.ipa) para usar a Phantom";
+        return;
+      }
+      if (!window.TraderBotEngine) return;
+      try {
+        var st = await window.__phantomCall("status");
+        var bal = st.connected ? await window.__phantomCall("balances") : null;
+        if ($("phantomPill")) { $("phantomPill").textContent = st.connected ? "CONECTADA" : "DESCONECTADA"; $("phantomPill").className = "mexc-pill " + (st.connected ? "live" : "off"); }
+        if ($("phantomBal")) $("phantomBal").textContent = st.connected ? ("Carteira " + st.address + " · " + Number((bal && bal.sol) || 0).toFixed(4) + " SOL") : "Carteira: --";
+        if ($("phantomSecret") && st.has_dedicated) $("phantomSecret").placeholder = st.dedicated_masked || "•••• salva no Keychain";
+      } catch (e) { if ($("phantomBal")) $("phantomBal").textContent = "Phantom: " + (e.message || e); }
+    }
+    function NativeHasPhantom() { return window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.phantomBridge; }
+    window.__phantomCall = function (action, extra) {
+      if (!NativeHasPhantom() || !Engine.phantomCall) return Promise.reject(new Error("Atualize o app (TraderBot.ipa) para usar a Phantom"));
+      return Engine.phantomCall(action, extra);
+    };
+    if ($("btnPhantomConnect")) $("btnPhantomConnect").addEventListener("click", async function () {
+      try { await window.__phantomCall("save", phantomSettings()); await window.__phantomCall("connect"); await refreshPhantom(); showToast("Phantom conectada"); }
+      catch (e) { showToast("Phantom: " + e.message); }
+    });
+    if ($("btnPhantomSave")) $("btnPhantomSave").addEventListener("click", async function () {
+      try {
+        await window.__phantomCall("save", phantomSettings());
+        var secret = ($("phantomSecret") && $("phantomSecret").value.trim()) || "";
+        if (secret) await window.__phantomCall("import", { secret: secret });
+        if ($("phantomSecret")) $("phantomSecret").value = "";
+        await refreshPhantom();
+        showToast("Carteira dedicada salva no Keychain");
+      } catch (e) { showToast("Phantom: " + e.message); }
+    });
+    if ($("btnPhantomRemove")) $("btnPhantomRemove").addEventListener("click", async function () {
+      try { await window.__phantomCall("remove"); await refreshPhantom(); showToast("Carteira removida"); }
+      catch (e) { showToast(e.message); }
+    });
+    if ($("btnPhantomSell")) $("btnPhantomSell").addEventListener("click", async function () {
+      if (!window.confirm("Vender todas as memecoins reais da carteira agora?")) return;
+      try {
+        var positions = (Engine.status().positions || []).filter(function (p) { return p.phantom_real; });
+        for (var i = 0; i < positions.length; i++) await Engine.simClose(positions[i].id);
+        showToast("Venda de emergência enviada");
+      } catch (e) { showToast(e.message); }
+    });
+    refreshPhantom();
+  }
+  function phantomSettings() {
+    return {
+      mode: ($("phantomMode") && $("phantomMode").value) || "approve",
+      rpc_url: ($("phantomRPC") && $("phantomRPC").value.trim()) || "https://api.mainnet-beta.solana.com",
+      slippage_bps: Math.round(Number(($("phantomSlip") && $("phantomSlip").value) || 3) * 100),
+      max_sol: Number(($("phantomMax") && $("phantomMax").value) || 0.05),
+      max_positions: Number(($("phantomPos") && $("phantomPos").value) || 1)
+    };
+  }
+
+  var dashOpen = false;
+  var dashBook = "paper";
+  var dashPeriod = 30;
+  function setDashOpen(on) {
+    dashOpen = !!on;
+    document.body.classList.toggle("dash-open", dashOpen);
+    if ($("dashPanel")) $("dashPanel").className = dashOpen ? "controls show" : "controls";
+    if ($("btnDashTab")) $("btnDashTab").className = "seg-btn" + (dashOpen ? " active" : "");
+    if (dashOpen && $("tradeModeGroup")) {
+      $("tradeModeGroup").querySelectorAll("button[data-mode]").forEach(function (b) { b.className = "seg-btn"; });
+    }
+  }
+  function calendarKeys() {
+    var n = dashPeriod > 0 ? Math.min(dashPeriod, 42) : 42;
+    var out = [], now = new Date();
+    for (var i = n - 1; i >= 0; i--) {
+      var d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+      out.push(d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"));
+    }
+    return out;
+  }
+  function dashRows() {
+    var rows = Engine.journalRows ? Engine.journalRows(dashBook) : [];
+    if (dashPeriod > 0) {
+      var cut = Math.floor(Date.now() / 1000) - dashPeriod * 86400;
+      rows = rows.filter(function (r) { return (r.closed_at || 0) >= cut; });
+    }
+    return rows;
+  }
+  function dayKeyLocal(ts) {
+    var d = new Date((ts || 0) * 1000);
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  }
+  function renderDashboard() {
+    var rows = dashRows().slice().sort(function (a, b) { return (a.closed_at || 0) - (b.closed_at || 0); });
+    var pnl = 0, wins = 0, gains = 0, losses = 0, winN = 0, lossN = 0, eq = 0, peak = 0, maxDD = 0, streak = 0;
+    var byDay = {};
+    rows.forEach(function (r) {
+      var p = Number(r.pnl_usd) || 0;
+      pnl += p;
+      if (p >= 0) { wins++; gains += p; winN++; streak = streak >= 0 ? streak + 1 : 1; }
+      else { losses += -p; lossN++; streak = streak <= 0 ? streak - 1 : -1; }
+      eq += p; if (eq > peak) peak = eq; if (peak - eq > maxDD) maxDD = peak - eq;
+      var k = dayKeyLocal(r.closed_at);
+      byDay[k] = (byDay[k] || 0) + p;
+    });
+    var days = Object.keys(byDay).sort();
+    var best = days.length ? days.reduce(function (a, b) { return byDay[a] >= byDay[b] ? a : b; }) : "--";
+    var worst = days.length ? days.reduce(function (a, b) { return byDay[a] <= byDay[b] ? a : b; }) : "--";
+    var pf = losses > 0 ? gains / losses : (gains > 0 ? 99 : 0);
+    var avgW = winN ? gains / winN : 0, avgL = lossN ? losses / lossN : 0;
+    var exp = rows.length ? pnl / rows.length : 0;
+    $("dashKpis").innerHTML = [
+      ["PnL", "$" + pnl.toFixed(2)], ["Acerto", rows.length ? (wins / rows.length * 100).toFixed(0) + "%" : "--"],
+      ["Profit factor", pf.toFixed(2)], ["Ganho médio", "$" + avgW.toFixed(2)], ["Perda média", "$" + avgL.toFixed(2)],
+      ["Expectativa", "$" + exp.toFixed(2)], ["Drawdown", "$" + maxDD.toFixed(2)], ["Melhor dia", best],
+      ["Pior dia", worst], ["Sequência", String(streak)]
+    ].map(function (x) { return '<div class="dash-kpi"><span>' + x[0] + '</span><b>' + x[1] + "</b></div>"; }).join("");
+    var maxAbs = 1;
+    days.forEach(function (k) { maxAbs = Math.max(maxAbs, Math.abs(byDay[k])); });
+    var cal = calendarKeys();
+    $("dashCal").innerHTML = (rows.length ? "" : '<div class="dash-empty">Sem trades neste período.</div>') + cal.map(function (k) {
+      if (!Object.prototype.hasOwnProperty.call(byDay, k)) return '<button type="button" class="dash-day empty" data-day="' + k + '">' + k.slice(8) + "</button>";
+      var v = byDay[k], a = Math.min(0.85, Math.abs(v) / maxAbs);
+      var bg = v >= 0 ? "rgba(34,197,94," + a + ")" : "rgba(239,68,68," + a + ")";
+      return '<button type="button" class="dash-day" data-day="' + k + '" style="background:' + bg + '">' + k.slice(8) + "</button>";
+    }).join("");
+    drawDashChart(rows);
+    $("dashBreaks").innerHTML = breakdownHtml(rows);
+    $("dashDiag").innerHTML = diagnosticsHtml(rows);
+  }
+  function drawDashChart(rows) {
+    var c = $("dashChart"); if (!c) return;
+    var ctx = c.getContext("2d");
+    ctx.clearRect(0, 0, c.width, c.height);
+    if (!rows.length) return;
+    var byDay = {};
+    rows.forEach(function (r) { var k = dayKeyLocal(r.closed_at); byDay[k] = (byDay[k] || 0) + (Number(r.pnl_usd) || 0); });
+    var keys = Object.keys(byDay).sort();
+    var maxAbs = 1, cum = 0, cums = [];
+    keys.forEach(function (k) { maxAbs = Math.max(maxAbs, Math.abs(byDay[k])); cum += byDay[k]; cums.push(cum); });
+    var w = c.width / keys.length;
+    keys.forEach(function (k, i) {
+      var h = Math.abs(byDay[k]) / maxAbs * 50;
+      ctx.fillStyle = byDay[k] >= 0 ? "#22c55e" : "#ef4444";
+      ctx.fillRect(i * w + 1, byDay[k] >= 0 ? 60 - h : 60, Math.max(1, w - 2), h);
+    });
+    var minC = Math.min.apply(null, cums), maxC = Math.max.apply(null, cums), span = Math.max(1, maxC - minC);
+    ctx.strokeStyle = "#38bdf8"; ctx.beginPath();
+    cums.forEach(function (v, i) {
+      var x = i * w + w / 2, y = 130 - (v - minC) / span * 60;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+  }
+  function groupPnl(rows, keyFn) {
+    var map = {};
+    rows.forEach(function (r) {
+      var k = keyFn(r) || "?";
+      if (!map[k]) map[k] = { n: 0, pnl: 0 };
+      map[k].n++; map[k].pnl += Number(r.pnl_usd) || 0;
+    });
+    return Object.keys(map).sort(function (a, b) { return map[a].pnl - map[b].pnl; }).map(function (k) {
+      return "<tr><td>" + esc(k) + "</td><td>" + map[k].n + "</td><td>$" + map[k].pnl.toFixed(2) + "</td></tr>";
+    }).join("");
+  }
+  function breakdownHtml(rows) {
+    function table(title, html) { return "<div class='mexc-note'><b>" + title + "</b>" + (rows.length ? "<table class='dash-table'>" + html + "</table>" : "<div class='mexc-note'>Sem dados</div>") + "</div>"; }
+    return table("Por símbolo", groupPnl(rows, function (r) { return r.symbol; })) +
+      table("Por saída", groupPnl(rows, function (r) { return r.exit_reason; })) +
+      table("Por estratégia", groupPnl(rows, function (r) { return r.strategy; })) +
+      table("Por hora", groupPnl(rows, function (r) { return String(new Date((r.closed_at || 0) * 1000).getHours()) + "h"; })) +
+      table("Por dia da semana", groupPnl(rows, function (r) { return ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"][new Date((r.closed_at || 0) * 1000).getDay()]; })) +
+      table("Por lado", groupPnl(rows, function (r) { return r.side; })) +
+      table("Por venue", groupPnl(rows, function (r) { return r.venue; })) +
+      table("Por risco", groupPnl(rows, function (r) { return r.risk_level; })) +
+      table("Por notícia", groupPnl(rows, function (r) { return (r.news_headline || r.news_impact) ? "influenciado por notícia" : "sem notícia"; }));
+  }
+  function diagnosticsHtml(rows) {
+    if (rows.length < 5) return "Poucos dados ainda.";
+    var notes = [];
+    function add(condRows, text) {
+      if (condRows.length < 5) return;
+      var impact = condRows.reduce(function (s, r) { return s + (Number(r.pnl_usd) || 0); }, 0);
+      notes.push(text + " · " + condRows.length + " trades · $" + impact.toFixed(2));
+    }
+    add(rows.filter(function (r) { return /STOP/i.test(r.exit_reason || "") && (r.duration_s || 0) <= 20 * 60; }), "Stops em até 20 min: entrada cedo ou stop curto");
+    add(rows.filter(function (r) { return (r.pnl_usd || 0) < 0 && (r.tp_pct || 0) > 0 && (r.mfe_pct || 0) >= r.tp_pct * 0.6; }), "Perdedores que chegaram a 60% do alvo e voltaram: faltou parcial ou breakeven");
+    var fomo = rows.filter(function (r) { return (r.entry && ((r.entry.rsi_15m || 0) >= 68 || Math.abs(r.entry.ema_dist_atr || 0) >= 1.5)); });
+    var rest = rows.filter(function (r) { return fomo.indexOf(r) < 0; });
+    if (fomo.length >= 5 && rest.length >= 5) {
+      var wr = function (xs) { return xs.filter(function (r) { return (r.pnl_usd || 0) >= 0; }).length / xs.length * 100; };
+      notes.push("FOMO (RSI alto ou longe da EMA21): acerto " + wr(fomo).toFixed(0) + "% contra " + wr(rest).toFixed(0) + "% nos demais · " + fomo.length + " trades");
+    }
+    var bySym = {}, byHour = {};
+    rows.forEach(function (r) {
+      bySym[r.symbol] = (bySym[r.symbol] || 0) + (Number(r.pnl_usd) || 0);
+      var h = new Date((r.closed_at || 0) * 1000).getHours();
+      byHour[h] = (byHour[h] || 0) + (Number(r.pnl_usd) || 0);
+    });
+    var worstSym = Object.keys(bySym).sort(function (a, b) { return bySym[a] - bySym[b]; })[0];
+    var worstHour = Object.keys(byHour).sort(function (a, b) { return byHour[a] - byHour[b]; })[0];
+    if (worstSym) notes.push("Pior símbolo: " + worstSym + " · $" + bySym[worstSym].toFixed(2));
+    if (worstHour) notes.push("Pior hora: " + worstHour + "h · $" + byHour[worstHour].toFixed(2));
+    add(rows.filter(function (r) { return /TEMPO/i.test(r.exit_reason || "") && (r.pnl_usd || 0) < 0; }), "Saídas por TEMPO negativas");
+    add(rows.filter(function (r) { return r.entry && (r.entry.spread_pct || 0) >= 0.12; }), "Trades com spread alto");
+    var cluster = 0, run = 0;
+    rows.forEach(function (r) { if ((r.pnl_usd || 0) < 0) { run++; if (run >= 3) cluster++; } else run = 0; });
+    if (cluster >= 5) notes.push("Sequências de 3+ perdas: " + cluster + " trades depois de perdas seguidas");
+    return notes.length ? notes.map(function (n) { return "<div>" + esc(n) + "</div>"; }).join("") : "Poucos dados ainda.";
+  }
+  function isoLocal(ts) {
+    if (!ts) return "";
+    var d = new Date(ts * 1000);
+    function p(n) { return String(n).padStart(2, "0"); }
+    return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds());
+  }
+  function csvNum(v) {
+    if (v === null || v === undefined || v === "") return "";
+    var n = Number(v);
+    if (!isFinite(n)) return "";
+    return String(n).replace(".", ",");
+  }
+  function csvCell(v) {
+    var s = v === null || v === undefined ? "" : String(v);
+    return '"' + s.replace(/"/g, '""') + '"';
+  }
+  function journalExportRow(r) {
+    var en = r.entry || {};
+    var hasSnap = !!(en.reason || en.verdict || en.score || en.rsi_15m || en.setup);
+    var cost = Number(r.cost_usd);
+    var mfe = r.mfe_pct, mae = r.mae_pct;
+    var dur = r.duration_s != null ? Number(r.duration_s) : ((r.closed_at || 0) - (r.opened_at || 0));
+    return {
+      id: r.id || "", book: r.book === "real" ? "real" : "sim", symbol: r.symbol || "", side: r.side || "",
+      asset_class: r.asset_class || "", leverage: r.leverage || "", strategy: r.strategy || "", profile: r.profile || "",
+      opened_at: isoLocal(r.opened_at), opened_at_unix: r.opened_at || "", closed_at: isoLocal(r.closed_at), closed_at_unix: r.closed_at || "",
+      duration_min: dur ? (dur / 60) : "", entry_price: r.entry_price || "", exit_price: r.exit_price || "",
+      cost_usd: r.cost_usd || "", proceeds_usd: r.proceeds_usd || "",
+      pnl_usd: r.pnl_usd == null || r.pnl_usd === "" ? "" : Number(r.pnl_usd).toFixed(2),
+      pnl_pct: r.pnl_pct == null || r.pnl_pct === "" ? "" : r.pnl_pct, fee_usd: r.fee_usd == null ? "" : r.fee_usd,
+      exit_reason: r.exit_reason || "", route: r.route || "",
+      mfe_pct: mfe == null || mfe === "" ? "" : mfe, mfe_usd: (cost > 0 && mfe != null && mfe !== "") ? (cost * Number(mfe) / 100) : "",
+      mae_pct: mae == null || mae === "" ? "" : mae, mae_usd: (cost > 0 && mae != null && mae !== "") ? (cost * Number(mae) / 100) : "",
+      entry_score: hasSnap ? (en.score || "") : "", entry_verdict: hasSnap ? (en.verdict || "") : "", entry_reason: hasSnap ? (en.reason || "") : "",
+      entry_rsi_15m: hasSnap ? (en.rsi_15m || "") : "", entry_ema_dist_atr: hasSnap ? (en.ema_dist_atr || "") : "",
+      entry_atr_pct: hasSnap ? (en.atr_pct || "") : "", entry_spread_pct: hasSnap ? (en.spread_pct || "") : "",
+      entry_trend_1h: hasSnap ? (en.trend_1h || "") : "", entry_vol_ratio: hasSnap ? (en.vol_ratio || "") : "", entry_setup: hasSnap ? (en.setup || "") : "",
+      venue: r.venue || "", risk_level: r.risk_level || "", news_impact: r.news_impact == null ? "" : r.news_impact, news_headline: r.news_headline || ""
+    };
+  }
+  var JOURNAL_CSV_COLS = ["id","book","symbol","side","asset_class","leverage","strategy","profile","opened_at","opened_at_unix","closed_at","closed_at_unix","duration_min","entry_price","exit_price","cost_usd","proceeds_usd","pnl_usd","pnl_pct","fee_usd","exit_reason","route","mfe_pct","mfe_usd","mae_pct","mae_usd","entry_score","entry_verdict","entry_reason","entry_rsi_15m","entry_ema_dist_atr","entry_atr_pct","entry_spread_pct","entry_trend_1h","entry_vol_ratio","entry_setup","venue","risk_level","news_impact","news_headline"];
+  function exportJournal(kind) {
+    var rows = dashRows().map(journalExportRow);
+    var blob, name;
+    if (kind === "json") { blob = new Blob([JSON.stringify(rows, null, 2)], { type: "application/json" }); name = "trader-bot-" + (dashBook === "real" ? "real" : "sim") + ".json"; }
+    else {
+      var numCols = { leverage:1, opened_at_unix:1, closed_at_unix:1, duration_min:1, entry_price:1, exit_price:1, cost_usd:1, proceeds_usd:1, pnl_usd:1, pnl_pct:1, fee_usd:1, mfe_pct:1, mfe_usd:1, mae_pct:1, mae_usd:1, entry_score:1, entry_rsi_15m:1, entry_ema_dist_atr:1, entry_atr_pct:1, entry_spread_pct:1, entry_vol_ratio:1 };
+      var text = "\uFEFF" + JOURNAL_CSV_COLS.join(";") + "\n" + rows.map(function (r) {
+        return JOURNAL_CSV_COLS.map(function (c) { return csvCell(numCols[c] ? csvNum(r[c]) : r[c]); }).join(";");
+      }).join("\n");
+      blob = new Blob([text], { type: "text/csv;charset=utf-8" });
+      name = "trader-bot-" + (dashBook === "real" ? "real" : "sim") + ".csv";
+    }
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  }
+  function bindDashboard() {
+    if ($("btnDashTab")) $("btnDashTab").addEventListener("click", function () {
+      if (typeof userTakeover === "function") userTakeover();
+      var mode = (typeof uiViewMode === "string" && uiViewMode) ? uiViewMode : "paper";
+      dashBook = mode === "real" ? "real" : "paper";
+      if ($("dashBook")) $("dashBook").querySelectorAll("button").forEach(function (x) { x.className = "seg-btn" + (x.getAttribute("data-book") === dashBook ? " active" : ""); });
+      setDashOpen(true);
+      renderDashboard();
+    });
+    if ($("dashBook")) $("dashBook").addEventListener("click", function (ev) {
+      var b = ev.target.closest("button[data-book]"); if (!b) return;
+      dashBook = b.getAttribute("data-book");
+      $("dashBook").querySelectorAll("button").forEach(function (x) { x.className = "seg-btn" + (x === b ? " active" : ""); });
+      renderDashboard();
+    });
+    if ($("dashPeriod")) $("dashPeriod").addEventListener("click", function (ev) {
+      var b = ev.target.closest("button[data-period]"); if (!b) return;
+      dashPeriod = Number(b.getAttribute("data-period"));
+      $("dashPeriod").querySelectorAll("button").forEach(function (x) { x.className = "seg-btn" + (x === b ? " active" : ""); });
+      renderDashboard();
+    });
+    if ($("dashCal")) $("dashCal").addEventListener("click", function (ev) {
+      var b = ev.target.closest("button[data-day]"); if (!b) return;
+      var day = b.getAttribute("data-day");
+      var rows = dashRows().filter(function (r) { return dayKeyLocal(r.closed_at) === day; });
+      $("dashDay").innerHTML = rows.map(function (r) {
+        var en = r.entry || {};
+        return "<div>" + esc(r.symbol) + " · " + esc(r.side || "") + " · $" + Number(r.pnl_usd || 0).toFixed(2) + " · " + esc(r.exit_reason || "") +
+          "<br>nota " + (en.score || 0) + " · RSI " + Number(en.rsi_15m || 0).toFixed(0) + " · " + esc(en.reason || "") + "</div>";
+      }).join("") || "Sem trades neste dia.";
+    });
+    if ($("btnDashCsv")) $("btnDashCsv").addEventListener("click", function () { exportJournal("csv"); });
+    if ($("btnDashJson")) $("btnDashJson").addEventListener("click", function () { exportJournal("json"); });
+  }
+
+  function showErrBanner(msg) {
+    var el = $("errBanner");
+    if (!el) return;
+    el.textContent = String(msg || "erro");
+    el.className = "show";
+    el.onclick = function () { el.className = ""; };
+  }
+  function ignorableErr(msg) {
+    return /access control|Failed to load|CORS|faireconomy|Load failed/i.test(String(msg || ""));
+  }
+  window.onerror = function (msg) { if (!ignorableErr(msg)) showErrBanner(msg); };
+  window.addEventListener("unhandledrejection", function (ev) {
+    var reason = ev && ev.reason;
+    var msg = reason && reason.message ? reason.message : reason;
+    if (!ignorableErr(msg)) showErrBanner(msg);
+  });
+  function safeBind(name, fn) {
+    try { fn(); } catch (e) { showErrBanner(name + ": " + (e && e.message ? e.message : e)); }
+  }
   async function boot() {
+    safeBind("phantom", bindPhantomCard);
+    safeBind("dashboard", bindDashboard);
+    if (Engine.loadJournal) await Engine.loadJournal();
     await Engine.loadState();
+    window.__onAppResume = function () {
+      if (!Engine.resyncCapital) return;
+      Engine.resyncCapital(true).then(function () {
+        if ($("capitalSync")) $("capitalSync").textContent = "App retomado · posições e equity ressincronizadas na Capital.com";
+        render();
+      }).catch(function (e) {
+        if ($("capitalSync")) $("capitalSync").textContent = "Falha ao ressincronizar a Capital.com: " + (e.message || e);
+      });
+    };
+    document.addEventListener("visibilitychange", function () {
+      if (document.visibilityState === "visible" && window.__onAppResume) window.__onAppResume();
+    });
+    if (Engine.resyncCapital) {
+      try {
+        var bootCap = await Engine.resyncCapital(false);
+        if (bootCap && bootCap.configured) paintCapitalBoot(bootCap);
+      } catch (e) { /* sem credencial ainda */ }
+    }
     Engine.refreshNewsCalendar(false);
+    kickCryptoNews();
     renderBgButton();
     if (bgSupported() && bgPrefRead()) {
       try { bgModeOn = await applyBgMode(true, false); } catch (e) { bgModeOn = false; }

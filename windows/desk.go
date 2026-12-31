@@ -93,6 +93,7 @@ func NewDesk() *Desk {
 	d.real.dex = dex
 	d.paper.desk = d
 	d.real.desk = d
+	phantomWallet.load()
 	d.load()
 	d.paper.tradeMode = TradeModePaper
 	d.paper.mexcCfg.LiveEnabled = false
@@ -151,7 +152,7 @@ func (d *Desk) SetView(mode string) error {
 	d.mu.Lock()
 	if mode == TradeModeReal && !d.real.realBrokerReady() {
 		d.mu.Unlock()
-		return fmt.Errorf("configure a Capital.com ou a MEXC antes de usar Operação Real")
+		return fmt.Errorf("configure a Capital.com, a MEXC ou a carteira Phantom antes de usar Operação Real")
 	}
 	d.view = mode
 	d.mu.Unlock()
@@ -338,8 +339,14 @@ func (d *Desk) load() {
 		}
 		d.view = normalizeTradeMode(file.ViewMode)
 		if d.view == TradeModeReal && !d.real.realBrokerReadyLocked() {
-			d.view = TradeModePaper
+			d.real.banner = BannerState{Kind: "scan", Text: "Operação Real selecionada · configure Capital.com, MEXC ou a carteira Phantom", TS: nowUnix()}
 		}
+		d.paper.mu.Lock()
+		d.paper.seedJournalLocked()
+		d.paper.mu.Unlock()
+		d.real.mu.Lock()
+		d.real.seedJournalLocked()
+		d.real.mu.Unlock()
 		d.syncClients()
 		d.seedSnaps()
 		return
@@ -374,8 +381,14 @@ func (d *Desk) load() {
 	}
 	d.view = active
 	if d.view == TradeModeReal && !d.real.realBrokerReadyLocked() {
-		d.view = TradeModePaper
+		d.real.banner = BannerState{Kind: "scan", Text: "Operação Real selecionada · configure Capital.com, MEXC ou a carteira Phantom", TS: nowUnix()}
 	}
+	d.paper.mu.Lock()
+	d.paper.seedJournalLocked()
+	d.paper.mu.Unlock()
+	d.real.mu.Lock()
+	d.real.seedJournalLocked()
+	d.real.mu.Unlock()
 	d.syncClients()
 	d.seedSnaps()
 }

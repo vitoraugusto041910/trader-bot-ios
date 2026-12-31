@@ -22,6 +22,7 @@ type Engine struct {
 	mode           string  // "chart" (v3.0 Análise Gráfica)
 	profile        string  // "conservative", "medium", "aggressive"
 	forexLeverage  float64 // v3.2: 0 = Auto (perfil), ou 5/10/20/50/100/1000
+	pumpCfg        PumpSettings
 	solGateOK      bool
 	solGateNote    string
 	cashUSD        float64
@@ -80,6 +81,8 @@ type Engine struct {
 	dexMeta       map[string]DexCandidate
 	dexRadar      DexRadarStatus
 	dexScanAt     time.Time
+	radar         []RadarRow
+	universeAt    time.Time
 
 	dailyProfitTarget float64
 	profitSmart       bool
@@ -218,8 +221,11 @@ func (e *Engine) applyPersistedState(ps PersistedState) {
 	if ps.CashUSD >= 0 {
 		e.cashUSD = ps.CashUSD
 	}
-	if ps.Universe == "memecoins" || ps.Universe == "majors" || ps.Universe == "all" || ps.Universe == "forex" {
+	if ps.Universe == "memecoins" || ps.Universe == "majors" || ps.Universe == "all" || ps.Universe == "forex" || ps.Universe == "auto" {
 		e.universe = ps.Universe
+		if e.universe == "auto" {
+			e.universe = "all"
+		}
 	}
 	// v3.0: migrate any legacy mode/strategy cleanly to unified Chart Analysis mode
 	e.mode = ChartMode
@@ -242,13 +248,20 @@ func (e *Engine) applyPersistedState(ps PersistedState) {
 		if ps.Positions[i].Leverage <= 0 {
 			ps.Positions[i].Leverage = 1.0
 		}
-		if ps.Positions[i].NotionalUSD <= 0 {
+		if !ps.Positions[i].IsForex() {
+			spotCoinTo1x(&ps.Positions[i])
+		} else if ps.Positions[i].NotionalUSD <= 0 {
 			ps.Positions[i].NotionalUSD = ps.Positions[i].CostUSD * ps.Positions[i].Leverage
 		}
-		ps.Positions[i].LiqPrice = ps.Positions[i].liqPrice()
+		if ps.Positions[i].IsForex() {
+			ps.Positions[i].LiqPrice = ps.Positions[i].liqPrice()
+		} else {
+			ps.Positions[i].LiqPrice = 0
+		}
 	}
 	e.positions = ps.Positions
 	e.trades = ps.Trades
+	e.seedJournalLocked()
 	e.feed = ps.Feed
 	e.counters = ps.Counters
 	if ps.CooldownUntil != nil {
@@ -279,6 +292,7 @@ func (e *Engine) applyPersistedState(ps PersistedState) {
 		e.dexMeta[tok.Symbol] = c
 		e.ensurePairLocked(tok, c, true)
 	}
+	e.migratePumpWatchLocked()
 	e.dailyProfitTarget = ps.DailyProfitTargetUSD
 	e.profitSmart = true
 	if ps.DailyProfitSmartTrailing != nil {
@@ -510,7 +524,7 @@ func (e *Engine) SetMode(mode string) error {
 }
 
 func (e *Engine) SetUniverse(univ string) error {
-	if univ != "memecoins" && univ != "majors" && univ != "all" && univ != "forex" {
+	if univ != "memecoins" && univ != "majors" && univ != "all" && univ != "forex" && univ != "auto" && univ != "pump" {
 		return fmt.Errorf("universo inválido: %s", univ)
 	}
 	e.mu.Lock()
@@ -522,6 +536,8 @@ func (e *Engine) SetUniverse(univ string) error {
 		label = "Todos (9)"
 	} else if univ == "forex" {
 		label = "Ouro (XAUUSD)"
+	} else if univ == "auto" {
+		label = "Automático (melhor do perfil)"
 	}
 	e.pushFeedLocked("SCAN", "PARES", "Universo: "+label, "OK", "blue")
 	e.saveStateLocked()
@@ -606,9 +622,23 @@ type chartFetchResult struct {
 
 func (e *Engine) fetchTokenChartData(tok TokenConfig) chartFetchResult {
 	res := chartFetchResult{}
+	if tok.IsForex() && tok.Symbol != "XAUUSD" {
+		return e.fetchCapitalChart(tok)
+	}
 	c1h, err1h := e.market.GetCandles(tok.Pool, "1h", 72)
 	c15m, err15 := e.market.GetCandles(tok.Pool, "15m", 72)
-	c5m, _ := e.market.GetCandles(tok.Pool, "5m", 72)
+	var c5m []Candle
+	if err1h != nil || err15 != nil || len(c1h) == 0 || len(c15m) == 0 {
+		c5m, _ = e.market.GetCandles(tok.Pool, "5m", 72)
+	}
+	rateLimited := (err1h != nil && strings.Contains(err1h.Error(), "429")) || (err15 != nil && strings.Contains(err15.Error(), "429"))
+	if !rateLimited && (err1h != nil || err15 != nil || len(c15m) == 0 || len(c1h) == 0) && tok.Mint != "" && !tok.IsForex() {
+		if pool := e.market.ResolveSolanaPool(tok.Mint); pool != "" && pool != tok.Pool {
+			c1h, err1h = e.market.GetCandles(pool, "1h", 72)
+			c15m, err15 = e.market.GetCandles(pool, "15m", 72)
+			c5m, _ = e.market.GetCandles(pool, "5m", 72)
+		}
+	}
 
 	if err15 != nil || len(c15m) == 0 {
 		if len(c5m) >= 12 {
@@ -666,6 +696,10 @@ func analyzeTokenChart(tok TokenConfig, data chartFetchResult, now int64, prof R
 
 func (e *Engine) applyAnalysisToPairLocked(sym string, prices map[string]float64, chart []Candle, data chartFetchResult, an ChartAnalysis) {
 	ps := e.pairs[sym]
+	if ps == nil {
+		ps = &PairSnapshot{Symbol: sym, Mint: sym, Group: "forex", AssetClass: AssetClassForex}
+		e.pairs[sym] = ps
+	}
 	if px := prices[sym]; px > 0 {
 		ps.Price = px
 	} else if len(chart) > 0 {
@@ -701,6 +735,7 @@ func (e *Engine) RefreshMarketOnly() {
 	defer e.cycleMu.Unlock()
 
 	e.maybeRefreshDexRadar(false)
+	e.refreshUniverse(false)
 	e.refreshNewsCalendar()
 	prices, err := e.market.GetPrices(e.priceTokens())
 	if err != nil {
@@ -721,11 +756,27 @@ func (e *Engine) RefreshMarketOnly() {
 	}
 	e.updatePositionsMarkLocked(prices)
 	tokens := e.universeTokensLocked()
+	if e.universe == "all" || e.universe == "auto" || e.universe == "forex" {
+		seenCap := map[string]bool{}
+		for _, tok := range tokens {
+			seenCap[tok.Symbol] = true
+		}
+		for _, spec := range capitalWatchlist {
+			if !seenCap[spec.Symbol] {
+				tokens = append(tokens, capitalToken(spec))
+			}
+		}
+	}
 	e.mu.Unlock()
 	now := nowUnix()
 	for _, tok := range tokens {
 		data := e.fetchTokenChartData(tok)
 		if !data.haveData {
+			e.mu.Lock()
+			if ps := e.pairs[tok.Symbol]; ps != nil {
+				ps.ChartError = "sem velas · toque para tentar de novo"
+			}
+			e.mu.Unlock()
 			continue
 		}
 		e.mu.Lock()
@@ -735,8 +786,12 @@ func (e *Engine) RefreshMarketOnly() {
 		an = e.applyBuyPressure(tok, an, prof)
 		e.mu.Lock()
 		e.applyAnalysisToPairLocked(tok.Symbol, prices, data.c15m, data, an)
+		if ps := e.pairs[tok.Symbol]; ps != nil {
+			ps.ChartError = ""
+		}
 		e.mu.Unlock()
 	}
+	e.rescoreRadarFromPairs()
 }
 
 func (e *Engine) RunCycle() {
@@ -745,6 +800,7 @@ func (e *Engine) RunCycle() {
 
 	e.setStage("Scout")
 	e.maybeRefreshDexRadar(false)
+	e.refreshUniverse(false)
 	e.refreshNewsCalendar()
 	prices, err := e.market.GetPrices(e.priceTokens())
 	if err != nil {
@@ -762,6 +818,12 @@ func (e *Engine) RunCycle() {
 	e.lastError = ""
 	profID := normalizeProfile(e.profile)
 	prof := profileFor(profID)
+	newsItems := e.cryptoNewsSnapshot()
+	marketHigh, marketWhy := marketRiskHigh(newsItems, time.Now())
+	if marketHigh && normalizeNewsMode(e.newsMode) != NewsModeOff && profID == ProfileAggressive {
+		profID = ProfileMedium
+		prof = profileFor(profID)
+	}
 	for sym, px := range prices {
 		if ps, ok := e.pairs[sym]; ok {
 			ps.Price = px
@@ -771,9 +833,21 @@ func (e *Engine) RunCycle() {
 	// Build scan list: active universe + any open position symbol not in active universe
 	seen := make(map[string]bool)
 	scanTokens := make([]TokenConfig, 0, len(AllTokens))
-	for _, t := range e.universeTokensLocked() {
+	scanBase := e.universeTokensLocked()
+	if e.universe == "auto" {
+		scanBase = e.radarTokensLocked()
+	}
+	for _, t := range scanBase {
 		seen[t.Symbol] = true
 		scanTokens = append(scanTokens, t)
+	}
+	if e.universe == "all" || e.universe == "auto" || e.universe == "forex" {
+		for _, spec := range capitalWatchlist {
+			if !seen[spec.Symbol] {
+				seen[spec.Symbol] = true
+				scanTokens = append(scanTokens, capitalToken(spec))
+			}
+		}
 	}
 	for _, pos := range e.positions {
 		if !seen[pos.Symbol] {
@@ -801,10 +875,13 @@ func (e *Engine) RunCycle() {
 		data := e.fetchTokenChartData(tok)
 		if !data.haveData {
 			e.mu.Lock()
+			if ps := e.pairs[tok.Symbol]; ps != nil {
+				ps.ChartError = "sem velas · toque para tentar de novo"
+			}
 			e.counters.Blocked++
 			srcName := "GeckoTerminal"
 			if tok.IsForex() {
-				srcName = "OKX/Kraken XAUUSD"
+				srcName = "fonte pública / Capital"
 			}
 			e.pushFeedLocked("FILTER", displaySymbol(tok.Symbol), "Sem velas "+srcName+" (1h/15m)", "BLOQ", "red")
 			e.mu.Unlock()
@@ -832,6 +909,9 @@ func (e *Engine) RunCycle() {
 		}
 		e.mu.Lock()
 		e.applyAnalysisToPairLocked(tok.Symbol, prices, data.c15m, data, an)
+		if ps := e.pairs[tok.Symbol]; ps != nil {
+			ps.ChartError = ""
+		}
 
 		openCount := len(e.positions)
 		cash := e.cashUSD
@@ -864,6 +944,27 @@ func (e *Engine) RunCycle() {
 			continue
 		}
 
+		if tok.Venue == "pump.fun" {
+			stage := "curve"
+			if meta, ok := e.dexMeta[tok.Symbol]; ok && meta.Stage != "" {
+				stage = meta.Stage
+			}
+			if ok, why := pumpProfileAllows(e.profile, stage); !ok {
+				e.mu.Lock()
+				e.counters.Blocked++
+				e.pushFeedLocked("FILTER", "$"+tok.Symbol, why, "BLOQ", "red")
+				e.mu.Unlock()
+				continue
+			}
+			cfg := e.pumpSettings()
+			if e.realModeLocked() && !cfg.RealEnabled {
+				e.mu.Lock()
+				e.counters.Blocked++
+				e.pushFeedLocked("FILTER", "$"+tok.Symbol, "pump.fun Real desligado", "BLOQ", "red")
+				e.mu.Unlock()
+				continue
+			}
+		}
 		if !an.ShouldBuy && !an.ShouldShort {
 			e.mu.Lock()
 			e.counters.Skipped++
@@ -887,6 +988,25 @@ func (e *Engine) RunCycle() {
 				e.mu.Unlock()
 				continue
 			}
+		} else {
+			e.mu.Lock()
+			mode := e.newsModeLocked()
+			e.mu.Unlock()
+			dec := cryptoEntryDecision(mode, tok.Symbol, newsItems, time.Now(), an.ShouldBuy)
+			if dec.Block {
+				e.mu.Lock()
+				e.counters.Blocked++
+				e.pushFeedLocked("FILTER", displaySymbol(tok.Symbol), dec.Reason, "BLOQ", "red")
+				e.mu.Unlock()
+				continue
+			}
+			if dec.Boost > 0 {
+				an.Score += dec.Boost
+				if an.Score > 100 {
+					an.Score = 100
+				}
+				an.Reason = dec.Reason + " · " + an.Reason
+			}
 		}
 
 		// Cooldown guard after stop-out on same token
@@ -899,6 +1019,13 @@ func (e *Engine) RunCycle() {
 			continue
 		}
 
+		if venueCrowded(e, tok) {
+			e.mu.Lock()
+			e.counters.Blocked++
+			e.pushFeedLocked("FILTER", displaySymbol(tok.Symbol), "limite de posições nesta venue", "BLOQ", "red")
+			e.mu.Unlock()
+			continue
+		}
 		if openCount >= prof.MaxOpen {
 			e.mu.Lock()
 			e.counters.Blocked++
@@ -918,8 +1045,17 @@ func (e *Engine) RunCycle() {
 		// Stage 3: Sniper execution based on Chart Analysis (LONG or SHORT for Forex)
 		e.setStage("Sniper")
 		orderUSD := positionSizeUSD(equity, cash, prof)
+		if risk := e.radarRiskLocked(tok.Symbol); risk > 0 {
+			orderUSD = sizeForRisk(orderUSD, risk)
+		}
+		if marketHigh && normalizeNewsMode(e.newsMode) != NewsModeOff {
+			orderUSD *= 0.5
+		}
 		tag := profileTag("Gráfico", profID)
 		reason := fmt.Sprintf("Nota %d/100 · %s", an.Score, an.Reason)
+		if marketHigh && marketWhy != "" && normalizeNewsMode(e.newsMode) != NewsModeOff {
+			reason += " · Risco de mercado alto · " + marketWhy
+		}
 		entrySide := SideLong
 		if an.ShouldShort && tok.IsForex() {
 			entrySide = SideShort
@@ -948,6 +1084,7 @@ func (e *Engine) RunCycle() {
 	}
 	e.saveStateLocked()
 	e.mu.Unlock()
+	e.rescoreRadarFromPairs()
 }
 
 func (e *Engine) checkExits(prices map[string]float64) {
@@ -991,8 +1128,54 @@ func (e *Engine) checkExits(prices map[string]float64) {
 				reason = "TEMPO"
 			}
 		}
+		if reason == "" {
+			e.mu.RLock()
+			mode := e.newsModeLocked()
+			e.mu.RUnlock()
+			dec := cryptoPositionDecision(mode, pos.Symbol, e.cryptoNewsSnapshot(), time.Now())
+			if dec.Exit {
+				reason = dec.Reason
+				e.mu.Lock()
+				for i := range e.positions {
+					if e.positions[i].ID == pos.ID {
+						e.positions[i].NewsImpact = dec.Impact
+						e.positions[i].NewsHeadline = dec.Headline
+					}
+				}
+				e.mu.Unlock()
+			} else if dec.Tighten {
+				e.tightenStopForNews(pos.ID, px, dec)
+			}
+		}
 		if reason != "" {
 			_, _ = e.executeClose(pos.ID, reason, px)
+		}
+	}
+}
+
+func (e *Engine) tightenStopForNews(posID string, px float64, dec cryptoNewsDecision) {
+	if px <= 0 {
+		return
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for i := range e.positions {
+		pos := &e.positions[i]
+		if pos.ID != posID || pos.StopLoss <= 0 {
+			continue
+		}
+		pos.NewsImpact = dec.Impact
+		pos.NewsHeadline = dec.Headline
+		if pos.NormalizedSide() == SideShort {
+			tight := px + (pos.StopLoss-px)*0.45
+			if tight < pos.StopLoss && tight > px {
+				pos.StopLoss = tight
+			}
+		} else {
+			tight := px - (px-pos.StopLoss)*0.45
+			if tight > pos.StopLoss && tight < px {
+				pos.StopLoss = tight
+			}
 		}
 	}
 }
@@ -1102,7 +1285,7 @@ func (e *Engine) SimShort(symbol string, amountUSD float64) (*Position, error) {
 	if spot <= 0 {
 		return nil, fmt.Errorf("sem preço ao vivo para %s", tok.Symbol)
 	}
-	if sp, sErr := e.market.GetRoundTripSpreadPct(tok); sErr == nil && sp > prof.ForexMaxSpreadPct {
+	if sp, sErr := e.market.GetRoundTripSpreadPct(tok); sErr == nil && sp >= xauMaxSpreadPct {
 		msg := fmt.Sprintf("⛔ Short manual bloqueado: spread %s %.2f%% > %.2f%% (%s)", tok.Symbol, sp, prof.ForexMaxSpreadPct, prof.Label)
 		e.mu.Lock()
 		e.banner = BannerState{Kind: "stop", Text: msg, TS: nowUnix()}
@@ -1145,6 +1328,12 @@ func (e *Engine) executeOpen(tok TokenConfig, side string, amountUSD float64, st
 	if !tok.IsForex() {
 		side = SideLong
 	}
+	e.mu.RLock()
+	realMeme := e.realModeLocked() && !tok.IsForex()
+	e.mu.RUnlock()
+	if realMeme {
+		return e.phantomOpen(tok, strategy, reason, slPct, tpPct, trailAct, trailDist, maxHoldMin, fallbackSpot)
+	}
 	var q QuoteResult
 	if side == SideShort {
 		q = e.market.GetSellQuote(tok, 1.0, fallbackSpot)
@@ -1165,15 +1354,17 @@ func (e *Engine) executeOpen(tok TokenConfig, side string, amountUSD float64, st
 	if tok.IsForex() {
 		e.mu.RLock()
 		leverage = effectiveForexLeverage(e.forexLeverage, prof)
+		accountLev := e.capitalLeverage
+		realCap := e.realModeLocked() && e.capitalExecutesLocked()
 		e.mu.RUnlock()
+		if realCap {
+			leverage = brazilLeverageCap(capitalKind(tok.Symbol), accountLev, leverage)
+		}
 		slPct = clampForexSLPct(slPct, leverage)
 		entryFee = 0.0
 		assetClass = AssetClassForex
 	} else {
-		e.mu.RLock()
-		leverage = effectiveSpotLeverage(e.forexLeverage)
-		e.mu.RUnlock()
-		slPct = clampForexSLPct(slPct, leverage)
+		leverage = 1
 	}
 	notionalUSD := amountUSD * leverage
 	qty := notionalUSD / q.Price
@@ -1204,6 +1395,7 @@ func (e *Engine) executeOpen(tok TokenConfig, side string, amountUSD float64, st
 		EntryPrice:     q.Price,
 		CurrentPrice:   q.Price,
 		PeakPrice:      q.Price,
+		TroughPrice:    q.Price,
 		CostUSD:        amountUSD,
 		StopLoss:       sl,
 		TakeProfit:     tp,
@@ -1217,8 +1409,31 @@ func (e *Engine) executeOpen(tok TokenConfig, side string, amountUSD float64, st
 		Reason:         reason,
 		UnrealizedUSD:  0,
 		UnrealizedPct:  0,
+		Epic:           tok.Epic,
+		Venue:          tok.Venue,
 	}
-	pos.LiqPrice = pos.liqPrice()
+	if pos.Venue == "" {
+		if tok.IsForex() {
+			pos.Venue = "capital"
+		} else {
+			pos.Venue = "dex"
+		}
+	}
+	if risk := e.radarRiskLocked(tok.Symbol); risk > 0 {
+		pos.RiskLevel = riskLevelOf(risk)
+	}
+	if pos.IsForex() {
+		pos.LiqPrice = pos.liqPrice()
+	}
+	if !pos.IsForex() {
+		if hit, ok := strongestNews(recentNewsFor(e.cryptoNewsSnapshot(), tok.Symbol, time.Now())); ok {
+			pos.NewsImpact = hit.Impact
+			pos.NewsHeadline = hit.Title
+		}
+	}
+	if ps, ok := e.pairs[tok.Symbol]; ok {
+		pos.EntrySnap = snapshotFromPair(ps, q.Price)
+	}
 
 	e.mu.Lock()
 	if e.cashUSD < amountUSD+entryFee {
@@ -1309,6 +1524,12 @@ func (e *Engine) executeClose(posID, exitReason string, fallbackSpot float64) (*
 	if pos == nil {
 		return nil, fmt.Errorf("posição já encerrada")
 	}
+	e.mu.RLock()
+	realMeme := e.realModeLocked() && !pos.IsForex() && strings.HasPrefix(pos.Route, "Phantom")
+	e.mu.RUnlock()
+	if realMeme {
+		return e.phantomClose(*pos, exitReason, fallbackSpot)
+	}
 
 	tok, _ := e.lookupToken(pos.Symbol)
 	var q QuoteResult
@@ -1393,6 +1614,7 @@ func (e *Engine) executeClose(posID, exitReason string, fallbackSpot float64) (*
 	if len(e.trades) > 100 {
 		e.trades = e.trades[:100]
 	}
+	e.appendJournalLocked(tr, *pos)
 	if ps, ok := e.pairs[pos.Symbol]; ok {
 		ps.HasPosition = e.hasPositionLocked(pos.Symbol)
 		ps.PositionSide = ""
@@ -1436,7 +1658,7 @@ func (e *Engine) executeClose(posID, exitReason string, fallbackSpot float64) (*
 		useCapital := e.capitalExecutesLocked()
 		e.mu.RUnlock()
 		if useCapital {
-			e.mirrorCapitalClose()
+			e.mirrorCapitalCloseEpic(pos.Epic)
 		} else {
 			e.mirrorMEXCClose()
 		}
@@ -1503,10 +1725,17 @@ func (e *Engine) updatePositionsMarkLocked(prices map[string]float64) {
 			continue
 		}
 		pos.CurrentPrice = px
-		pos.LiqPrice = pos.liqPrice()
+		if pos.IsForex() {
+			pos.LiqPrice = pos.liqPrice()
+		} else {
+			pos.LiqPrice = 0
+		}
 		if pos.NormalizedSide() == SideShort {
 			if pos.PeakPrice <= 0 || px < pos.PeakPrice {
 				pos.PeakPrice = px
+			}
+			if pos.TroughPrice <= 0 || px > pos.TroughPrice {
+				pos.TroughPrice = px
 			}
 			if pos.TrailActPct > 0 && pos.TrailDistPct > 0 {
 				if pos.PeakPrice <= pos.EntryPrice*(1.0-pos.TrailActPct/100.0) {
@@ -1521,6 +1750,9 @@ func (e *Engine) updatePositionsMarkLocked(prices map[string]float64) {
 		} else {
 			if px > pos.PeakPrice {
 				pos.PeakPrice = px
+			}
+			if pos.TroughPrice <= 0 || px < pos.TroughPrice {
+				pos.TroughPrice = px
 			}
 			if pos.TrailActPct > 0 && pos.TrailDistPct > 0 {
 				if pos.PeakPrice >= pos.EntryPrice*(1.0+pos.TrailActPct/100.0) {
@@ -1621,6 +1853,7 @@ func (e *Engine) Status() StatusResponse {
 		MEXC:             e.mexcStatusLocked(),
 		Capital:          e.capitalStatusLocked(),
 		DexRadar:         e.dexRadar,
+		Radar:            append([]RadarRow(nil), e.radar...),
 	}
 	st.DailyProfitTargetUSD, st.DailyPnLUSD, st.ProfitLocked = e.profitStatusLocked()
 	st.DailyProfitSmartTrailing = e.profitSmart

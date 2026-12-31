@@ -20,7 +20,7 @@ func (e *Engine) capitalExecutesLocked() bool {
 }
 
 func (e *Engine) realBrokerReadyLocked() bool {
-	return e.capitalConfiguredLocked() || e.mexcConfiguredLocked()
+	return e.capitalConfiguredLocked() || e.mexcConfiguredLocked() || phantomWallet.ready()
 }
 
 func (e *Engine) capitalClientSnapshotLocked() *CapitalClient {
@@ -331,7 +331,11 @@ func (e *Engine) mirrorCapitalOpen(pos Position) {
 			e.finishCapitalMirror(client, false, "Abertura Capital.com bloqueada: "+err.Error())
 			return
 		}
-		market, err := client.Market(ctx, cfg.Epic)
+		epic := cfg.Epic
+		if pos.Epic != "" {
+			epic = pos.Epic
+		}
+		market, err := client.Market(ctx, epic)
 		if err != nil {
 			e.finishCapitalMirror(client, false, "Mercado Capital.com indisponível: "+err.Error())
 			return
@@ -348,7 +352,7 @@ func (e *Engine) mirrorCapitalOpen(pos Position) {
 			bal = acc.Equity
 		}
 		size := capitalOrderSize(bal, cfg.MarginPct, market.Leverage, price, market.MinDealSize, market.SizeStep)
-		ref, err := client.OpenPosition(ctx, cfg.Epic, pos.NormalizedSide(), size, pos.StopLoss, pos.TakeProfit)
+		ref, err := client.OpenPosition(ctx, epic, pos.NormalizedSide(), size, pos.StopLoss, pos.TakeProfit)
 		if err != nil {
 			e.finishCapitalMirror(client, false, "Falha ao abrir na Capital.com: "+err.Error())
 			return
@@ -372,7 +376,7 @@ func (e *Engine) mirrorCapitalOpen(pos Position) {
 		e.noteCapitalMarketLocked(market)
 		e.capitalOpenCount++
 		e.capitalConnected = true
-		e.pushCapitalLogLocked("ok", fmt.Sprintf("Capital.com %s %s · fill %.2f · tamanho %.4f · SL %.2f · TP %.2f · deal %s", pos.NormalizedSide(), cfg.Epic, fill, size, sl, tp, conf.DealID))
+		e.pushCapitalLogLocked("ok", fmt.Sprintf("Capital.com %s %s · fill %.2f · tamanho %.4f · SL %.2f · TP %.2f · deal %s", pos.NormalizedSide(), epic, fill, size, sl, tp, conf.DealID))
 		e.saveStateLocked()
 		e.mu.Unlock()
 	}()

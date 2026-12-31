@@ -37,7 +37,9 @@ func startHTTPServer(desk *Desk, port int) (string, *http.Server, error) {
 	registerDexRoutes(mux, desk)
 	registerProfitRoutes(mux, desk)
 	registerTradeModeRoutes(mux, desk)
+	registerPhantomRoutes(mux, desk)
 	registerNewsRoutes(mux, desk)
+	registerJournalRoutes(mux, desk)
 
 	mux.HandleFunc("/api/status", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, desk.Status())
@@ -127,6 +129,22 @@ func startHTTPServer(desk *Desk, port int) (string, *http.Server, error) {
 		writeJSON(w, http.StatusOK, desk.Status())
 	})
 
+	mux.HandleFunc("/api/pump", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			writeJSON(w, http.StatusOK, desk.Active().pumpSettings())
+			return
+		}
+		var body PumpSettings
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "json inválido"})
+			return
+		}
+		eng := desk.Active()
+		eng.mu.Lock()
+		eng.pumpCfg = normalizePumpSettings(body)
+		eng.mu.Unlock()
+		writeJSON(w, http.StatusOK, eng.pumpSettings())
+	})
 	mux.HandleFunc("/api/universe", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)

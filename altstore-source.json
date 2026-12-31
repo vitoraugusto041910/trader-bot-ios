@@ -1,0 +1,101 @@
+{
+  "name": "Trader Bot",
+  "identifier": "com.vitor.traderbot.source",
+  "subtitle": "Fonte AltStore do Trader Bot",
+  "description": "Atualizações do Trader Bot para AltStore.",
+  "iconURL": "https://raw.githubusercontent.com/vitoraugusto041910/trader-bot-ios/main/TraderBot/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png",
+  "website": "https://github.com/vitoraugusto041910/trader-bot-ios",
+  "tintColor": "#38BDF8",
+  "nsfw": false,
+  "apps": [
+    {
+      "name": "Trader Bot",
+      "bundleIdentifier": "com.vitor.traderbot",
+      "developerName": "Vitor Augusto",
+      "subtitle": "Simulação e operação real no iPhone",
+      "localizedDescription": "Trader Bot para iPhone. A interface atualiza pelo próprio app; uma versão nativa nova pode ser instalada pelo AltStore.",
+      "iconURL": "https://raw.githubusercontent.com/vitoraugusto041910/trader-bot-ios/main/TraderBot/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png",
+      "tintColor": "#38BDF8",
+      "category": "utilities",
+      "versions": [
+        {
+          "version": "4.14.0",
+          "buildVersion": "70",
+          "date": "2026-12-30T19:57:07Z",
+          "localizedDescription": "v4.14.0: o radar pontua cada ativo com os próprios dados, escolhe só o que cabe no perfil e o gráfico tenta outra fonte quando as velas falham.",
+          "downloadURL": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/TraderBot-4.14.0.ipa",
+          "size": 553785,
+          "minOSVersion": "15.0"
+        },
+        {
+          "version": "4.13.0",
+          "buildVersion": "68",
+          "date": "2026-12-30T16:38:32Z",
+          "localizedDescription": "v4.13.0: o Radar de Notícias lê fontes cripto e Solana e usa Escudo, Caçador ou Desligado nas decisões.",
+          "downloadURL": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/TraderBot-4.13.0.ipa",
+          "size": 551172,
+          "minOSVersion": "15.0"
+        },
+        {
+          "version": "4.12.1",
+          "buildVersion": "66",
+          "date": "2026-12-30T16:03:52Z",
+          "localizedDescription": "v4.12.1: o aviso do segundo plano sai da fileira de botões e aparece só como toast ao ligar o modo e ao voltar do bloqueio.",
+          "downloadURL": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/TraderBot-4.12.1.ipa",
+          "size": 545012,
+          "minOSVersion": "15.0"
+        },
+        {
+          "version": "4.12.0",
+          "buildVersion": "64",
+          "date": "2026-12-30T15:34:22Z",
+          "localizedDescription": "v4.12.0: o segundo plano do iPhone passa a manter os ciclos do bot e mostra quantos rodaram com a tela bloqueada.",
+          "downloadURL": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/TraderBot-4.12.0.ipa",
+          "size": 544996,
+          "minOSVersion": "15.0"
+        },
+        {
+          "version": "4.11.0",
+          "buildVersion": "63",
+          "date": "2026-12-30T15:18:42Z",
+          "localizedDescription": "v4.11.0: pump.fun entra no radar, com curva só no Agressivo e execução pela Phantom via Jupiter.",
+          "downloadURL": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/TraderBot-4.11.0.ipa",
+          "size": 536629,
+          "minOSVersion": "15.0"
+        },
+        {
+          "version": "4.10.0",
+          "buildVersion": "62",
+          "date": "2026-12-30T11:51:10Z",
+          "localizedDescription": "v4.10.0: Todos passa a ranquear ouro, Capital.com, majors, DEX e tokens da Phantom conforme o risco do perfil.",
+          "downloadURL": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/TraderBot-4.10.0.ipa",
+          "size": 535933,
+          "minOSVersion": "15.0"
+        },
+        {
+          "version": "4.9.1",
+          "buildVersion": "60",
+          "date": "2026-12-30T11:29:37Z",
+          "localizedDescription": "v4.9.1: a tela do iPhone volta a responder enquanto o ciclo de mercado ainda está rodando.",
+          "downloadURL": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/TraderBot-4.9.1.ipa",
+          "size": 535215,
+          "minOSVersion": "15.0"
+        },
+        {
+          "version": "4.9.0",
+          "buildVersion": "59",
+          "date": "2026-12-30T03:44:45Z",
+          "localizedDescription": "v4.9.0: universo automático por perfil, radar de oportunidades e roteamento real entre Capital.com e Phantom.",
+          "downloadURL": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/TraderBot-4.9.0.ipa",
+          "size": 534564,
+          "minOSVersion": "15.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      }
+    }
+  ],
+  "news": []
+}

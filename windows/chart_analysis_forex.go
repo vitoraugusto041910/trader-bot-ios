@@ -308,7 +308,7 @@ func AnalyzeForexChart(
 		RSI5m:        50,
 		VolRatio:     1,
 		SpreadPct:    round2(spreadPct),
-		SpreadOK:     !spreadKnown || spreadPct <= prof.ForexMaxSpreadPct,
+		SpreadOK:     !spreadKnown || spreadPct < xauMaxSpreadPct,
 		Verdict:      VerdictWait,
 		TrailActPct:  prof.ForexTrailActPct,
 		TrailDistPct: prof.ForexTrailDistPct,
@@ -375,9 +375,15 @@ func AnalyzeForexChart(
 	pattern := detectForexCandlePattern(c15m, use5m, support, resistance, out.DistSuppPct, out.DistResPct, ema9_15, ema21_15, rsi15, volRatio15)
 	out.Pattern = pattern
 
-	// ATR stops. SUP/RES stay on the chart and do not size or block the trade.
-	longSL := atrStopPct(atr15Pct, prof, true)
-	shortSL := longSL
+	// Intraday swing stops behind recent 5m/15m structure, clamped to 0.9x–1.8x ATR.
+	longSL := intradayStopPct(SideLong, lastClose, atr15, use5m, c15m)
+	shortSL := intradayStopPct(SideShort, lastClose, atr15, use5m, c15m)
+	if longSL <= 0 {
+		longSL = atrStopPct(atr15Pct, prof, true)
+	}
+	if shortSL <= 0 {
+		shortSL = longSL
+	}
 
 	longRR := 0.0
 	if longSL > 0 {
@@ -470,6 +476,15 @@ func AnalyzeForexChart(
 	if out.DistSuppPct <= 0.75 && trend1h != TrendDown {
 		longScore += 4
 	}
+	vwap := calcVWAP(c15m)
+	setupLabel := ""
+	if ok, label, boost := pullbackLongSetup(struct15m, lastClose, ema9_15, ema21_15, vwap, rsi15, atr15, momentumBull(last5.Close, last5.Open, ema9_5, ema21_5), last5); ok {
+		longScore += boost
+		setupLabel = label
+	} else if earlyBreakoutLong(prof, use5m, c15m, rsi15, volRatio15) {
+		longScore += 10
+		setupLabel = "Rompimento c/ Volume"
+	}
 	longScore = clampInt(longScore, 0, 100)
 
 	// --- SHORT Confluence Score (0..100) ---
@@ -538,6 +553,14 @@ func AnalyzeForexChart(
 	}
 	if out.DistResPct <= 0.75 && trend1h != TrendUp {
 		shortScore += 4
+	}
+	shortSetup := ""
+	if ok, label, boost := pullbackShortSetup(struct15m, lastClose, ema9_15, ema21_15, vwap, rsi15, atr15, momentumBear(last5.Close, last5.Open, ema9_5, ema21_5), last5); ok {
+		shortScore += boost
+		shortSetup = label
+	} else if earlyBreakoutShort(prof, use5m, c15m, rsi15, volRatio15) {
+		shortScore += 10
+		shortSetup = "Rompimento c/ Volume"
 	}
 	shortScore = clampInt(shortScore, 0, 100)
 	out.ShortScore = shortScore
@@ -630,7 +653,16 @@ func AnalyzeForexChart(
 		out.DistSuppPct <= 0.9 && rsi15 <= 36.0 && longScore >= prof.MinBuyScore+12
 	momBull := momentumBull(last5.Close, last5.Open, ema9_5, ema21_5)
 	momBear := momentumBear(last5.Close, last5.Open, ema9_5, ema21_5)
-	canBuy := out.SpreadOK &&
+	liqBlock := liquidityBlockReason(prof, spreadPct, spreadKnown, volRatio15, now, true)
+	longChase := longChaseReason(prof, rsi15, lastClose, ema21_15, atr15)
+	shortChase := shortChaseReason(prof, rsi15, lastClose, ema21_15, atr15)
+	if setupLabel == "Rompimento c/ Volume" && rsi15 < longRSIChase(prof) {
+		longChase = ""
+	}
+	if shortSetup == "Rompimento c/ Volume" && rsi15 > shortRSIChase(prof) {
+		shortChase = ""
+	}
+	canBuy := out.SpreadOK && liqBlock == "" && longChase == "" &&
 		longScore >= prof.MinBuyScore &&
 		rsi15 <= prof.MaxRSI &&
 		!bearPat &&
@@ -640,7 +672,7 @@ func AnalyzeForexChart(
 	counterShortOK := prof.AllowCounterTrend &&
 		(pattern == PatternEngulfBear || pattern == PatternRejectRes || pattern == PatternExhaustion) &&
 		out.DistResPct <= 0.9 && rsi15 >= 64.0 && shortScore >= prof.MinBuyScore+12
-	canShort := out.SpreadOK &&
+	canShort := out.SpreadOK && liqBlock == "" && shortChase == "" &&
 		shortScore >= prof.MinBuyScore &&
 		rsi15 >= prof.MinShortRSI &&
 		!bullPat &&
@@ -655,7 +687,11 @@ func AnalyzeForexChart(
 		out.TPPct = takeProfitPct(longSL, prof)
 		out.RRRatio = longRR
 		out.Verdict = VerdictBuy
-		out.Reason = fmt.Sprintf("LONG · %s no 1h + %s · RSI %.0f · vol %.1fx · R:R %.2fx", trend1h, patternOrDefault(pattern, "Força compradora"), rsi15, volRatio15, longRR)
+		label := patternOrDefault(pattern, "Força compradora")
+		if setupLabel != "" {
+			label = setupLabel
+		}
+		out.Reason = fmt.Sprintf("LONG · %s · %s no 1h · RSI %.0f · vol %.1fx · R:R %.2fx", label, trend1h, rsi15, volRatio15, longRR)
 		return out
 	}
 
@@ -667,7 +703,11 @@ func AnalyzeForexChart(
 		out.TPPct = takeProfitPct(shortSL, prof)
 		out.RRRatio = shortRR
 		out.Verdict = VerdictShort
-		out.Reason = fmt.Sprintf("SHORT · %s no 1h + %s · RSI %.0f · vol %.1fx · R:R %.2fx", trend1h, patternOrDefault(pattern, "Força vendedora"), rsi15, volRatio15, shortRR)
+		label := patternOrDefault(pattern, "Força vendedora")
+		if shortSetup != "" {
+			label = shortSetup
+		}
+		out.Reason = fmt.Sprintf("SHORT · %s · %s no 1h · RSI %.0f · vol %.1fx · R:R %.2fx", label, trend1h, rsi15, volRatio15, shortRR)
 		return out
 	}
 
@@ -687,9 +727,19 @@ func AnalyzeForexChart(
 		out.RRRatio = longRR
 	}
 
-	if !out.SpreadOK {
+	if liqBlock != "" {
 		out.Verdict = VerdictAvoid
-		out.Reason = fmt.Sprintf("Spread XAUUSD %.2f%% acima do limite (%.2f%%)", spreadPct, prof.ForexMaxSpreadPct)
+		out.Reason = liqBlock
+		return out
+	}
+	if !preferShort && longChase != "" {
+		out.Verdict = VerdictWait
+		out.Reason = longChase
+		return out
+	}
+	if preferShort && shortChase != "" {
+		out.Verdict = VerdictWait
+		out.Reason = shortChase
 		return out
 	}
 	if preferShort {

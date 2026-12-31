@@ -8,27 +8,79 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: build-ipa-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  check-tweetnacl:
+    name: Conferir símbolos TweetNaCl
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+      - name: Compilar TweetNaCl e conferir símbolos
+        run: |
+          cat > /tmp/randombytes_stub.c <<'EOF'
+          void randombytes(unsigned char *ptr, unsigned long long length) {
+            for (unsigned long long i = 0; i < length; i++) ptr[i] = 1;
+          }
+          EOF
+          clang -c TraderBot/TweetNaCl/tweetnacl.c -I TraderBot/TweetNaCl -o /tmp/tweetnacl.o
+          clang -c /tmp/randombytes_stub.c -o /tmp/randombytes_stub.o
+          nm /tmp/tweetnacl.o | tee /tmp/tweetnacl.nm
+          grep -q "crypto_box_curve25519xsalsa20poly1305_tweet_keypair" /tmp/tweetnacl.nm
+          grep -q "crypto_box_curve25519xsalsa20poly1305_tweet$" /tmp/tweetnacl.nm
+          grep -q "crypto_box_curve25519xsalsa20poly1305_tweet_open" /tmp/tweetnacl.nm
+          grep -q "crypto_sign_ed25519_tweet_keypair" /tmp/tweetnacl.nm
+          grep -q "crypto_sign_ed25519_tweet$" /tmp/tweetnacl.nm
+          grep -q "tb_crypto_sign_seed_keypair" /tmp/tweetnacl.nm
   build-ipa:
     name: Compilar TraderBot.ipa (iOS, sem assinatura)
-    runs-on: macos-latest
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+    needs: [check-tweetnacl]
+    # macos-latest (arm64) ficou sem runner e cancelou o job. macos-26-intel usa outro pool e o mesmo Xcode 26.6.
+    runs-on: macos-26-intel
     steps:
       - name: Baixar o código
         uses: actions/checkout@v4
 
       - name: Versões do Xcode
         run: |
+          if [ -d /Applications/Xcode_26.6.app ]; then
+            sudo xcode-select -s /Applications/Xcode_26.6.app
+          elif [ -d /Applications/Xcode_26.3.app ]; then
+            sudo xcode-select -s /Applications/Xcode_26.3.app
+          fi
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-version
 
       - name: Instalar XcodeGen
-        run: brew install xcodegen
+        run: |
+          curl -fsSL -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          rm -rf /tmp/xcodegen
+          unzip -q /tmp/xcodegen.zip -d /tmp/xcodegen
+          BIN="$(find /tmp/xcodegen -type f -name xcodegen | head -n 1)"
+          test -n "$BIN"
+          chmod +x "$BIN"
+          sudo mkdir -p /usr/local/bin
+          sudo cp "$BIN" /usr/local/bin/xcodegen
+          xcodegen --version
 
       - name: Gerar o projeto Xcode
         run: xcodegen generate
 
+      - name: Versão e build do IPA
+        run: |
+          VERSION="$(python3 -c 'import json;print(json.load(open("version.json"))["version"])')"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" TraderBot/Info.plist
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${{ github.run_number }}" TraderBot/Info.plist
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" TraderBot/Info.plist
+          /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" TraderBot/Info.plist
+
       - name: Compilar (Release, iphoneos, sem assinatura)
         run: |
+          VERSION="$(python3 -c 'import json;print(json.load(open("version.json"))["version"])')"
           xcodebuild -project TraderBot.xcodeproj \
             -scheme TraderBot \
             -configuration Release \
@@ -37,6 +89,8 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
+            MARKETING_VERSION="$VERSION" \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
             build
 
       - name: Empacotar TraderBot.ipa
@@ -164,4 +218,86 @@ jobs:
             sleep 5
             publish_ios
           fi
+          cp dist-ipa/TraderBot.ipa "dist-ipa/TraderBot-${VERSION}.ipa"
+          gh release upload latest "dist-ipa/TraderBot-${VERSION}.ipa" --repo "$GITHUB_REPOSITORY" --clobber
           gh release view latest --repo "$GITHUB_REPOSITORY"
+
+      - name: Atualizar fonte AltStore
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="$(python3 -c 'import json;print(json.load(open("version.json"))["version"])')"
+          NOTES="$(python3 -c 'import json;print(json.load(open("version.json")).get("notes",""))')"
+          SIZE="$(stat -c%s dist-ipa/TraderBot.ipa)"
+          BUILD="${{ github.run_number }}"
+          DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          python3 - "$VERSION" "$BUILD" "$DATE" "$SIZE" "$NOTES" <<'PY'
+          import json, sys
+          version, build, date, size, notes = sys.argv[1:6]
+          path = "altstore-source.json"
+          try:
+              source = json.load(open(path))
+          except Exception:
+              source = {}
+          icon = "https://raw.githubusercontent.com/vitoraugusto041910/trader-bot-ios/main/TraderBot/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png"
+          download = f"https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/TraderBot-{version}.ipa"
+          entry = {
+              "version": version,
+              "buildVersion": str(build),
+              "date": date,
+              "localizedDescription": notes or f"Trader Bot {version}",
+              "downloadURL": download,
+              "size": int(size),
+              "minOSVersion": "15.0"
+          }
+          apps = source.get("apps") or []
+          app = apps[0] if apps else {}
+          versions = [v for v in (app.get("versions") or []) if v.get("version") != version]
+          versions.insert(0, entry)
+          app.update({
+              "name": "Trader Bot",
+              "bundleIdentifier": "com.vitor.traderbot",
+              "developerName": "Vitor Augusto",
+              "subtitle": "Simulação e operação real no iPhone",
+              "localizedDescription": "Trader Bot para iPhone. A interface atualiza pelo próprio app; uma versão nativa nova pode ser instalada pelo AltStore.",
+              "iconURL": icon,
+              "tintColor": "#38BDF8",
+              "category": "utilities",
+              "versions": versions[:8],
+              "appPermissions": {"entitlements": [], "privacy": {}}
+          })
+          source.update({
+              "name": "Trader Bot",
+              "identifier": "com.vitor.traderbot.source",
+              "subtitle": "Fonte AltStore do Trader Bot",
+              "description": "Atualizações do Trader Bot para AltStore.",
+              "iconURL": icon,
+              "website": "https://github.com/vitoraugusto041910/trader-bot-ios",
+              "tintColor": "#38BDF8",
+              "nsfw": False,
+              "apps": [app],
+              "news": source.get("news") or []
+          })
+          json.dump(source, open(path, "w"), ensure_ascii=False, indent=2)
+          open(path, "a").write("\n")
+          PY
+          python3 - <<'PY'
+          import json
+          src = json.load(open("altstore-source.json"))
+          app = src["apps"][0]
+          ver = app["versions"][0]
+          assert src["name"] and app["bundleIdentifier"] == "com.vitor.traderbot"
+          assert ver["downloadURL"].startswith("https://") and int(ver["size"]) > 0
+          assert ver["minOSVersion"] == "15.0" and ver["buildVersion"]
+          print("altstore source ok", ver["version"], ver["buildVersion"], ver["size"])
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add altstore-source.json
+          if git diff --cached --quiet; then
+            echo "fonte AltStore já estava atualizada"
+          else
+            git commit -m "chore: update AltStore source [skip ci]"
+            git pull --rebase origin main
+            git push origin HEAD:main
+          fi
