@@ -708,7 +708,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-  <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v4.18.0</span>
+  <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v4.19.0</span>
       <span class="pill-paper" id="modePill">PAPER</span>
     </div>
     <div class="top-right">
@@ -1564,7 +1564,7 @@
         var ageMin = p.pairCreatedAt ? (Date.now() - Number(p.pairCreatedAt)) / 60000 : 0;
         var prof = normalizeProfile(profile);
         var ok = true, why = stage === "curva" ? "curva " + Math.min(99, Math.round(Number(p.marketCap || 0) / 690)) + "%" : "graduada";
-        if (stage === "curva" && prof !== "aggressive") { ok = false; why = "curva pump.fun só no Agressivo"; }
+        if (stage === "curva" && prof !== "aggressive" && prof !== "super_risky") { ok = false; why = "curva pump.fun só no Agressivo ou Super arriscado"; }
         if (stage === "graduada" && prof === "conservative") { ok = false; why = "Conservador não opera pump.fun"; }
         if (ageMin > 0 && ageMin < 15) { ok = false; why = "idade abaixo de 15 min"; }
         var sym = cleanSym(p.baseToken.symbol, p.baseToken.address);
@@ -1581,7 +1581,7 @@
         var stage = t.stage || meta.stage || "curva";
         var prof = normalizeProfile(profile);
         var ok = true, why = stage === "curva" ? "curva " + Math.round(meta.curve_pct || 0) + "%" : "graduada";
-        if (stage === "curva" && prof !== "aggressive") { ok = false; why = "curva pump.fun só no Agressivo"; }
+        if (stage === "curva" && prof !== "aggressive" && prof !== "super_risky") { ok = false; why = "curva pump.fun só no Agressivo ou Super arriscado"; }
         if (stage === "graduada" && prof === "conservative") { ok = false; why = "Conservador não opera pump.fun"; }
         rows.push({ symbol: t.symbol, venue: "pump.fun", stage: stage, risk_score: stage === "curva" ? 72 : 48, risk_level: stage === "curva" ? "alto" : "médio", opportunity: 0, potential: 0, ev: 0, picked: ok, status: ok ? "observando" : "filtrado", why: why, url: "https://pump.fun/coin/" + t.mint, market_cap: meta.market_cap_usd || 0 });
       });
@@ -1591,9 +1591,10 @@
     radarAt = Date.now();
   }
   function tokensForUniverse(univ) {
+    var explicitPump = (E.watchedTokens || []).filter(function (t) { return t && t.venue === "pump.fun"; });
     if (univ === "pump") {
-      var pumpToks = (E.dynTokens || []).filter(function (t) { return t.venue === "pump.fun"; });
-      (E.watchedTokens || []).forEach(function (t) {
+      var pumpToks = explicitPump.slice();
+      (E.dynTokens || []).forEach(function (t) {
         if (t && t.venue === "pump.fun" && !pumpToks.some(function (x) { return x.mint === t.mint; })) pumpToks.push(t);
       });
       return pumpToks;
@@ -1601,6 +1602,7 @@
     if (univ === "auto" || univ === "all") {
       var seenA = {}, outA = [];
       function addA(t) { if (t && !seenA[t.symbol]) { seenA[t.symbol] = true; outA.push(t); } }
+      explicitPump.forEach(addA);
       radarRows.forEach(function (r) { if (r.picked) addA(findToken(r.symbol) || (capitalSpec(r.symbol) ? { symbol: r.symbol, mint: r.symbol, decimals: 2, pool: capitalSpec(r.symbol).epic, epic: capitalSpec(r.symbol).epic, group: "forex", asset_class: "forex" } : null)); });
       ALL_TOKENS.forEach(addA);
       if (typeof E !== "undefined" && E) (E.positions || []).forEach(function (p) { addA(findToken(p.symbol)); });
@@ -1614,8 +1616,11 @@
       return t.group === "memecoins" || t.group === "both";
     });
     if (typeof E === "undefined" || !E) return base;
-    var seen = {};
-    base.forEach(function (t) { seen[t.symbol] = true; });
+    var seen = {}, ordered = [];
+    function addFirst(t) { if (t && !seen[t.symbol]) { seen[t.symbol] = true; ordered.push(t); } }
+    explicitPump.forEach(addFirst);
+    base.forEach(addFirst);
+    base = ordered;
     var held = {};
     (E.positions || []).forEach(function (p) { held[p.symbol] = true; });
     function add(t) { if (t && !seen[t.symbol]) { seen[t.symbol] = true; base.push(t); } }
@@ -4741,17 +4746,34 @@
       setStage("Filter");
       var data = await fetchTokenChartData(tok);
       if (!data.haveData) {
-        if (E.pairs[tok.symbol]) E.pairs[tok.symbol].chart_error = "Sem velas · toque para tentar de novo";
-        E.counters.blocked++;
-        pushFeed("FILTER", "$" + tok.symbol, "Sem velas (1h/15m)", "BLOQ", "red");
-        changed(); continue;
+        var explicitPump = tok.venue === "pump.fun" && (E.watchedTokens || []).some(function (w) { return w && w.mint === tok.mint; });
+        var pumpMeta = E.dexMeta[tok.symbol] || {};
+        var pumpSpot = Number(prices[tok.symbol] || (E.pairs[tok.symbol] && E.pairs[tok.symbol].price) || 0);
+        if (profID === "super_risky" && viewMode === "paper" && explicitPump && pumpSpot > 0 && pumpMeta.rug_status !== "danger") {
+          data.haveData = true;
+          data.syntheticPumpEntry = true;
+          data.spreadPct = prof.max_spread_pct;
+          data.spreadOK = true;
+        } else {
+          if (E.pairs[tok.symbol]) E.pairs[tok.symbol].chart_error = "Sem velas · toque para tentar de novo";
+          E.counters.blocked++;
+          pushFeed("FILTER", "$" + tok.symbol, "Sem velas (1h/15m)", "BLOQ", "red");
+          changed(); continue;
+        }
       }
       if (E.pairs[tok.symbol]) E.pairs[tok.symbol].chart_error = "";
 
       setStage("Analyst");
       E.counters.analyzed++;
       var pi = positionInfo(tok.symbol);
-      var an = analyzeToken(tok, data, now, prof, pi);
+      var fallbackSL = prof.sl_min_pct;
+      var an = data.syntheticPumpEntry ? {
+        score: 0, verdict: "COMPRAR", reason: "Entrada imediata · Pump.fun enviado manualmente · stop individual mantido",
+        should_buy: true, should_short: false, should_sell: false, spread_ok: true,
+        sl_pct: fallbackSL, tp_pct: takeProfitPct(fallbackSL, prof),
+        trail_act_pct: prof.trail_act_pct, trail_dist_pct: prof.trail_dist_pct, max_hold_min: prof.max_hold_min,
+        trend_1h: "Lateral", structure_15m: "Lateral", pattern: "Entrada manual Pump.fun", rsi_15m: 0
+      } : analyzeToken(tok, data, now, prof, pi);
       if (profID === "super_risky" && !pi.hasPos && viewMode === "paper") {
         var riskMeta = E.dexMeta[tok.symbol] || tok;
         if (riskMeta.rug_status !== "danger") {
@@ -6342,7 +6364,7 @@
     runCycle();
   });
 
-  var APP_VERSION = "4.18.0";
+  var APP_VERSION = "4.19.0";
   if ($("appVerPill")) $("appVerPill").textContent = "v" + APP_VERSION;
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";

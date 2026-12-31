@@ -837,9 +837,18 @@ func (e *Engine) RunCycle() {
 	if e.universe == "auto" {
 		scanBase = e.radarTokensLocked()
 	}
+	// A mint/link added manually is scanned first, independent of selected universe.
+	for _, t := range e.watchedTokens {
+		if t.Venue == "pump.fun" && !seen[t.Symbol] {
+			seen[t.Symbol] = true
+			scanTokens = append(scanTokens, t)
+		}
+	}
 	for _, t := range scanBase {
-		seen[t.Symbol] = true
-		scanTokens = append(scanTokens, t)
+		if !seen[t.Symbol] {
+			seen[t.Symbol] = true
+			scanTokens = append(scanTokens, t)
+		}
 	}
 	if e.universe == "all" || e.universe == "auto" || e.universe == "forex" {
 		for _, spec := range capitalWatchlist {
@@ -873,6 +882,33 @@ func (e *Engine) RunCycle() {
 	for _, tok := range scanTokens {
 		e.setStage("Filter")
 		data := e.fetchTokenChartData(tok)
+		syntheticPumpEntry := false
+		if !data.haveData {
+			e.mu.RLock()
+			explicitPump := false
+			for _, watched := range e.watchedTokens {
+				if watched.Mint == tok.Mint && watched.Venue == "pump.fun" {
+					explicitPump = true
+					break
+				}
+			}
+			meta := e.dexMeta[tok.Symbol]
+			spotPx := prices[tok.Symbol]
+			if spotPx <= 0 {
+				if ps := e.pairs[tok.Symbol]; ps != nil {
+					spotPx = ps.Price
+				}
+			}
+			paperSuperRisk := prof.ID == ProfileSuperRisk && !e.realModeLocked()
+			e.mu.RUnlock()
+			if explicitPump && paperSuperRisk && spotPx > 0 && meta.RugStatus != "danger" {
+				// Manual Pump.fun targets can be entered from the live quote even before candles exist.
+				syntheticPumpEntry = true
+				data.haveData = true
+				data.spreadPct = prof.MaxSpreadPct
+				data.spreadOK = true
+			}
+		}
 		if !data.haveData {
 			e.mu.Lock()
 			if ps := e.pairs[tok.Symbol]; ps != nil {
@@ -897,6 +933,15 @@ func (e *Engine) RunCycle() {
 			held = now - autoPos.OpenedAt
 		}
 		an := analyzeTokenChart(tok, data, now, prof, hasPos, posSide, unPct, held)
+		if syntheticPumpEntry {
+			an = ChartAnalysis{
+				Score: 0, Verdict: VerdictBuy, Trend1h: TrendFlat, Structure15m: TrendFlat,
+				Pattern: "Entrada manual Pump.fun", SpreadPct: data.spreadPct, SpreadOK: true,
+				Reason: "Entrada imediata · Pump.fun enviado manualmente · stop individual mantido",
+				ShouldBuy: true, SLPct: prof.SLMinPct, TPPct: takeProfitPct(prof.SLMinPct, prof),
+				TrailActPct: prof.TrailActPct, TrailDistPct: prof.TrailDistPct, MaxHoldMin: prof.MaxHoldMin,
+			}
+		}
 		e.mu.Unlock()
 		an = e.applyBuyPressure(tok, an, prof)
 		// Super arriscado removes the candle timing gate in PAPER while keeping ATR stops.

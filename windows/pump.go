@@ -84,10 +84,10 @@ func impersonatesKnown(symbol, name string) bool {
 func pumpProfileAllows(profile, stage string) (bool, string) {
 	profile = normalizeProfile(profile)
 	if stage == "curve" {
-		if profile != ProfileAggressive {
-			return false, "curva pump.fun só no Agressivo"
+		if profile != ProfileAggressive && profile != ProfileSuperRisk {
+			return false, "curva pump.fun só no Agressivo ou Super arriscado"
 		}
-		return true, "curva liberada no Agressivo"
+		return true, "curva liberada no Agressivo ou Super arriscado"
 	}
 	if profile == ProfileConservative {
 		return false, "Conservador não opera pump.fun"

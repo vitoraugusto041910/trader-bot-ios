@@ -1,7 +1,7 @@
 {
-  "version": "4.18.0",
-  "notes": "v4.18.0: corrige a indicação de atualização repetida no iOS e Windows; organiza os quatro perfis em uma linha e destaca Super arriscado quando selecionado.",
+  "version": "4.19.0",
+  "notes": "v4.19.0: mint/link Pump.fun adicionado é priorizado na varredura em todas as categorias; Super arriscado em Simulação pode entrar sem candles, com cotação atual, stop por operação e limite diário.",
   "ios_html_url": "https://raw.githubusercontent.com/vitoraugusto041910/trader-bot-ios/main/TraderBot/Resources/index.html",
   "windows_exe_url": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/SolanaTrader.exe",
-  "updated_at": "2026-12-31T23:50:00Z"
+  "updated_at": "2026-12-31T21:09:02Z"
 }

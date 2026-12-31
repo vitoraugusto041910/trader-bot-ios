@@ -687,6 +687,13 @@ func (e *Engine) radarTokensLocked() []TokenConfig {
 		seen[t.Symbol] = true
 		out = append(out, t)
 	}
+	// Tokens explicitly added from a pump.fun mint/link are scanned first,
+	// even when the radar has not selected them for the active universe yet.
+	for _, tok := range e.watchedTokens {
+		if tok.Venue == "pump.fun" {
+			add(tok)
+		}
+	}
 	for _, row := range e.radar {
 		if !row.Picked {
 			continue
