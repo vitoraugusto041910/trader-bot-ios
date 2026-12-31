@@ -19,6 +19,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "4.15.0",
+          "buildVersion": "74",
+          "date": "2026-12-31T20:27:25Z",
+          "localizedDescription": "v4.15.0: o campo de contrato agora adiciona um token da pump.fun pelo mint ou pelo link, com curva, mcap e RugCheck.",
+          "downloadURL": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/TraderBot-4.15.0.ipa",
+          "size": 554629,
+          "minOSVersion": "15.0"
+        },
+        {
           "version": "4.14.0",
           "buildVersion": "70",
           "date": "2026-12-30T19:57:07Z",
@@ -79,15 +88,6 @@
           "localizedDescription": "v4.9.1: a tela do iPhone volta a responder enquanto o ciclo de mercado ainda está rodando.",
           "downloadURL": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/TraderBot-4.9.1.ipa",
           "size": 535215,
-          "minOSVersion": "15.0"
-        },
-        {
-          "version": "4.9.0",
-          "buildVersion": "59",
-          "date": "2026-12-30T03:44:45Z",
-          "localizedDescription": "v4.9.0: universo automático por perfil, radar de oportunidades e roteamento real entre Capital.com e Phantom.",
-          "downloadURL": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/TraderBot-4.9.0.ipa",
-          "size": 534564,
           "minOSVersion": "15.0"
         }
       ],
