@@ -1,7 +1,7 @@
 {
-  "version": "4.16.0",
-  "notes": "v4.16.0: adiciona o perfil Super arriscado apenas na Simulação, com entradas imediatas, stops individuais e limite diário de perda configurável.",
+  "version": "4.17.0",
+  "notes": "v4.17.0: corrige a indicação repetida de atualização e organiza os quatro perfis em uma linha, com destaque visível para Super arriscado.",
   "ios_html_url": "https://raw.githubusercontent.com/vitoraugusto041910/trader-bot-ios/main/TraderBot/Resources/index.html",
   "windows_exe_url": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/SolanaTrader.exe",
-  "updated_at": "2026-12-31T23:00:00Z"
+  "updated_at": "2026-12-31T23:30:00Z"
 }
