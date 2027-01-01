@@ -85,13 +85,13 @@ var riskProfiles = map[string]RiskProfile{
 		ID: ProfileSuperRisk, Label: "Super arriscado", Abbr: "Super",
 		SizePct: 30, MaxOpen: 5, MaxSpreadPct: 0.75,
 		MinBuyScore: 0, MinRR: 0, MaxRSI: 100, MinShortRSI: 0,
-		SLMinPct: 2.8, SLMaxPct: 6.5, ATRMult: 2.2,
-		TrailActPct: 3.8, TrailDistPct: 2.0,
-		CooldownMin: 0, MaxHoldMin: 48 * 60,
+		SLMinPct: 4.5, SLMaxPct: 9.0, ATRMult: 2.8,
+		TrailActPct: 2.0, TrailDistPct: 1.0,
+		CooldownMin: 0, MaxHoldMin: 15,
 		AllowCounterTrend: true,
 		ForexLeverage: 5.0, ForexMaxSpreadPct: 0.35,
-		ForexSLMinPct: 0.60, ForexSLMaxPct: 1.80,
-		ForexTrailActPct: 0.90, ForexTrailDistPct: 0.45,
+		ForexSLMinPct: 1.00, ForexSLMaxPct: 2.40,
+		ForexTrailActPct: 0.40, ForexTrailDistPct: 0.20,
 		ForexRiskPct: 1.5,
 	},
 }
@@ -133,6 +133,10 @@ func positionSizeUSD(equity, cash float64, p RiskProfile) float64 {
 }
 
 func (p RiskProfile) summary() string {
+	if p.ID == ProfileSuperRisk {
+		return fmt.Sprintf("%s · mão %.0f%% · máx %d pos · tendência confirmada no 1s · XAU %.0fx",
+			p.Label, p.SizePct, p.MaxOpen, p.ForexLeverage)
+	}
 	return fmt.Sprintf("%s · mão %.0f%% · máx %d pos · nota ≥%d · XAU %.0fx",
 		p.Label, p.SizePct, p.MaxOpen, p.MinBuyScore, p.ForexLeverage)
 }

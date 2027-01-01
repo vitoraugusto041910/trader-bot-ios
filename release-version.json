@@ -1,6 +1,6 @@
 {
-  "version": "5.0.10",
-  "notes": "v5.0.10: alavancagem manual de XAU aplica-se apenas ao XAU; outros CFDs usam a alavancagem do perfil. Corrige preço Solana por dono.",
+  "version": "5.0.11",
+  "notes": "v5.0.11: Super arriscado opera tendência confirmada no 1s, compra e vende nos giros, usa stop com mais folga e limite de 15 min.",
   "ios_html_url": "https://raw.githubusercontent.com/vitoraugusto041910/trader-bot-ios/main/TraderBot/Resources/index.html",
   "windows_exe_url": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/SolanaTrader.exe",
   "updated_at": "2027-01-01T00:00:00Z"

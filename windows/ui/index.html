@@ -640,7 +640,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v5.0.10</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v5.0.11</span>
       <span class="pill-paper" id="modePill">PAPER</span>
     </div>
     <div class="top-right">
@@ -691,7 +691,7 @@
         <button class="seg-btn" data-profile="conservative">Conservador</button>
         <button class="seg-btn prof-medium" data-profile="medium">Mediano</button>
         <button class="seg-btn" data-profile="aggressive">Arriscado</button>
-        <button class="seg-btn" data-profile="super_risky" title="Somente simulação; entradas imediatas com stop individual">Super arriscado</button>
+        <button class="seg-btn" data-profile="super_risky" title="Somente simulacao: tendencia 1s, saidas rapidas e stop individual">Super arriscado</button>
       </div>
     </div>
     <div id="profileSummary" class="profile-summary prof-medium">Mediano · mão 20% · máx 2 pos · nota ≥65 · XAU 3x</div>
@@ -1247,7 +1247,7 @@
   }
   function profileSummaryText(prof) {
     var p = PROFILES[prof];
-    return p.label + " · mão " + p.size + "% · máx " + p.maxOpen + " pos · " + (prof === "super_risky" ? "entrada imediata / pausa 15s apos stop" : "nota ≥" + p.score) + " · XAU " + activeXauLeverage().toFixed(0) + "x";
+    return p.label + " · mão " + p.size + "% · máx " + p.maxOpen + " pos · " + (prof === "super_risky" ? "tendencia 1s / saidas rapidas" : "nota ≥" + p.score) + " · XAU " + activeXauLeverage().toFixed(0) + "x";
   }
   function levBadgeCls(lev) {
     lev = Number(lev) || 0;
@@ -2171,7 +2171,7 @@
   if ($("btnUpdate")) $("btnUpdate").addEventListener("click", onUpdateClick);
 
   // ---------------- Botão ↻ Atualizar (auto-update do .exe via /api/update/*) ----------------
-  var APP_VERSION = "5.0.10";
+  var APP_VERSION = "5.0.11";
   if ($("appVerPill")) $("appVerPill").textContent = "v" + APP_VERSION;
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";

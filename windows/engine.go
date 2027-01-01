@@ -474,6 +474,50 @@ func oneSecondSelloff(candles []Candle) bool {
 	return (last.Close-base.Close)/base.Close <= -0.01
 }
 
+// superRiskOneSecondTrend returns a confirmed direction from the selected asset's
+// live 1s tape. A spot token can only enter LONG; a downtrend is used to sell an
+// open token. Forex can enter in either direction.
+func superRiskOneSecondTrend(candles []Candle, now int64, forex bool) string {
+	if !hasFreshOneSecondTape(candles, now) {
+		return ""
+	}
+	last := candles[len(candles)-1]
+	base := candles[0]
+	for _, c := range candles {
+		if c.TS >= last.TS-5 {
+			base = c
+			break
+		}
+	}
+	if base.Close <= 0 || last.Close <= 0 || last.TS-base.TS < 4 {
+		return ""
+	}
+	movePct := (last.Close - base.Close) / base.Close * 100
+	minMove := 0.20
+	if forex {
+		minMove = 0.025
+	}
+	up, down := 0, 0
+	start := len(candles) - 4
+	if start < 1 {
+		start = 1
+	}
+	for _, c := range candles[start:] {
+		if c.Close > c.Open {
+			up++
+		} else if c.Close < c.Open {
+			down++
+		}
+	}
+	if movePct >= minMove && up >= 2 {
+		return SideLong
+	}
+	if movePct <= -minMove && down >= 2 {
+		return SideShort
+	}
+	return ""
+}
+
 func isManualPosition(pos Position) bool {
 	return strings.HasPrefix(pos.Strategy, "Manual")
 }
@@ -773,6 +817,9 @@ func (e *Engine) ApplyPaperLiveTick(symbol, mint string, price float64, candles 
 	e.mu.RUnlock()
 	if paperStillActive && running && open {
 		e.checkExits(map[string]float64{symbol: price})
+		if prof == ProfileSuperRisk {
+			e.closeSuperRiskOnOneSecondTrend(tok, candles, price)
+		}
 		e.enforceDailyLossLimit()
 	}
 	if paperStillActive && running && !open && prof == ProfileSuperRisk {
@@ -785,6 +832,27 @@ func (e *Engine) ApplyPaperLiveTick(symbol, mint string, price float64, candles 
 		e.Start()
 	}
 	return nil
+}
+
+func (e *Engine) closeSuperRiskOnOneSecondTrend(tok TokenConfig, candles []Candle, price float64) {
+	trend := superRiskOneSecondTrend(candles, nowUnix(), tok.IsForex())
+	if trend == "" {
+		return
+	}
+	e.mu.RLock()
+	var pos *Position
+	for i := range e.positions {
+		if e.positions[i].Symbol == tok.Symbol {
+			cp := e.positions[i]
+			pos = &cp
+			break
+		}
+	}
+	e.mu.RUnlock()
+	if pos == nil || isManualPosition(*pos) || (pos.NormalizedSide() == SideLong && trend != SideShort) || (pos.NormalizedSide() == SideShort && trend != SideLong) {
+		return
+	}
+	_, _ = e.executeClose(pos.ID, "VIRADA 1s", price)
 }
 
 func (e *Engine) selectedPaperLivePrice(tok TokenConfig) float64 {
@@ -1213,22 +1281,30 @@ func (e *Engine) RunCycle() {
 		}
 		e.mu.Unlock()
 		an = e.applyBuyPressure(tok, an, prof)
-		// Super arriscado removes the candle timing gate in PAPER while keeping ATR stops.
-		if prof.ID == ProfileSuperRisk && !e.realModeLocked() {
-			if tok.IsForex() && (an.Trend1h == TrendDown || an.Structure15m == TrendDown) {
-				an.ShouldShort, an.ShouldBuy = true, false
-			} else {
-				an.ShouldBuy, an.ShouldShort = true, false
-			}
-		}
-		// Keep the selected asset's live 1s tape through synthetic immediate-entry scans.
-		// The ordinary chart fetch has no 15m candles in this path and used to erase it.
-		if syntheticManualEntry {
+		// Prefer the selected asset's live 1s tape for Super-risk direction and exits.
+		if prof.ID == ProfileSuperRisk {
 			e.mu.RLock()
 			if ps := e.pairs[tok.Symbol]; ps != nil && ps.LiveTimeframe == "1s WS" && len(ps.Candles) > 0 {
 				data.c15m = append([]Candle(nil), ps.Candles...)
 			}
 			e.mu.RUnlock()
+		}
+		if prof.ID == ProfileSuperRisk && !e.realModeLocked() && !hasPos {
+			trend := superRiskOneSecondTrend(data.c15m, now, tok.IsForex())
+			an.ShouldBuy = trend == SideLong
+			an.ShouldShort = tok.IsForex() && trend == SideShort
+			if trend == "" {
+				an.Verdict = VerdictWait
+				an.Reason = "Super arriscado: aguardando tendência confirmada no WebSocket 1s"
+			} else {
+				an.Verdict = VerdictWait
+				if an.ShouldBuy {
+					an.Verdict = VerdictBuy
+				} else {
+					an.Verdict = VerdictShort
+				}
+				an.Reason = fmt.Sprintf("Super arriscado · tendência %s confirmada no 1s", strings.ToLower(trend))
+			}
 		}
 		e.mu.Lock()
 		e.applyAnalysisToPairLocked(tok.Symbol, prices, data.c15m, data, an)

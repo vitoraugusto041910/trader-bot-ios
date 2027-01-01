@@ -702,7 +702,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-  <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v5.0.10</span>
+  <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v5.0.11</span>
       <span class="pill-paper" id="modePill">PAPER</span>
     </div>
     <div class="top-right">
@@ -755,7 +755,7 @@
         <button class="seg-btn" data-profile="conservative">Conservador</button>
         <button class="seg-btn prof-medium" data-profile="medium">Mediano</button>
         <button class="seg-btn" data-profile="aggressive">Arriscado</button>
-        <button class="seg-btn" data-profile="super_risky" title="Somente simulação: entradas imediatas com stop por operação e limite diário">Super arriscado</button>
+        <button class="seg-btn" data-profile="super_risky" title="Somente simulacao: tendencia 1s, saidas rapidas e stop individual">Super arriscado</button>
       </div>
     </div>
     <div id="profileSummary" class="profile-summary prof-medium">Mediano · mão 20% · máx 2 pos · nota ≥65 · spread ≤0.30%</div>
@@ -1103,13 +1103,13 @@
       id: "super_risky", label: "Super arriscado", abbr: "Super",
       size_pct: 30, max_open: 5, max_spread_pct: 0.75,
       min_buy_score: 0, min_rr: 0, max_rsi: 100,
-      sl_min_pct: 2.8, sl_max_pct: 6.5, atr_mult: 2.2,
-      trail_act_pct: 3.8, trail_dist_pct: 2.0,
-      cooldown_min: 0, max_hold_min: 48 * 60,
+      sl_min_pct: 4.5, sl_max_pct: 9.0, atr_mult: 2.8,
+      trail_act_pct: 2.0, trail_dist_pct: 1.0,
+      cooldown_min: 0, max_hold_min: 15,
       allow_counter_trend: true,
       min_short_rsi: 0, forex_leverage: 5.0, forex_max_spread_pct: 0.35,
-      forex_sl_min_pct: 0.60, forex_sl_max_pct: 1.80,
-      forex_trail_act_pct: 0.90, forex_trail_dist_pct: 0.45, forex_risk_pct: 1.5
+      forex_sl_min_pct: 1.00, forex_sl_max_pct: 2.40,
+      forex_trail_act_pct: 0.40, forex_trail_dist_pct: 0.20, forex_risk_pct: 1.5
     }
   };
   var DEFAULT_PROFILE = "medium";
@@ -3722,6 +3722,28 @@
     var last = paperWSFeed.candles[paperWSFeed.candles.length - 1];
     return paperWSFeed.key && paperWSFeed.candles.length >= 6 && last && Date.now() / 1000 - last.ts <= 3 && last.ts - paperWSFeed.candles[0].ts >= 5;
   }
+  function superRiskOneSecondTrend(candles, forex) {
+    if (!freshPaperWSCandles() || !Array.isArray(candles) || candles.length < 6) return "";
+    var last = candles[candles.length - 1], base = candles[0];
+    for (var i = 0; i < candles.length; i++) { if (candles[i].ts >= last.ts - 5) { base = candles[i]; break; } }
+    if (!(base.close > 0) || !(last.close > 0) || last.ts - base.ts < 4) return "";
+    var movePct = (last.close - base.close) / base.close * 100;
+    var minMove = forex ? 0.025 : 0.20, up = 0, down = 0;
+    for (var j = Math.max(1, candles.length - 4); j < candles.length; j++) {
+      if (candles[j].close > candles[j].open) up++; else if (candles[j].close < candles[j].open) down++;
+    }
+    if (movePct >= minMove && up >= 2) return "LONG";
+    if (movePct <= -minMove && down >= 2) return "SHORT";
+    return "";
+  }
+  async function closeSuperRiskOnOneSecondTrend(symbol, price) {
+    if (viewMode !== "paper" || normalizeProfile(E.profile) !== "super_risky" || !E.selectedAsset || E.selectedAsset.symbol !== symbol) return;
+    var trend = superRiskOneSecondTrend(paperWSFeed.candles, isForexToken(E.selectedAsset));
+    if (!trend) return;
+    var pos = E.positions.find(function (p) { return p.symbol === symbol; });
+    if (!pos || String(pos.strategy || "").indexOf("Manual") === 0 || (pos.side === "SHORT" && trend !== "LONG") || (pos.side !== "SHORT" && trend !== "SHORT")) return;
+    await executeClose(pos.id, "VIRADA 1s", price);
+  }
   function paperWSFastSelloff() {
     var candles = paperWSFeed.candles;
     if (candles.length < 6) return false;
@@ -3760,7 +3782,7 @@
       var livePrices = {}; livePrices[sym] = price; updatePositionsMark(livePrices);
       if (!paperWSFeed.exitBusy) {
         paperWSFeed.exitBusy = true;
-        Promise.resolve(checkExits(livePrices)).then(function () { return enforceDailyLossLimit(); }).finally(function () { paperWSFeed.exitBusy = false; });
+        Promise.resolve(checkExits(livePrices)).then(function () { return closeSuperRiskOnOneSecondTrend(sym, price); }).then(function () { return enforceDailyLossLimit(); }).finally(function () { paperWSFeed.exitBusy = false; });
       }
     } else if (viewMode === "paper" && normalizeProfile(E.profile) === "super_risky" && !E.positions.some(function (p) { return p.symbol === sym; }) && !paperWSFeed.cycleBusy) {
       if (!E.running && E.dailyLossLockDay === localDayKey()) return;
@@ -4939,18 +4961,14 @@
         trail_dist_pct: isForexToken(tok) ? prof.forex_trail_dist_pct : prof.trail_dist_pct, max_hold_min: prof.max_hold_min,
         trend_1h: "Lateral", structure_15m: "Lateral", pattern: "Entrada manual pelo Radar", rsi_15m: 0
       } : analyzeToken(tok, data, now, prof, pi);
-      if (data.syntheticManualEntry && paperWSFeed.target && paperWSFeed.target.symbol === tok.symbol && paperWSFeed.target.mint === tok.mint && paperWSFeed.candles.length) data.c15m = paperWSFeed.candles.slice(-90);
+      if (profID === "super_risky" && paperWSFeed.target && paperWSFeed.target.symbol === tok.symbol && paperWSFeed.target.mint === tok.mint && paperWSFeed.candles.length) data.c15m = paperWSFeed.candles.slice(-90);
       if (profID === "super_risky" && !pi.hasPos && viewMode === "paper") {
         var riskMeta = E.dexMeta[tok.symbol] || tok;
-        if (riskMeta.rug_status !== "danger") {
-          if (isForexToken(tok) && (an.trend_1h === "Baixa" || an.structure_15m === "Baixa")) {
-            an.should_short = true; an.should_buy = false;
-          } else {
-            an.should_buy = true; an.should_short = false;
-          }
-          an.reason = "Entrada imediata · Super arriscado · stop ATR mantido";
-          an.verdict = an.should_short ? "VENDER" : "COMPRAR";
-        }
+        var trend = riskMeta.rug_status === "danger" ? "" : superRiskOneSecondTrend(data.c15m, isForexToken(tok));
+        an.should_buy = trend === "LONG";
+        an.should_short = isForexToken(tok) && trend === "SHORT";
+        an.reason = trend ? "Super arriscado - tendencia " + trend + " confirmada no 1s" : "Super arriscado: aguardando tendencia confirmada no WebSocket 1s";
+        an.verdict = an.should_buy ? "COMPRAR" : (an.should_short ? "VENDER" : "AGUARDAR");
       }
       applyAnalysisToPair(tok.symbol, prices, data.c15m, data, an);
       var spotPx = E.pairs[tok.symbol].price;
@@ -5843,7 +5861,7 @@
   }
   function profileSummaryText(prof) {
     var p = PROFILES[prof];
-    return p.label + " · mão " + p.size + "% · máx " + p.maxOpen + " pos · " + (prof === "super_risky" ? "entrada imediata / pausa 15s apos stop" : "nota ≥" + p.score) + " · XAU " + activeXauLeverage().toFixed(0) + "x";
+    return p.label + " · mão " + p.size + "% · máx " + p.maxOpen + " pos · " + (prof === "super_risky" ? "tendencia 1s / saidas rapidas" : "nota ≥" + p.score) + " · XAU " + activeXauLeverage().toFixed(0) + "x";
   }
   function levBadgeCls(lev) {
     lev = Number(lev) || 0;
@@ -6548,7 +6566,7 @@
     runCycle();
   });
 
-  var APP_VERSION = "5.0.10";
+  var APP_VERSION = "5.0.11";
   if ($("appVerPill")) $("appVerPill").textContent = "v" + APP_VERSION;
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
