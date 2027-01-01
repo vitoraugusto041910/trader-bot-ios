@@ -98,7 +98,7 @@ func NewDesk() *Desk {
 	d.paper.tradeMode = TradeModePaper
 	d.paper.mexcCfg.LiveEnabled = false
 	d.real.tradeMode = TradeModeReal
-	d.real.mexcCfg.LiveEnabled = d.real.mexcConfiguredLocked()
+	d.real.mexcCfg.LiveEnabled = false
 	d.seedSnaps()
 	go d.paper.backgroundLoop()
 	go d.real.backgroundLoop()
@@ -136,7 +136,7 @@ func deskFromEngine(e *Engine) *Desk {
 	e.tradeMode = TradeModePaper
 	e.mexcCfg.LiveEnabled = false
 	real.tradeMode = TradeModeReal
-	real.mexcCfg.LiveEnabled = real.mexcConfiguredLocked()
+	real.mexcCfg.LiveEnabled = false
 	return d
 }
 
@@ -276,7 +276,7 @@ func (d *Desk) SaveMEXCConfig(in MEXCConfig) MEXCStatus {
 	d.paper.mu.Unlock()
 	d.real.mu.Lock()
 	d.real.tradeMode = TradeModeReal
-	d.real.mexcCfg.LiveEnabled = d.real.mexcConfiguredLocked()
+	d.real.mexcCfg.LiveEnabled = false
 	d.real.saveStateLocked()
 	d.real.mu.Unlock()
 	st.LiveEnabled = d.real.mexcConfigured()
@@ -407,7 +407,7 @@ func (d *Desk) seedSnaps() {
 func (d *Desk) applyEngine(e *Engine, ps PersistedState, mode string) {
 	e.applyPersistedState(ps)
 	e.tradeMode = mode
-	e.mexcCfg.LiveEnabled = mode == TradeModeReal && e.mexcConfiguredLocked() && !e.capitalCfg.LiveEnabled
+	e.mexcCfg.LiveEnabled = false
 	if mode != TradeModeReal {
 		e.capitalCfg.LiveEnabled = false
 	}
@@ -420,7 +420,7 @@ func (d *Desk) syncClients() {
 	d.paper.mexcCfg = cfg
 	d.paper.mexcCfg.LiveEnabled = false
 	d.real.mexcCfg = cfg
-	d.real.mexcCfg.LiveEnabled = cfg.APIKey != "" && cfg.SecretKey != ""
+	d.real.mexcCfg.LiveEnabled = false
 	d.paper.mexcClient = NewMEXCClient(cfg.APIKey, cfg.SecretKey)
 	d.real.mexcClient = NewMEXCClient(cfg.APIKey, cfg.SecretKey)
 	d.syncCapitalFeed()

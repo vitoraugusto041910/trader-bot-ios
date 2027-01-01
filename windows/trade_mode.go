@@ -48,7 +48,7 @@ func (e *Engine) SetTradeMode(mode string) error {
 		return fmt.Errorf("configure Capital.com or a Phantom wallet before real mode")
 	}
 	e.tradeMode = mode
-	e.mexcCfg.LiveEnabled = mode == TradeModeReal && e.mexcConfiguredLocked() && !e.capitalCfg.LiveEnabled
+	e.mexcCfg.LiveEnabled = false
 	if mode == TradeModeReal {
 		e.banner = BannerState{Kind: "scan", Text: "Operação Real · saldo e ordens no broker ativo", TS: nowUnix()}
 	} else {

@@ -332,7 +332,7 @@ func (e *Engine) applyPersistedState(ps PersistedState) {
 	if e.tradeMode == TradeModeReal && !e.realBrokerReadyLocked() {
 		e.tradeMode = TradeModePaper
 	}
-	e.mexcCfg.LiveEnabled = e.tradeMode == TradeModeReal && e.mexcConfiguredLocked()
+	e.mexcCfg.LiveEnabled = false
 	if e.tradeMode != TradeModeReal {
 		e.capitalCfg.LiveEnabled = false
 	}

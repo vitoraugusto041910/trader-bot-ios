@@ -104,7 +104,7 @@ func TestTradeModeSwitchAndRealBalance(t *testing.T) {
 		t.Fatal(err)
 	}
 	st = e.Status()
-	if st.TradeMode != TradeModePaper || st.MEXC.LiveEnabled || st.Capital.LiveEnabled {
+	if st.TradeMode != TradeModePaper || st.MEXC.LiveEnabled || e.capitalExecutesLocked() {
 		t.Fatal("voltar para Simulação deve desligar execução real")
 	}
 }
