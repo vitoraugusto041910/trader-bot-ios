@@ -19,6 +19,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "5.0.1",
+          "buildVersion": "82",
+          "date": "2027-01-01T19:05:02Z",
+          "localizedDescription": "v5.0.1: Corrige o gráfico no Windows ao selecionar ativos filtrados no Radar. O alvo selecionado permanece no estado de pares em qualquer universo para atualizar o gráfico e a cotação do ativo clicado.",
+          "downloadURL": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/TraderBot-5.0.1.ipa",
+          "size": 560902,
+          "minOSVersion": "15.0"
+        },
+        {
           "version": "5.0.0",
           "buildVersion": "81",
           "date": "2027-01-01T18:24:26Z",
@@ -79,15 +88,6 @@
           "localizedDescription": "v4.16.0: adiciona o perfil Super arriscado apenas na Simulação, com entradas imediatas, stops individuais e limite diário de perda configurável.",
           "downloadURL": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/TraderBot-4.16.0.ipa",
           "size": 556041,
-          "minOSVersion": "15.0"
-        },
-        {
-          "version": "4.15.0",
-          "buildVersion": "74",
-          "date": "2026-12-31T20:27:25Z",
-          "localizedDescription": "v4.15.0: o campo de contrato agora adiciona um token da pump.fun pelo mint ou pelo link, com curva, mcap e RugCheck.",
-          "downloadURL": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/TraderBot-4.15.0.ipa",
-          "size": 554629,
           "minOSVersion": "15.0"
         }
       ],
