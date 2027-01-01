@@ -19,6 +19,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "4.20.0",
+          "buildVersion": "79",
+          "date": "2027-01-01T17:19:16Z",
+          "localizedDescription": "v4.20.0: radar clicável seleciona um único ativo de qualquer plataforma e inicia a operação em Simulação; filtro do perfil é substituído para o ativo escolhido, com stop, limite diário e bloqueio RugCheck preservados.",
+          "downloadURL": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/TraderBot-4.20.0.ipa",
+          "size": 558315,
+          "minOSVersion": "15.0"
+        },
+        {
           "version": "4.19.0",
           "buildVersion": "78",
           "date": "2026-12-31T21:12:53Z",
@@ -79,15 +88,6 @@
           "localizedDescription": "v4.13.0: o Radar de Notícias lê fontes cripto e Solana e usa Escudo, Caçador ou Desligado nas decisões.",
           "downloadURL": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/TraderBot-4.13.0.ipa",
           "size": 551172,
-          "minOSVersion": "15.0"
-        },
-        {
-          "version": "4.12.1",
-          "buildVersion": "66",
-          "date": "2026-12-30T16:03:52Z",
-          "localizedDescription": "v4.12.1: o aviso do segundo plano sai da fileira de botões e aparece só como toast ao ligar o modo e ao voltar do bloqueio.",
-          "downloadURL": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/TraderBot-4.12.1.ipa",
-          "size": 545012,
           "minOSVersion": "15.0"
         }
       ],
