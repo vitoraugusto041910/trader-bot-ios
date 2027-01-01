@@ -640,7 +640,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v5.0.8</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v5.0.9</span>
       <span class="pill-paper" id="modePill">PAPER</span>
     </div>
     <div class="top-right">
@@ -1860,14 +1860,45 @@
   function winPaperWSSolanaPrice(tx, mint) {
     var meta = tx && tx.meta, msg = tx && tx.transaction && tx.transaction.message;
     if (!meta || !msg) return 0;
-    var keys = (msg.accountKeys || []).map(function (k) { return typeof k === "string" ? k : k.pubkey; });
-    var pre = meta.preTokenBalances || [], post = meta.postTokenBalances || [], a = 0, b = 0, owner = "";
-    pre.forEach(function (x) { if (x.mint === mint) { a += Number(x.uiTokenAmount && (x.uiTokenAmount.uiAmount || x.uiTokenAmount.uiAmountString) || 0); owner = x.owner || owner; } });
-    post.forEach(function (x) { if (x.mint === mint) { b += Number(x.uiTokenAmount && (x.uiTokenAmount.uiAmount || x.uiTokenAmount.uiAmountString) || 0); owner = x.owner || owner; } });
-    var td = b - a, ix = keys.indexOf(owner); if (!owner || !td) return 0;
-    if (ix >= 0) { var sd = (Number(meta.preBalances[ix] || 0) - Number(meta.postBalances[ix] || 0)) / 1e9; if (ix === 0) sd += sd > 0 ? -Number(meta.fee || 0) / 1e9 : Number(meta.fee || 0) / 1e9; if (Math.abs(sd) > 0.0000001 && winPaperWS.solUSD > 0) return Math.abs(sd / td) * winPaperWS.solUSD; }
-    var q = 0, seen = {}; pre.concat(post).forEach(function (x) { if (x.owner !== owner || seen[x.accountIndex] || (x.mint !== "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v" && x.mint !== "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB")) return; seen[x.accountIndex] = true; var pa = pre.find(function (z) { return z.accountIndex === x.accountIndex; }), po = post.find(function (z) { return z.accountIndex === x.accountIndex; }); q += Number(po && po.uiTokenAmount && (po.uiTokenAmount.uiAmount || po.uiTokenAmount.uiAmountString) || 0) - Number(pa && pa.uiTokenAmount && (pa.uiTokenAmount.uiAmount || pa.uiTokenAmount.uiAmountString) || 0); });
-    return Math.abs(q / td);
+    var keys = (msg.accountKeys || []).map(function (k) {
+      var pubkey = typeof k === "string" ? k : (typeof k.pubkey === "string" ? k.pubkey : String(k.pubkey || ""));
+      return { pubkey: pubkey, signer: !!(k && k.signer) };
+    });
+    var owners = {};
+    function group(owner) {
+      if (!owner) return null;
+      if (!owners[owner]) owners[owner] = { preToken: 0, postToken: 0, preStable: 0, postStable: 0 };
+      return owners[owner];
+    }
+    function amount(x) { return Number(x && x.uiTokenAmount && (x.uiTokenAmount.uiAmountString || x.uiTokenAmount.uiAmount) || 0); }
+    (meta.preTokenBalances || []).forEach(function (x) {
+      var o = group(x.owner); if (!o) return;
+      if (x.mint === mint) o.preToken += amount(x);
+      else if (x.mint === "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v" || x.mint === "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB") o.preStable += amount(x);
+    });
+    (meta.postTokenBalances || []).forEach(function (x) {
+      var o = group(x.owner); if (!o) return;
+      if (x.mint === mint) o.postToken += amount(x);
+      else if (x.mint === "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v" || x.mint === "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB") o.postStable += amount(x);
+    });
+    var candidates = [];
+    Object.keys(owners).forEach(function (owner) {
+      var o = owners[owner], tokenDelta = o.postToken - o.preToken;
+      if (!tokenDelta) return;
+      var ix = keys.findIndex(function (k) { return k.pubkey === owner; }), price = 0;
+      if (ix >= 0 && meta.preBalances && meta.postBalances) {
+        var solDelta = (Number(meta.preBalances[ix] || 0) - Number(meta.postBalances[ix] || 0)) / 1e9;
+        if (ix === 0) solDelta += solDelta > 0 ? -Number(meta.fee || 0) / 1e9 : Number(meta.fee || 0) / 1e9;
+        if (Math.abs(solDelta) > 0.0000001 && winPaperWS.solUSD > 0) price = Math.abs(solDelta / tokenDelta) * winPaperWS.solUSD;
+      }
+      if (!(price > 0)) {
+        var stableDelta = o.postStable - o.preStable;
+        if (Math.abs(stableDelta) > 0.000001) price = Math.abs(stableDelta / tokenDelta);
+      }
+      if (price > 0 && Number.isFinite(price)) candidates.push({ price: price, signer: ix >= 0 && keys[ix].signer, tokenDelta: Math.abs(tokenDelta) });
+    });
+    candidates.sort(function (a, b) { return Number(b.signer) - Number(a.signer) || b.tokenDelta - a.tokenDelta; });
+    return candidates.length ? candidates[0].price : 0;
   }
   function stopWinPaperWS() { [winPaperWS.socket, winPaperWS.solSocket].forEach(function (w) { try { if (w) w.close(); } catch (e) {} }); winPaperWS.socket = null; winPaperWS.solSocket = null; winPaperWS.key = ""; winPaperWS.target = null; winPaperWS.candles = []; winPaperWS.lastBucket = 0; winPaperWS.price = 0; winPaperWS.solUSD = 0; }
   function syncWinPaperWS() {
@@ -2140,7 +2171,7 @@
   if ($("btnUpdate")) $("btnUpdate").addEventListener("click", onUpdateClick);
 
   // ---------------- Botão ↻ Atualizar (auto-update do .exe via /api/update/*) ----------------
-  var APP_VERSION = "5.0.8";
+  var APP_VERSION = "5.0.9";
   if ($("appVerPill")) $("appVerPill").textContent = "v" + APP_VERSION;
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";

@@ -1,6 +1,6 @@
 {
-  "version": "5.0.8",
-  "notes": "v5.0.8: Super Arriscado bloqueia novas entradas em memecoins enquanto o WebSocket 1s estiver desconectado; usa o tick ao vivo e preserva stops e limite diário.",
+  "version": "5.0.9",
+  "notes": "v5.0.9: corrige o preço de trades Solana agrupando saldos por dono; impede distorção de lucro, alvo e stop em memecoins.",
   "ios_html_url": "https://raw.githubusercontent.com/vitoraugusto041910/trader-bot-ios/main/TraderBot/Resources/index.html",
   "windows_exe_url": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/SolanaTrader.exe",
   "updated_at": "2027-01-01T00:00:00Z"

@@ -702,7 +702,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-  <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v5.0.8</span>
+  <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v5.0.9</span>
       <span class="pill-paper" id="modePill">PAPER</span>
     </div>
     <div class="top-right">
@@ -3774,25 +3774,45 @@
   function paperWSSolanaTradePrice(tx, mint) {
     var meta = tx && tx.meta, msg = tx && tx.transaction && tx.transaction.message;
     if (!meta || !msg) return 0;
-    var keys = (msg.accountKeys || []).map(function (k) { return typeof k === "string" ? k : k.pubkey; });
-    var pre = meta.preTokenBalances || [], post = meta.postTokenBalances || [], targetPre = 0, targetPost = 0, owner = "";
-    pre.forEach(function (x) { if (x.mint === mint) { targetPre += Number(x.uiTokenAmount && (x.uiTokenAmount.uiAmount || x.uiTokenAmount.uiAmountString) || 0); owner = x.owner || owner; } });
-    post.forEach(function (x) { if (x.mint === mint) { targetPost += Number(x.uiTokenAmount && (x.uiTokenAmount.uiAmount || x.uiTokenAmount.uiAmountString) || 0); owner = x.owner || owner; } });
-    var tokenDelta = targetPost - targetPre;
-    if (!owner || !tokenDelta) return 0;
-    var ownerIx = keys.indexOf(owner), solDelta = ownerIx >= 0 ? (Number(meta.preBalances[ownerIx] || 0) - Number(meta.postBalances[ownerIx] || 0)) / 1e9 : 0;
-    if (ownerIx === 0) solDelta += solDelta > 0 ? -Number(meta.fee || 0) / 1e9 : Number(meta.fee || 0) / 1e9;
-    if (Math.abs(solDelta) > 0.0000001 && paperWSFeed.solUSD > 0) return Math.abs(solDelta / tokenDelta) * paperWSFeed.solUSD;
-    var stableDelta = 0, seenAccounts = {};
-    pre.concat(post).forEach(function (x) {
-      if (x.owner !== owner || x.mint === mint || seenAccounts[x.accountIndex]) return;
-      seenAccounts[x.accountIndex] = true;
-      if (x.mint === "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v" || x.mint === "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB") {
-        var a = pre.find(function (z) { return z.accountIndex === x.accountIndex; }), b = post.find(function (z) { return z.accountIndex === x.accountIndex; });
-        stableDelta += Number(b && b.uiTokenAmount && (b.uiTokenAmount.uiAmount || b.uiTokenAmount.uiAmountString) || 0) - Number(a && a.uiTokenAmount && (a.uiTokenAmount.uiAmount || a.uiTokenAmount.uiAmountString) || 0);
-      }
+    var keys = (msg.accountKeys || []).map(function (k) {
+      var pubkey = typeof k === "string" ? k : (typeof k.pubkey === "string" ? k.pubkey : String(k.pubkey || ""));
+      return { pubkey: pubkey, signer: !!(k && k.signer) };
     });
-    return Math.abs(stableDelta / tokenDelta);
+    var owners = {};
+    function group(owner) {
+      if (!owner) return null;
+      if (!owners[owner]) owners[owner] = { preToken: 0, postToken: 0, preStable: 0, postStable: 0 };
+      return owners[owner];
+    }
+    function amount(x) { return Number(x && x.uiTokenAmount && (x.uiTokenAmount.uiAmountString || x.uiTokenAmount.uiAmount) || 0); }
+    (meta.preTokenBalances || []).forEach(function (x) {
+      var o = group(x.owner); if (!o) return;
+      if (x.mint === mint) o.preToken += amount(x);
+      else if (x.mint === "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v" || x.mint === "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB") o.preStable += amount(x);
+    });
+    (meta.postTokenBalances || []).forEach(function (x) {
+      var o = group(x.owner); if (!o) return;
+      if (x.mint === mint) o.postToken += amount(x);
+      else if (x.mint === "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v" || x.mint === "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB") o.postStable += amount(x);
+    });
+    var candidates = [];
+    Object.keys(owners).forEach(function (owner) {
+      var o = owners[owner], tokenDelta = o.postToken - o.preToken;
+      if (!tokenDelta) return;
+      var ix = keys.findIndex(function (k) { return k.pubkey === owner; }), price = 0;
+      if (ix >= 0 && meta.preBalances && meta.postBalances) {
+        var solDelta = (Number(meta.preBalances[ix] || 0) - Number(meta.postBalances[ix] || 0)) / 1e9;
+        if (ix === 0) solDelta += solDelta > 0 ? -Number(meta.fee || 0) / 1e9 : Number(meta.fee || 0) / 1e9;
+        if (Math.abs(solDelta) > 0.0000001 && paperWSFeed.solUSD > 0) price = Math.abs(solDelta / tokenDelta) * paperWSFeed.solUSD;
+      }
+      if (!(price > 0)) {
+        var stableDelta = o.postStable - o.preStable;
+        if (Math.abs(stableDelta) > 0.000001) price = Math.abs(stableDelta / tokenDelta);
+      }
+      if (price > 0 && Number.isFinite(price)) candidates.push({ price: price, signer: ix >= 0 && keys[ix].signer, tokenDelta: Math.abs(tokenDelta) });
+    });
+    candidates.sort(function (a, b) { return Number(b.signer) - Number(a.signer) || b.tokenDelta - a.tokenDelta; });
+    return candidates.length ? candidates[0].price : 0;
   }
   function stopPaperWSFeed() {
     [paperWSFeed.socket, paperWSFeed.solSocket].forEach(function (ws) { try { if (ws) ws.close(); } catch (e) {} });
@@ -6528,7 +6548,7 @@
     runCycle();
   });
 
-  var APP_VERSION = "5.0.8";
+  var APP_VERSION = "5.0.9";
   if ($("appVerPill")) $("appVerPill").textContent = "v" + APP_VERSION;
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
