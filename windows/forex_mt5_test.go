@@ -443,7 +443,8 @@ func newMT5MirrorEngine() *Engine {
 }
 
 func TestMT5SignalMirrorsOpenPositionAndRecentClose(t *testing.T) {
-	opened := nowUnix() - 40
+	testNow := time.Date(2026, 12, 21, 15, 0, 0, 0, time.UTC).Unix()
+	opened := testNow - 40
 
 	eLong := newMT5MirrorEngine()
 	eLong.pairs["XAUUSD"].Analysis.ShouldShort = true
@@ -504,7 +505,7 @@ func TestMT5SignalMirrorsOpenPositionAndRecentClose(t *testing.T) {
 		t.Fatalf("CLOSE signal id = %s", sig.SignalID)
 	}
 
-	closedAt := nowUnix() - 30
+	closedAt := testNow - 30
 	eHist := newMT5MirrorEngine()
 	eHist.trades = []TradeRecord{{
 		Symbol: "XAUUSD", Side: SideLong, ExitReason: "STOP", ClosedAt: closedAt,
@@ -519,7 +520,7 @@ func TestMT5SignalMirrorsOpenPositionAndRecentClose(t *testing.T) {
 
 	eOld := newMT5MirrorEngine()
 	eOld.trades = []TradeRecord{{
-		Symbol: "XAUUSD", Side: SideShort, ExitReason: "ALVO", ClosedAt: nowUnix() - 180,
+		Symbol: "XAUUSD", Side: SideShort, ExitReason: "ALVO", ClosedAt: testNow - 180,
 	}}
 	sig = eOld.BuildMT5Signal()
 	if sig.Action != "HOLD" {
