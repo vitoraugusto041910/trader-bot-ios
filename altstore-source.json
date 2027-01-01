@@ -20,8 +20,8 @@
       "versions": [
         {
           "version": "5.0.3",
-          "buildVersion": "84",
-          "date": "2027-01-01T19:29:26Z",
+          "buildVersion": "87",
+          "date": "2027-01-01T19:38:29Z",
           "localizedDescription": "v5.0.3: XAUUSD uses the Capital.com connection on Windows and iPhone. The MEXC panel is removed and forex orders are no longer sent to MEXC.",
           "downloadURL": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/TraderBot-5.0.3.ipa",
           "size": 560692,
