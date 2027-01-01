@@ -19,6 +19,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "5.0.0",
+          "buildVersion": "81",
+          "date": "2027-01-01T18:24:26Z",
+          "localizedDescription": "v5.0.0: O ativo clicado no Radar passa a ser o ativo exibido no gráfico e usado pelo bot. Removidos os atalhos de símbolos abaixo do Radar. Seleção e operação disponíveis para Capital, DEX, Phantom e pump.fun em Windows e iOS.",
+          "downloadURL": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/TraderBot-5.0.0.ipa",
+          "size": 560902,
+          "minOSVersion": "15.0"
+        },
+        {
           "version": "4.21.0",
           "buildVersion": "80",
           "date": "2027-01-01T17:44:30Z",
@@ -79,15 +88,6 @@
           "localizedDescription": "v4.15.0: o campo de contrato agora adiciona um token da pump.fun pelo mint ou pelo link, com curva, mcap e RugCheck.",
           "downloadURL": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/TraderBot-4.15.0.ipa",
           "size": 554629,
-          "minOSVersion": "15.0"
-        },
-        {
-          "version": "4.14.0",
-          "buildVersion": "70",
-          "date": "2026-12-30T19:57:07Z",
-          "localizedDescription": "v4.14.0: o radar pontua cada ativo com os próprios dados, escolhe só o que cabe no perfil e o gráfico tenta outra fonte quando as velas falham.",
-          "downloadURL": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/TraderBot-4.14.0.ipa",
-          "size": 553785,
           "minOSVersion": "15.0"
         }
       ],
