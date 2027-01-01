@@ -702,7 +702,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-  <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v5.0.6</span>
+  <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v5.0.7</span>
       <span class="pill-paper" id="modePill">PAPER</span>
     </div>
     <div class="top-right">
@@ -3705,7 +3705,7 @@
     if (prices[sym] > 0) ps.price = prices[sym];
     else if (chart.length) ps.price = chart[chart.length - 1].close;
     if (data.spreadOK) { ps.spread_pct = data.spreadPct; ps.spread_blocked = !an.spread_ok; }
-    ps.candles = chart.length > 48 ? chart.slice(chart.length - 48) : chart;
+    if (chart.length || ps.live_timeframe !== "1s WS") ps.candles = chart.length > 48 ? chart.slice(chart.length - 48) : chart;
     if (ps.candles.length && ps.candles[0].close > 0 && ps.price > 0) {
       ps.change_pct = (ps.price - ps.candles[0].close) / ps.candles[0].close * 100;
     }
@@ -3718,6 +3718,25 @@
   }
 
   var paperWSFeed = { key: "", socket: null, solSocket: null, solUSD: 0, candles: [], price: 0, lastBucket: 0, lastTxAt: 0, target: null, busy: false, armed: false };
+  function freshPaperWSCandles() {
+    var last = paperWSFeed.candles[paperWSFeed.candles.length - 1];
+    return paperWSFeed.key && paperWSFeed.candles.length >= 6 && last && Date.now() / 1000 - last.ts <= 3 && last.ts - paperWSFeed.candles[0].ts >= 5;
+  }
+  function paperWSFastSelloff() {
+    var candles = paperWSFeed.candles;
+    if (candles.length < 6) return false;
+    var last = candles[candles.length - 1], cutoff = last.ts - 5, base = candles[0];
+    for (var i = 0; i < candles.length; i++) { if (candles[i].ts >= cutoff) { base = candles[i]; break; } }
+    return base.close > 0 && last.ts - base.ts >= 4 && (last.close - base.close) / base.close <= -0.01;
+  }
+  function paperLiveSelectedPrice(tok) {
+    var last = paperWSFeed.candles[paperWSFeed.candles.length - 1];
+    if (viewMode !== "paper" || !E.selectedAsset || !paperWSFeed.target || !last ||
+        E.selectedAsset.symbol !== tok.symbol || E.selectedAsset.mint !== tok.mint ||
+        paperWSFeed.target.symbol !== tok.symbol || paperWSFeed.target.mint !== tok.mint ||
+        Date.now() / 1000 - last.ts > 3 || !(paperWSFeed.price > 0)) return 0;
+    return paperWSFeed.price;
+  }
   function paperWSCandlesTick(price, ts, sourceKey) {
     if (!(price > 0) || !paperWSFeed.target || (sourceKey && sourceKey !== paperWSFeed.key)) return;
     var bucket = Math.floor((Number(ts || Date.now()) / 1000));
@@ -4505,7 +4524,8 @@
     if (side !== "SHORT") side = "LONG";
     var isFx = isForexToken(tok);
     if (!isFx) side = "LONG";
-    var q = (side === "SHORT") ? await getSellQuote(tok, 1.0, fallbackSpot) : await getBuyQuote(tok, amountUSD, fallbackSpot);
+    var livePaperPrice = paperLiveSelectedPrice(tok);
+    var q = livePaperPrice > 0 ? { price: livePaperPrice, route: "WebSocket 1s (PAPER)" } : ((side === "SHORT") ? await getSellQuote(tok, 1.0, fallbackSpot) : await getBuyQuote(tok, amountUSD, fallbackSpot));
     if (!q.price || q.price <= 0) throw new Error("cotação inválida para " + tok.symbol);
 
     var prof = profileFor(E.profile);
@@ -4545,6 +4565,7 @@
     if (E.cashUSD < amountUSD + entryFee) throw new Error("saldo insuficiente");
     E.cashUSD -= (amountUSD + entryFee);
     E.positions.push(pos);
+    delete E.cooldownUntil[tok.symbol];
     E.counters.trades++;
     if (E.pairs[tok.symbol]) { E.pairs[tok.symbol].has_position = true; E.pairs[tok.symbol].position_side = side; E.pairs[tok.symbol].price = q.price; }
     var badge = "BUY", tone = "green", verb = "COMPRA";
@@ -4694,7 +4715,8 @@
     var tok = findToken(pos.symbol);
     var isFx = posIsForex(pos);
     var isShort = posSideOf(pos) === "SHORT";
-    var q = (isFx && isShort) ? await getBuyQuote(tok, pos.cost_usd, fallbackSpot) : await getSellQuote(tok, pos.qty, fallbackSpot);
+    var livePaperPrice = paperLiveSelectedPrice(tok);
+    var q = livePaperPrice > 0 ? { price: livePaperPrice, route: "WebSocket 1s (PAPER)" } : ((isFx && isShort) ? await getBuyQuote(tok, pos.cost_usd, fallbackSpot) : await getSellQuote(tok, pos.qty, fallbackSpot));
     var exitPx = q.price > 0 ? q.price : fallbackSpot;
     var netProceeds, pnlUSD, feeUSD;
     var tradeSide = "SELL";
@@ -4737,7 +4759,8 @@
     var stopLike = exitReason === "STOP" || exitReason === SELL_REASON_BREAKDOWN || exitReason === EXIT_REASON_LIQUIDATION;
     if (!isManualPosition(pos) && stopLike) {
       var prof = profileFor(E.profile);
-      E.cooldownUntil[pos.symbol] = nowUnix() + prof.cooldown_min * 60;
+      var cooldownSec = normalizeProfile(E.profile) === "super_risky" ? 15 : prof.cooldown_min * 60;
+      if (cooldownSec > 0) E.cooldownUntil[pos.symbol] = nowUnix() + cooldownSec;
     }
 
     var pnlStr = (pnlUSD >= 0 ? "+$" : "-$") + Math.abs(pnlUSD).toFixed(2);
@@ -4893,6 +4916,7 @@
         trail_dist_pct: isForexToken(tok) ? prof.forex_trail_dist_pct : prof.trail_dist_pct, max_hold_min: prof.max_hold_min,
         trend_1h: "Lateral", structure_15m: "Lateral", pattern: "Entrada manual pelo Radar", rsi_15m: 0
       } : analyzeToken(tok, data, now, prof, pi);
+      if (data.syntheticManualEntry && paperWSFeed.target && paperWSFeed.target.symbol === tok.symbol && paperWSFeed.target.mint === tok.mint && paperWSFeed.candles.length) data.c15m = paperWSFeed.candles.slice(-90);
       if (profID === "super_risky" && !pi.hasPos && viewMode === "paper") {
         var riskMeta = E.dexMeta[tok.symbol] || tok;
         if (riskMeta.rug_status !== "danger") {
@@ -4963,10 +4987,22 @@
 
       var cdUntil = E.cooldownUntil[tok.symbol] || 0;
       if (cdUntil > now) {
-        var remMin = Math.ceil((cdUntil - now) / 60);
+        var remSec = cdUntil - now;
         E.counters.blocked++;
-        pushFeed("FILTER", "$" + tok.symbol, "Cooldown pós-stop ativo (" + remMin + " min restantes)", "BLOQ", "red");
+        pushFeed("FILTER", "$" + tok.symbol, "Pausa pos-stop ativa (" + remSec + " s restantes)", "BLOQ", "red");
         changed(); continue;
+      }
+      if (profID === "super_risky" && cdUntil > 0 && !isForexToken(tok)) {
+        if (!freshPaperWSCandles() || !E.selectedAsset || E.selectedAsset.symbol !== tok.symbol || E.selectedAsset.mint !== tok.mint) {
+          E.counters.blocked++;
+          pushFeed("FILTER", "$" + tok.symbol, "Reentrada aguardando WebSocket 1s atualizado", "BLOQ", "red");
+          changed(); continue;
+        }
+        if (paperWSFastSelloff()) {
+          E.counters.blocked++;
+          pushFeed("FILTER", "$" + tok.symbol, "Reentrada adiada: queda rapida detectada no 1s", "BLOQ", "red");
+          changed(); continue;
+        }
       }
       var venueNow = isCapitalToken(tok) ? "capital" : "dex";
       var venueOpen = E.positions.filter(function (p) { return (isCapitalToken(p) || p.asset_class === "forex" || p.symbol === "XAUUSD") ? venueNow === "capital" : venueNow === "dex"; }).length;
@@ -5784,7 +5820,7 @@
   }
   function profileSummaryText(prof) {
     var p = PROFILES[prof];
-    return p.label + " · mão " + p.size + "% · máx " + p.maxOpen + " pos · " + (prof === "super_risky" ? "entrada imediata" : "nota ≥" + p.score) + " · XAU " + activeXauLeverage().toFixed(0) + "x";
+    return p.label + " · mão " + p.size + "% · máx " + p.maxOpen + " pos · " + (prof === "super_risky" ? "entrada imediata / pausa 15s apos stop" : "nota ≥" + p.score) + " · XAU " + activeXauLeverage().toFixed(0) + "x";
   }
   function levBadgeCls(lev) {
     lev = Number(lev) || 0;
@@ -5825,6 +5861,13 @@
     } else {
       conn.textContent = state.last_error ? "● Reconectando..." : "● Conectando...";
       conn.className = "conn-pill offline";
+    }
+
+    var wsTarget = E.selectedAsset;
+    if (viewMode === "paper" && normalizeProfile(E.profile) === "super_risky" && wsTarget && wsTarget.mint) {
+      var wsFresh = freshPaperWSCandles() && paperWSFeed.target && paperWSFeed.target.mint === wsTarget.mint;
+      conn.textContent = wsFresh ? ("WS 1s ao vivo $" + wsTarget.symbol) : (paperWSFeed.key ? ("WS 1s aguardando $" + wsTarget.symbol) : ("WS 1s desconectado $" + wsTarget.symbol));
+      conn.className = "conn-pill" + (paperWSFeed.key ? "" : " offline");
     }
 
     var btn = $("btnToggle");
@@ -6482,7 +6525,7 @@
     runCycle();
   });
 
-  var APP_VERSION = "5.0.6";
+  var APP_VERSION = "5.0.7";
   if ($("appVerPill")) $("appVerPill").textContent = "v" + APP_VERSION;
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";

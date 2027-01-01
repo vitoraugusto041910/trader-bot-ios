@@ -1,6 +1,6 @@
 {
-  "version": "5.0.6",
-  "notes": "v5.0.6: pump.fun mint and link additions now select the token as the bot target on iPhone and Windows; PumpPortal transaction building simplified.",
+  "version": "5.0.7",
+  "notes": "v5.0.7: PAPER entradas usam o preço WebSocket 1s do ativo selecionado; velas 1s são preservadas e reentradas após stop aguardam 15 s e evitam quedas rápidas.",
   "ios_html_url": "https://raw.githubusercontent.com/vitoraugusto041910/trader-bot-ios/main/TraderBot/Resources/index.html",
   "windows_exe_url": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/SolanaTrader.exe",
   "updated_at": "2027-01-01T00:00:00Z"

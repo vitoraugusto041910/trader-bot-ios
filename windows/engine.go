@@ -439,6 +439,40 @@ func (e *Engine) modeLabel(mode string) string {
 	return "Análise Gráfica (1h·15m·5m)"
 }
 
+// hasFreshOneSecondTape rejects a post-stop re-entry if the selected asset's
+// actual 1s WebSocket feed is stale or has not accumulated a short lookback.
+func hasFreshOneSecondTape(candles []Candle, now int64) bool {
+	if len(candles) < 6 {
+		return false
+	}
+	last := candles[len(candles)-1]
+	if last.Close <= 0 || now-last.TS > 3 || last.TS > now+1 {
+		return false
+	}
+	return last.TS-candles[0].TS >= 5
+}
+
+// oneSecondSelloff identifies a sharp 5s move down. Super-risky keeps its
+// immediate first entry, but waits for this impulse to pass before re-entering.
+func oneSecondSelloff(candles []Candle) bool {
+	if len(candles) < 6 {
+		return false
+	}
+	last := candles[len(candles)-1]
+	cutoff := last.TS - 5
+	base := candles[0]
+	for _, c := range candles {
+		if c.TS >= cutoff {
+			base = c
+			break
+		}
+	}
+	if base.Close <= 0 || last.Close <= 0 || last.TS-base.TS < 4 {
+		return false
+	}
+	return (last.Close-base.Close)/base.Close <= -0.01
+}
+
 func isManualPosition(pos Position) bool {
 	return strings.HasPrefix(pos.Strategy, "Manual")
 }
@@ -720,6 +754,7 @@ func (e *Engine) ApplyPaperLiveTick(symbol, mint string, price float64, candles 
 	}
 	ps.Price = price
 	ps.UpdatedAt = nowUnix()
+	ps.LiveTickAt = ps.UpdatedAt
 	ps.ChartError = ""
 	if len(candles) > 90 { candles = candles[len(candles)-90:] }
 	if len(candles) > 0 { ps.Candles = append([]Candle(nil), candles...); ps.SignalNote = "WebSocket ao vivo · candles de 1s · Simulação" }
@@ -749,6 +784,19 @@ func (e *Engine) ApplyPaperLiveTick(symbol, mint string, price float64, candles 
 		e.Start()
 	}
 	return nil
+}
+
+func (e *Engine) selectedPaperLivePrice(tok TokenConfig) float64 {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	if e.realModeLocked() || e.selectedAsset == nil || e.selectedAsset.Symbol != tok.Symbol || e.selectedAsset.Mint != tok.Mint {
+		return 0
+	}
+	ps := e.pairs[tok.Symbol]
+	if ps == nil || ps.LiveTimeframe != "1s WS" || ps.Price <= 0 || ps.LiveTickAt <= 0 || nowUnix()-ps.LiveTickAt > 3 {
+		return 0
+	}
+	return ps.Price
 }
 
 func (e *Engine) Reset() {
@@ -913,7 +961,7 @@ func (e *Engine) applyAnalysisToPairLocked(sym string, prices map[string]float64
 	}
 	if len(chart) > 48 {
 		ps.Candles = chart[len(chart)-48:]
-	} else {
+	} else if len(chart) > 0 || ps.LiveTimeframe != "1s WS" {
 		ps.Candles = chart
 	}
 	if len(ps.Candles) > 0 && ps.Candles[0].Close > 0 && ps.Price > 0 {
@@ -1172,6 +1220,15 @@ func (e *Engine) RunCycle() {
 				an.ShouldBuy, an.ShouldShort = true, false
 			}
 		}
+		// Keep the selected asset's live 1s tape through synthetic immediate-entry scans.
+		// The ordinary chart fetch has no 15m candles in this path and used to erase it.
+		if syntheticManualEntry {
+			e.mu.RLock()
+			if ps := e.pairs[tok.Symbol]; ps != nil && ps.LiveTimeframe == "1s WS" && len(ps.Candles) > 0 {
+				data.c15m = append([]Candle(nil), ps.Candles...)
+			}
+			e.mu.RUnlock()
+		}
 		e.mu.Lock()
 		e.applyAnalysisToPairLocked(tok.Symbol, prices, data.c15m, data, an)
 		if ps := e.pairs[tok.Symbol]; ps != nil {
@@ -1276,12 +1333,29 @@ func (e *Engine) RunCycle() {
 
 		// Cooldown guard after stop-out on same token
 		if cdUntil > now {
-			remMin := int((cdUntil - now + 59) / 60)
+			remSec := int(cdUntil - now)
 			e.mu.Lock()
 			e.counters.Blocked++
-			e.pushFeedLocked("FILTER", "$"+tok.Symbol, fmt.Sprintf("Cooldown pós-stop ativo (%d min restantes)", remMin), "BLOQ", "red")
+			e.pushFeedLocked("FILTER", "$"+tok.Symbol, fmt.Sprintf("Pausa pós-stop ativa (%d s restantes)", remSec), "BLOQ", "red")
 			e.mu.Unlock()
 			continue
+		}
+		if prof.ID == ProfileSuperRisk && cdUntil > 0 && !tok.IsForex() {
+			liveCandles := data.c15m
+			if !hasFreshOneSecondTape(liveCandles, now) {
+				e.mu.Lock()
+				e.counters.Blocked++
+				e.pushFeedLocked("FILTER", "$"+tok.Symbol, "Reentrada aguardando WebSocket 1s atualizado", "BLOQ", "red")
+				e.mu.Unlock()
+				continue
+			}
+			if oneSecondSelloff(liveCandles) {
+				e.mu.Lock()
+				e.counters.Blocked++
+				e.pushFeedLocked("FILTER", "$"+tok.Symbol, "Reentrada adiada: queda rápida detectada no 1s", "BLOQ", "red")
+				e.mu.Unlock()
+				continue
+			}
 		}
 
 		if venueCrowded(e, tok) {
@@ -1600,7 +1674,9 @@ func (e *Engine) executeOpen(tok TokenConfig, side string, amountUSD float64, st
 		return e.phantomOpen(tok, strategy, reason, slPct, tpPct, trailAct, trailDist, maxHoldMin, fallbackSpot)
 	}
 	var q QuoteResult
-	if side == SideShort {
+	if liveSpot := e.selectedPaperLivePrice(tok); liveSpot > 0 {
+		q = QuoteResult{Price: liveSpot, Route: "WebSocket 1s (PAPER)"}
+	} else if side == SideShort {
 		q = e.market.GetSellQuote(tok, 1.0, fallbackSpot)
 	} else {
 		q = e.market.GetBuyQuote(tok, amountUSD, fallbackSpot)
@@ -1707,6 +1783,7 @@ func (e *Engine) executeOpen(tok TokenConfig, side string, amountUSD float64, st
 	}
 	e.cashUSD -= (amountUSD + entryFee)
 	e.positions = append(e.positions, pos)
+	delete(e.cooldownUntil, tok.Symbol)
 	e.counters.Trades++
 	if ps, ok := e.pairs[tok.Symbol]; ok {
 		ps.HasPosition = true
@@ -1796,7 +1873,9 @@ func (e *Engine) executeClose(posID, exitReason string, fallbackSpot float64) (*
 
 	tok, _ := e.lookupToken(pos.Symbol)
 	var q QuoteResult
-	if pos.NormalizedSide() == SideShort {
+	if liveSpot := e.selectedPaperLivePrice(tok); !realMeme && liveSpot > 0 {
+		q = QuoteResult{Price: liveSpot, Route: "WebSocket 1s (PAPER)"}
+	} else if pos.NormalizedSide() == SideShort {
 		q = e.market.GetBuyQuote(tok, pos.CostUSD, fallbackSpot)
 	} else {
 		q = e.market.GetSellQuote(tok, pos.Qty, fallbackSpot)
@@ -1885,11 +1964,16 @@ func (e *Engine) executeClose(posID, exitReason string, fallbackSpot float64) (*
 
 	// Apply cooldown on same token after stop-out or structure-break loss
 	if !isManualPosition(*pos) && (exitReason == "STOP" || exitReason == SellReasonBreakdown || exitReason == ExitReasonLiquidation) {
-		prof := profileFor(e.profile)
 		if e.cooldownUntil == nil {
 			e.cooldownUntil = make(map[string]int64)
 		}
-		e.cooldownUntil[pos.Symbol] = nowUnix() + int64(prof.CooldownMin*60)
+		cooldownSec := int64(profileFor(e.profile).CooldownMin * 60)
+		if normalizeProfile(e.profile) == ProfileSuperRisk {
+			cooldownSec = 15
+		}
+		if cooldownSec > 0 {
+			e.cooldownUntil[pos.Symbol] = nowUnix() + cooldownSec
+		}
 	}
 
 	sign := "+"

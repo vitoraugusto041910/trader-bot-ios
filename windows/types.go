@@ -171,6 +171,7 @@ type PairSnapshot struct {
 	PositionSide  string         `json:"position_side,omitempty"`
 	Candles       []Candle       `json:"candles"`
 	LiveTimeframe string         `json:"live_timeframe,omitempty"`
+	LiveTickAt    int64          `json:"live_tick_at,omitempty"`
 	Analysis      *ChartAnalysis `json:"analysis,omitempty"`
 	UpdatedAt     int64          `json:"updated_at"`
 	Dynamic       bool           `json:"dynamic,omitempty"`

@@ -640,7 +640,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v5.0.6</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v5.0.7</span>
       <span class="pill-paper" id="modePill">PAPER</span>
     </div>
     <div class="top-right">
@@ -1247,7 +1247,7 @@
   }
   function profileSummaryText(prof) {
     var p = PROFILES[prof];
-    return p.label + " · mão " + p.size + "% · máx " + p.maxOpen + " pos · " + (prof === "super_risky" ? "entrada imediata" : "nota ≥" + p.score) + " · XAU " + activeXauLeverage().toFixed(0) + "x";
+    return p.label + " · mão " + p.size + "% · máx " + p.maxOpen + " pos · " + (prof === "super_risky" ? "entrada imediata / pausa 15s apos stop" : "nota ≥" + p.score) + " · XAU " + activeXauLeverage().toFixed(0) + "x";
   }
   function levBadgeCls(lev) {
     lev = Number(lev) || 0;
@@ -1285,6 +1285,13 @@
     } else {
       conn.textContent = "● Reconectando...";
       conn.className = "conn-pill offline";
+    }
+
+    var wsTarget = state.selected_asset;
+    if (state.trade_mode === "paper" && state.profile === "super_risky" && wsTarget && wsTarget.mint) {
+      var liveNow = winPaperWS.key && winPaperWS.target && winPaperWS.target.mint === wsTarget.mint && winPaperWS.price > 0 && Date.now() - winPaperWS.lastTickAt <= 3000;
+      conn.textContent = liveNow ? ("WS 1s ao vivo $" + wsTarget.symbol) : (winPaperWS.key ? ("WS 1s aguardando $" + wsTarget.symbol) : ("WS 1s desconectado $" + wsTarget.symbol));
+      conn.className = "conn-pill" + (winPaperWS.key ? "" : " offline");
     }
 
     var btn = $("btnToggle");
@@ -1833,7 +1840,7 @@
     } catch (e) { showToast("Radar: " + (e.message || e)); }
   }
   var winPaperWSArmed = false;
-  var winPaperWS = { key: "", socket: null, solSocket: null, price: 0, solUSD: 0, lastBucket: 0, lastSentBucket: 0, lastPostAt: 0, lastTxAt: 0, candles: [], target: null, busyTx: "" };
+  var winPaperWS = { key: "", socket: null, solSocket: null, price: 0, solUSD: 0, lastBucket: 0, lastSentBucket: 0, lastPostAt: 0, lastTxAt: 0, lastTickAt: 0, candles: [], target: null, busyTx: "" };
   function winPaperWSTick(price, ts, sourceKey) {
     if (!(price > 0) || !winPaperWS.target || (sourceKey && sourceKey !== winPaperWS.key)) return;
     var bucket = Math.floor(Number(ts || Date.now()) / 1000), last = winPaperWS.candles[winPaperWS.candles.length - 1];
@@ -1842,7 +1849,7 @@
       for (var b = winPaperWS.lastBucket + 1; b < bucket; b++) winPaperWS.candles.push({ ts: b, open: last.close, high: last.close, low: last.close, close: last.close, volume: 0 });
       winPaperWS.candles.push({ ts: bucket, open: last.close, high: price, low: price, close: price, volume: 0 });
     } else { last.high = Math.max(last.high, price); last.low = Math.min(last.low, price); last.close = price; }
-    winPaperWS.lastBucket = bucket; winPaperWS.price = price;
+    winPaperWS.lastBucket = bucket; winPaperWS.price = price; winPaperWS.lastTickAt = Date.now();
     if (winPaperWS.candles.length > 90) winPaperWS.candles.splice(0, winPaperWS.candles.length - 90);
     var now = Date.now();
     if (bucket !== winPaperWS.lastSentBucket || now - winPaperWS.lastPostAt >= 250) {
@@ -2133,7 +2140,7 @@
   if ($("btnUpdate")) $("btnUpdate").addEventListener("click", onUpdateClick);
 
   // ---------------- Botão ↻ Atualizar (auto-update do .exe via /api/update/*) ----------------
-  var APP_VERSION = "5.0.6";
+  var APP_VERSION = "5.0.7";
   if ($("appVerPill")) $("appVerPill").textContent = "v" + APP_VERSION;
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
