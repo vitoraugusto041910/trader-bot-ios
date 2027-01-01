@@ -19,6 +19,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "5.0.3",
+          "buildVersion": "84",
+          "date": "2027-01-01T19:29:26Z",
+          "localizedDescription": "v5.0.3: XAUUSD uses the Capital.com connection on Windows and iPhone. The MEXC panel is removed and forex orders are no longer sent to MEXC.",
+          "downloadURL": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/TraderBot-5.0.3.ipa",
+          "size": 560692,
+          "minOSVersion": "15.0"
+        },
+        {
           "version": "5.0.2",
           "buildVersion": "83",
           "date": "2027-01-01T19:19:59Z",
@@ -79,15 +88,6 @@
           "localizedDescription": "v4.18.0: corrige a indicação de atualização repetida no iOS e Windows; organiza os quatro perfis em uma linha e destaca Super arriscado quando selecionado.",
           "downloadURL": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/TraderBot-4.18.0.ipa",
           "size": 556238,
-          "minOSVersion": "15.0"
-        },
-        {
-          "version": "4.17.0",
-          "buildVersion": "76",
-          "date": "2026-12-31T20:45:43Z",
-          "localizedDescription": "v4.17.0: corrige a indicação repetida de atualização e organiza os quatro perfis em uma linha, com destaque visível para Super arriscado.",
-          "downloadURL": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/TraderBot-4.17.0.ipa",
-          "size": 556224,
           "minOSVersion": "15.0"
         }
       ],
