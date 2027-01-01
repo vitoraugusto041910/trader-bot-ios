@@ -26,9 +26,35 @@ func mexcBalanceServer(t *testing.T, equity float64) *httptest.Server {
 	return srv
 }
 
+func capitalBalanceServer(t *testing.T, equity float64) *httptest.Server {
+	t.Helper()
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/session" {
+			w.Header().Set("CST", "test-cst")
+			w.Header().Set("X-SECURITY-TOKEN", "test-security")
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		if r.URL.Path == "/api/v1/accounts" {
+			_ = json.NewEncoder(w).Encode(map[string]any{"accounts": []any{map[string]any{
+				"accountId": "test-account", "preferred": true, "currency": "USD",
+				"balance": map[string]any{"balance": equity, "deposit": equity, "available": equity, "profitLoss": 0},
+			}}})
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+}
+
 func newTradeModeEngine(t *testing.T, equity float64) *Engine {
 	t.Helper()
 	srv := mexcBalanceServer(t, equity)
+	capServer := capitalBalanceServer(t, equity)
+	t.Cleanup(capServer.Close)
+	capCfg := normalizeCapitalConfig(CapitalConfig{APIKey: "cap-key", Identifier: "user@example.com", Password: "password", Demo: true, LiveEnabled: true, Epic: "GOLD"})
+	capClient := NewCapitalClient(capCfg)
+	capClient.BaseURL = capServer.URL
+	capClient.HTTPClient = capServer.Client()
 	return &Engine{
 		statePath:     filepath.Join(t.TempDir(), "state.json"),
 		cashUSD:       1000,
@@ -36,15 +62,17 @@ func newTradeModeEngine(t *testing.T, equity float64) *Engine {
 		tradeMode:     TradeModePaper,
 		mexcCfg:       normalizeMEXCConfig(MEXCConfig{APIKey: "key", SecretKey: "secret"}),
 		mexcClient:    &MEXCClient{BaseURL: srv.URL, HTTPClient: srv.Client(), APIKey: "key", SecretKey: "secret"},
+		capitalCfg:    capCfg,
+		capitalClient: capClient,
 		pairs:         map[string]*PairSnapshot{},
 		cooldownUntil: map[string]int64{},
 		wakeCh:        make(chan struct{}, 4),
 	}
 }
 
-func TestTradeModeRequiresMEXCKeys(t *testing.T) {
-	e := &Engine{tradeMode: TradeModePaper, mexcCfg: normalizeMEXCConfig(MEXCConfig{}), statePath: filepath.Join(t.TempDir(), "state.json")}
-	if err := e.SetTradeMode(TradeModeReal); err == nil || !strings.Contains(err.Error(), "MEXC") {
+func TestTradeModeRejectsMEXCOnlyCredentials(t *testing.T) {
+	e := &Engine{tradeMode: TradeModePaper, mexcCfg: normalizeMEXCConfig(MEXCConfig{APIKey: "legacy-key", SecretKey: "legacy-secret"}), statePath: filepath.Join(t.TempDir(), "state.json")}
+	if err := e.SetTradeMode(TradeModeReal); err == nil || !strings.Contains(err.Error(), "Capital.com") {
 		t.Fatalf("sem chaves deveria recusar Operação Real: %v", err)
 	}
 	if e.tradeMode != TradeModePaper || e.mexcCfg.LiveEnabled {
@@ -58,13 +86,13 @@ func TestTradeModeSwitchAndRealBalance(t *testing.T) {
 		t.Fatal(err)
 	}
 	st := e.Status()
-	if st.TradeMode != TradeModeReal || !st.MEXC.LiveEnabled {
+	if st.TradeMode != TradeModeReal || !st.Capital.LiveEnabled || st.MEXC.LiveEnabled {
 		t.Fatalf("modo real não ligou execução MEXC: %+v", st)
 	}
 	if st.RealEquityUSD != 8.66 || st.RealStartingUSD != 8.66 || st.RealPnLUSD != 0 {
 		t.Fatalf("saldo real: equity=%.2f start=%.2f pnl=%.2f", st.RealEquityUSD, st.RealStartingUSD, st.RealPnLUSD)
 	}
-	if !st.MEXC.Connected || st.MEXC.AvailableUSDT != 8.66 || st.MEXC.EquityUSDT != 8.66 {
+	if !st.Capital.Connected || st.Capital.Available != 8.66 || st.Capital.Equity != 8.66 {
 		t.Fatalf("cartão MEXC deveria mostrar o saldo ao vivo: %+v", st.MEXC)
 	}
 	e.noteRealEquityLocked(10.16)
@@ -76,7 +104,7 @@ func TestTradeModeSwitchAndRealBalance(t *testing.T) {
 		t.Fatal(err)
 	}
 	st = e.Status()
-	if st.TradeMode != TradeModePaper || st.MEXC.LiveEnabled {
+	if st.TradeMode != TradeModePaper || st.MEXC.LiveEnabled || st.Capital.LiveEnabled {
 		t.Fatal("voltar para Simulação deve desligar execução real")
 	}
 }

@@ -100,13 +100,13 @@ func TestDeskRealModeRejectsBalanceAndPaperNeverGoesLive(t *testing.T) {
 	if d.paper.mexcCfg.LiveEnabled {
 		t.Fatal("Simulação nunca pode ligar ordens reais na MEXC")
 	}
-	if !d.real.mexcCfg.LiveEnabled {
+	if d.real.mexcCfg.LiveEnabled || !d.real.capitalCfg.LiveEnabled {
 		t.Fatal("Operação Real com chaves deve manter execução MEXC ligada")
 	}
 	if err := d.SetView(TradeModePaper); err != nil {
 		t.Fatal(err)
 	}
-	if !d.real.mexcCfg.LiveEnabled {
+	if d.real.mexcCfg.LiveEnabled || !d.real.capitalCfg.LiveEnabled {
 		t.Fatal("voltar a ver Simulação não pode desligar a execução real")
 	}
 }

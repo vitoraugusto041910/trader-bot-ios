@@ -35,8 +35,8 @@ func (e *Engine) mexcConfiguredLocked() bool {
 	return e.mexcCfg.APIKey != "" && e.mexcCfg.SecretKey != ""
 }
 
-// SetTradeMode switches Simulação / Operação Real. Real mode requires MEXC keys
-// and turns live MEXC execution on. Paper mode turns live execution off.
+// SetTradeMode switches paper and real modes. Forex orders use Capital.com.
+// Paper mode turns live execution off.
 func (e *Engine) SetTradeMode(mode string) error {
 	mode = normalizeTradeMode(mode)
 	e.mu.Lock()
@@ -45,7 +45,7 @@ func (e *Engine) SetTradeMode(mode string) error {
 		e.mexcCfg.LiveEnabled = false
 		e.saveStateLocked()
 		e.mu.Unlock()
-		return fmt.Errorf("configure a Capital.com ou a MEXC antes de usar Operação Real")
+		return fmt.Errorf("configure Capital.com or a Phantom wallet before real mode")
 	}
 	e.tradeMode = mode
 	e.mexcCfg.LiveEnabled = mode == TradeModeReal && e.mexcConfiguredLocked() && !e.capitalCfg.LiveEnabled

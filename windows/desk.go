@@ -128,6 +128,8 @@ func deskFromEngine(e *Engine) *Desk {
 	}
 	real.mexcCfg = e.mexcCfg
 	real.mexcClient = e.mexcClient
+	real.capitalCfg = e.capitalCfg
+	real.capitalClient = e.capitalClient
 	d := &Desk{view: TradeModePaper, paper: e, real: real, statePath: e.statePath, stopCh: make(chan struct{})}
 	e.desk = d
 	real.desk = d
@@ -152,7 +154,7 @@ func (d *Desk) SetView(mode string) error {
 	d.mu.Lock()
 	if mode == TradeModeReal && !d.real.realBrokerReady() {
 		d.mu.Unlock()
-		return fmt.Errorf("configure a Capital.com, a MEXC ou a carteira Phantom antes de usar Operação Real")
+		return fmt.Errorf("configure Capital.com or a Phantom wallet before real mode")
 	}
 	d.view = mode
 	d.mu.Unlock()
@@ -339,7 +341,7 @@ func (d *Desk) load() {
 		}
 		d.view = normalizeTradeMode(file.ViewMode)
 		if d.view == TradeModeReal && !d.real.realBrokerReadyLocked() {
-			d.real.banner = BannerState{Kind: "scan", Text: "Operação Real selecionada · configure Capital.com, MEXC ou a carteira Phantom", TS: nowUnix()}
+			d.real.banner = BannerState{Kind: "scan", Text: "Operação Real selecionada · configure Capital.com ou a carteira Phantom", TS: nowUnix()}
 		}
 		d.paper.mu.Lock()
 		d.paper.seedJournalLocked()
@@ -381,7 +383,7 @@ func (d *Desk) load() {
 	}
 	d.view = active
 	if d.view == TradeModeReal && !d.real.realBrokerReadyLocked() {
-		d.real.banner = BannerState{Kind: "scan", Text: "Operação Real selecionada · configure Capital.com, MEXC ou a carteira Phantom", TS: nowUnix()}
+		d.real.banner = BannerState{Kind: "scan", Text: "Operação Real selecionada · configure Capital.com ou a carteira Phantom", TS: nowUnix()}
 	}
 	d.paper.mu.Lock()
 	d.paper.seedJournalLocked()
