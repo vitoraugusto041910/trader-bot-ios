@@ -1701,7 +1701,11 @@ func (e *Engine) executeOpen(tok TokenConfig, side string, amountUSD float64, st
 	assetClass := AssetClassSolana
 	if tok.IsForex() {
 		e.mu.RLock()
-		leverage = effectiveForexLeverage(e.forexLeverage, prof)
+		if tok.Symbol == "XAUUSD" {
+			leverage = effectiveForexLeverage(e.forexLeverage, prof)
+		} else {
+			leverage = effectiveForexLeverage(0, prof)
+		}
 		accountLev := e.capitalLeverage
 		realCap := e.realModeLocked() && e.capitalExecutesLocked()
 		e.mu.RUnlock()

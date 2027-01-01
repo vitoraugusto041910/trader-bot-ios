@@ -1,6 +1,6 @@
 {
-  "version": "5.0.9",
-  "notes": "v5.0.9: corrige o preço de trades Solana agrupando saldos por dono; impede distorção de lucro, alvo e stop em memecoins.",
+  "version": "5.0.10",
+  "notes": "v5.0.10: alavancagem manual de XAU aplica-se apenas ao XAU; outros CFDs usam a alavancagem do perfil. Corrige preco Solana por dono.",
   "ios_html_url": "https://raw.githubusercontent.com/vitoraugusto041910/trader-bot-ios/main/TraderBot/Resources/index.html",
   "windows_exe_url": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/SolanaTrader.exe",
   "updated_at": "2027-01-01T00:00:00Z"

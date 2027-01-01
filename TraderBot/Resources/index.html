@@ -702,7 +702,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-  <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v5.0.9</span>
+  <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v5.0.10</span>
       <span class="pill-paper" id="modePill">PAPER</span>
     </div>
     <div class="top-right">
@@ -4554,7 +4554,7 @@
     var entryFee = SOLANA_FEE_USD;
     var assetClass = "solana";
     if (isFx) {
-      leverage = effectiveForexLeverage(normalizeForexLeverageSetting(E.forexLeverage), prof);
+      leverage = tok.symbol === "XAUUSD" ? effectiveForexLeverage(normalizeForexLeverageSetting(E.forexLeverage), prof) : effectiveForexLeverage(0, prof);
       slPct = clampForexSLPct(slPct, leverage);
       entryFee = 0.0;
       assetClass = "forex";
@@ -6548,7 +6548,7 @@
     runCycle();
   });
 
-  var APP_VERSION = "5.0.9";
+  var APP_VERSION = "5.0.10";
   if ($("appVerPill")) $("appVerPill").textContent = "v" + APP_VERSION;
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
