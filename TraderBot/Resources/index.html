@@ -702,7 +702,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-  <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v5.0.2</span>
+  <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v5.0.4</span>
       <span class="pill-paper" id="modePill">PAPER</span>
     </div>
     <div class="top-right">
@@ -922,12 +922,18 @@
     <div id="pumpCard" class="mexc-card show">
       <div class="mexc-title">pump.fun</div>
       <div class="mexc-note">Simulação ligada por padrão. Real começa desligado. Curva só no Agressivo.</div>
-      <label class="mexc-note"><input id="pumpSim" type="checkbox" checked> Simulação</label>
-      <label class="mexc-note"><input id="pumpReal" type="checkbox"> Real</label>
-      <label class="mexc-note">Máx. SOL pump.fun <input id="pumpMaxSol" type="number" min="0.01" max="0.05" step="0.01" value="0.03"></label>
-      <label class="mexc-note">Máx. posições <input id="pumpMaxPos" type="number" min="1" max="2" value="1"></label>
-      <label class="mexc-note">Idade mínima (min) <input id="pumpAge" type="number" min="10" max="60" value="15"></label>
+      <label class="mexc-note"><input id="pumpSim" type="checkbox" checked> Simula&ccedil;&atilde;o</label>
+      <label class="mexc-note"><input id="pumpReal" type="checkbox"> Real - aprovar cada ordem na Phantom</label>
+      <div class="mexc-head" style="margin-top:6px"><span class="mexc-title">Conex&atilde;o Pump.fun</span><span id="pumpPortalPill" class="mexc-pill off">DESCONECTADA</span></div>
+      <div id="pumpPortalWallet" class="mexc-note">Conecte a carteira Phantom para comprar e vender tokens pump.fun.</div>
+      <div class="mexc-actions"><button type="button" id="btnPumpConnect">Conectar Pump.fun pela Phantom</button></div>
+      <div class="mexc-note">Cada ordem &eacute; montada pela PumpPortal e enviada &agrave; Phantom para voc&ecirc; aprovar. A API Local cobra 0,5% por opera&ccedil;&atilde;o, al&eacute;m das taxas da rede.</div>
+      <label class="mexc-note">M&aacute;x. SOL por compra <input id="pumpMaxSol" type="number" min="0.01" max="0.05" step="0.01" value="0.03"></label>
+      <label class="mexc-note">M&aacute;x. posi&ccedil;&otilde;es <input id="pumpMaxPos" type="number" min="1" max="2" value="1"></label>
+      <label class="mexc-note">Idade m&iacute;nima (min) <input id="pumpAge" type="number" min="10" max="60" value="15"></label>
       <label class="mexc-note">Slippage (bps) <input id="pumpSlip" type="number" min="50" max="800" value="300"></label>
+      <label class="mexc-note">Taxa priorit&aacute;ria (SOL) <input id="pumpPriority" type="number" min="0.00001" max="0.01" step="0.00001" value="0.0001"></label>
+      <label class="mexc-note">Pool <select id="pumpPool"><option value="auto">Autom&aacute;tico</option><option value="pump">Curva pump.fun</option><option value="pump-amm">PumpSwap</option></select></label>
     </div>
     <div id="phantomCard" class="mexc-card show">
       <div class="mexc-head">
@@ -4559,12 +4565,27 @@
     var st = await phantomCall("status");
     if (!st.connected) throw new Error("conecte a Phantom antes de operar memecoin real");
     var bal = await phantomCall("balances");
-    var maxSOL = Number(st.max_sol || 0.05);
+    var isPump = tok.venue === "pump.fun";
+    var maxSOL = isPump ? Number(($("pumpMaxSol") && $("pumpMaxSol").value) || 0.03) : Number(st.max_sol || 0.05);
+    var fill;
+    if (isPump) {
+      var openPump = (E.positions || []).filter(function (p) { return p && p.phantom_real && p.venue === "pump.fun"; }).length;
+      var maxPumpPositions = Number(($("pumpMaxPos") && $("pumpMaxPos").value) || 1);
+      if (openPump >= maxPumpPositions) throw new Error("limite de posicoes reais pump.fun atingido");
+      if (!$("pumpReal") || !$("pumpReal").checked) throw new Error("ative Real pump.fun antes da ordem");
+    }
     var reserve = Number(st.reserve_sol || 0.01);
-    if (Number(bal.sol || 0) < maxSOL + reserve) throw new Error("SOL insuficiente · mantenha reserva para taxas");
-    var lamports = Math.floor(maxSOL * 1e9);
-    var action = st.mode === "dedicated" ? "autoSwap" : "approveSwap";
-    var fill = await phantomCall(action, { input_mint: "So11111111111111111111111111111111111111112", output_mint: tok.mint, amount: lamports });
+    if (Number(bal.sol || 0) < maxSOL + reserve) throw new Error("SOL insuficiente; mantenha reserva para taxas");
+    if (isPump) {
+      var slipBps = Number(($("pumpSlip") && $("pumpSlip").value) || 300);
+      var priorityFee = Number(($("pumpPriority") && $("pumpPriority").value) || 0.0001);
+      var selectedPool = ($("pumpPool") && $("pumpPool").value) || "auto";
+      fill = await phantomCall("pumpSwap", { side: "buy", mint: tok.mint, amount_sol: maxSOL, slippage_bps: slipBps, priority_fee_sol: priorityFee, pool: selectedPool });
+    } else {
+      var lamports = Math.floor(maxSOL * 1e9);
+      var action = st.mode === "dedicated" ? "autoSwap" : "approveSwap";
+      fill = await phantomCall(action, { input_mint: "So11111111111111111111111111111111111111112", output_mint: tok.mint, amount: lamports });
+    }
     var px = fallbackSpot > 0 ? fallbackSpot : 0;
     var qty = Number(fill.out_amount || 0) / Math.pow(10, tok.decimals || 6);
     try {
@@ -4580,16 +4601,17 @@
     var pos = {
       id: fill.signature || nextID("pos"), symbol: tok.symbol, mint: tok.mint, decimals: tok.decimals || 6,
       side: "LONG", asset_class: "solana", leverage: 1, qty: qty, entry_price: px, current_price: px, peak_price: px,
-      cost_usd: cost, venue: "phantom", phantom_real: true, stop_loss: px * (1 - slPct / 100), take_profit: tpPct > 0 ? px * (1 + tpPct / 100) : 0,
+      cost_usd: cost, venue: isPump ? "pump.fun" : "phantom", phantom_real: true, stop_loss: px * (1 - slPct / 100), take_profit: tpPct > 0 ? px * (1 + tpPct / 100) : 0,
       trail_act_pct: trailAct, trail_dist_pct: trailDist, trailing_active: false, max_hold_min: maxHoldMin,
-      opened_at: nowUnix(), strategy: strategy, route: "Phantom " + (fill.signature || ""), reason: reason,
+      opened_at: nowUnix(), strategy: strategy, route: (isPump ? "PumpPortal + Phantom " : "Phantom ") + (fill.signature || ""), reason: reason,
       unrealized_usd: 0, unrealized_pct: 0, signature: fill.signature || ""
     };
     stampEntry(pos);
     E.positions.push(pos);
     E.counters.trades++;
-    E.banner = { kind: "buy", text: "✔ COMPRA real " + tok.symbol + " · Phantom · " + (fill.signature || ""), ts: nowUnix() };
-    pushFeed("BUY", "$" + tok.symbol, reason + " · Phantom", fill.signature || "", "green");
+    var routeLabel = isPump ? "pump.fun + Phantom" : "Phantom";
+    E.banner = { kind: "buy", text: "COMPRA real " + tok.symbol + " - " + routeLabel + " - " + (fill.signature || ""), ts: nowUnix() };
+    pushFeed("BUY", "$" + tok.symbol, reason + " - " + routeLabel, fill.signature || "", "green");
     saveState(); changed();
     return pos;
   }
@@ -4628,13 +4650,21 @@
       var memePos = E.positions.find(function (p) { return p.id === posID; });
       if (memePos && memePos.phantom_real) {
         var stP = await phantomCall("status");
-        var actionP = stP.mode === "dedicated" ? "autoSwap" : "approveSwap";
-        var sold = await phantomCall(actionP, { input_mint: memePos.mint, output_mint: "So11111111111111111111111111111111111111112", amount: 0 });
+        var sold;
+        if (memePos.venue === "pump.fun") {
+          var pSlip = Number(($("pumpSlip") && $("pumpSlip").value) || 300);
+          var pFee = Number(($("pumpPriority") && $("pumpPriority").value) || 0.0001);
+          var pPool = ($("pumpPool") && $("pumpPool").value) || "auto";
+          sold = await phantomCall("pumpSwap", { side: "sell", mint: memePos.mint, slippage_bps: pSlip, priority_fee_sol: pFee, pool: pPool });
+        } else {
+          var actionP = stP.mode === "dedicated" ? "autoSwap" : "approveSwap";
+          sold = await phantomCall(actionP, { input_mint: memePos.mint, output_mint: "So11111111111111111111111111111111111111112", amount: 0 });
+        }
         E.positions = E.positions.filter(function (p) { return p.id !== posID; });
         var exitM = Number(memePos.current_price) || fallbackSpot || memePos.entry_price;
         var pnlM = (exitM - memePos.entry_price) * (Number(memePos.qty) || 0);
-        appendJournal({ id: sold.signature || memePos.id, symbol: memePos.symbol, side: "LONG", strategy: memePos.strategy, entry_price: memePos.entry_price, exit_price: exitM, cost_usd: memePos.cost_usd, proceeds_usd: (memePos.cost_usd || 0) + pnlM, pnl_usd: pnlM, pnl_pct: memePos.cost_usd > 0 ? pnlM / memePos.cost_usd * 100 : 0, exit_reason: exitReason, route: memePos.route, venue: "phantom", opened_at: memePos.opened_at, closed_at: nowUnix() }, memePos);
-        E.banner = { kind: "sell", text: exitReason + " " + memePos.symbol + " · Phantom · " + (sold.signature || ""), ts: nowUnix() };
+        appendJournal({ id: sold.signature || memePos.id, symbol: memePos.symbol, side: "LONG", strategy: memePos.strategy, entry_price: memePos.entry_price, exit_price: exitM, cost_usd: memePos.cost_usd, proceeds_usd: (memePos.cost_usd || 0) + pnlM, pnl_usd: pnlM, pnl_pct: memePos.cost_usd > 0 ? pnlM / memePos.cost_usd * 100 : 0, exit_reason: exitReason, route: memePos.route, venue: memePos.venue || "phantom", opened_at: memePos.opened_at, closed_at: nowUnix() }, memePos);
+        E.banner = { kind: "sell", text: exitReason + " " + memePos.symbol + " - " + (memePos.venue === "pump.fun" ? "pump.fun + Phantom" : "Phantom") + " - " + (sold.signature || ""), ts: nowUnix() };
         saveState(); changed();
         return { id: sold.signature, symbol: memePos.symbol, exit_reason: exitReason };
       }
@@ -6452,7 +6482,7 @@
     runCycle();
   });
 
-  var APP_VERSION = "5.0.3";
+  var APP_VERSION = "5.0.4";
   if ($("appVerPill")) $("appVerPill").textContent = "v" + APP_VERSION;
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
@@ -7177,7 +7207,61 @@
       } catch (e) { showToast(e.message); }
     });
     refreshPhantom();
+    bindPumpPortalCard();
   }
+  function bindPumpPortalCard() {
+    var ids = ["pumpSim", "pumpReal", "pumpMaxSol", "pumpMaxPos", "pumpAge", "pumpSlip", "pumpPriority", "pumpPool"];
+    try {
+      var saved = JSON.parse(localStorage.getItem("pump-connector-settings-v1") || "null");
+      if (saved) {
+        if ($("pumpReal")) $("pumpReal").checked = false;
+        if ($("pumpMaxSol") && Number(saved.max_sol) > 0) $("pumpMaxSol").value = saved.max_sol;
+        if ($("pumpMaxPos") && Number(saved.max_positions) > 0) $("pumpMaxPos").value = saved.max_positions;
+        if ($("pumpAge") && Number(saved.min_age_min) > 0) $("pumpAge").value = saved.min_age_min;
+        if ($("pumpSlip") && Number(saved.slippage_bps) > 0) $("pumpSlip").value = saved.slippage_bps;
+        if ($("pumpPriority") && Number(saved.priority_fee_sol) > 0) $("pumpPriority").value = saved.priority_fee_sol;
+        if ($("pumpPool") && saved.pool) $("pumpPool").value = saved.pool;
+      }
+    } catch (e) { /* mant�m os padr�es da tela */ }
+    function snapshot() {
+      try {
+        localStorage.setItem("pump-connector-settings-v1", JSON.stringify({
+          max_sol: Number(($("pumpMaxSol") && $("pumpMaxSol").value) || 0.03),
+          max_positions: Number(($("pumpMaxPos") && $("pumpMaxPos").value) || 1),
+          min_age_min: Number(($("pumpAge") && $("pumpAge").value) || 15),
+          slippage_bps: Number(($("pumpSlip") && $("pumpSlip").value) || 300),
+          priority_fee_sol: Number(($("pumpPriority") && $("pumpPriority").value) || 0.0001),
+          pool: ($("pumpPool") && $("pumpPool").value) || "auto"
+        }));
+      } catch (e) { /* prefer�ncias seguem ativas nesta sess�o */ }
+    }
+    ids.forEach(function (id) { if ($(id)) { $(id).addEventListener("change", snapshot); $(id).addEventListener("input", snapshot); } });
+    async function refresh() {
+      if (!Native.has("phantomBridge")) {
+        if ($("pumpPortalPill")) { $("pumpPortalPill").textContent = "ATUALIZE O IPA"; $("pumpPortalPill").className = "mexc-pill off"; }
+        if ($("pumpPortalWallet")) $("pumpPortalWallet").textContent = "Atualize o TraderBot no iPhone para conectar pump.fun pela Phantom.";
+        return;
+      }
+      try {
+        var st = await phantomCall("status");
+        var bal = st.connected ? await phantomCall("balances") : null;
+        if ($("pumpPortalPill")) { $("pumpPortalPill").textContent = st.connected ? "CONECTADA" : "DESCONECTADA"; $("pumpPortalPill").className = "mexc-pill " + (st.connected ? "live" : "off"); }
+        if ($("pumpPortalWallet")) $("pumpPortalWallet").textContent = st.connected ? ("Phantom " + st.address + " - " + Number((bal && bal.sol) || 0).toFixed(4) + " SOL") : "Conecte a carteira Phantom para aprovar as ordens pump.fun.";
+      } catch (e) { if ($("pumpPortalWallet")) $("pumpPortalWallet").textContent = "Pump.fun: " + (e.message || e); }
+    }
+    if ($("btnPumpConnect")) $("btnPumpConnect").addEventListener("click", async function () {
+      try {
+        if (!Native.has("phantomBridge")) throw new Error("atualize o TraderBot no iPhone para aprovar pela Phantom");
+        snapshot();
+        var st = await phantomCall("status");
+        if (!st.connected) await phantomCall("connect");
+        await refresh();
+        showToast("Pump.fun conectada pela Phantom; cada ordem pede aprovacao");
+      } catch (e) { showToast("Pump.fun: " + (e.message || e)); }
+    });
+    refresh();
+  }
+
   function phantomSettings() {
     return {
       mode: ($("phantomMode") && $("phantomMode").value) || "approve",

@@ -270,6 +270,25 @@ final class TraderBotViewController: UIViewController, WKNavigationDelegate, WKU
             let signedRaw = try Base58.decode(signedTx)
             let signature = try await wallet.sendRaw(transactionB64: signedRaw.base64EncodedString())
             return ["signature": signature, "out_amount": built["out_amount"] ?? "", "in_amount": built["in_amount"] ?? ""]
+        case "pumpSwap":
+            let mint = (body["mint"] as? String) ?? ""
+            let side = (body["side"] as? String) ?? "buy"
+            let amountSOL = CapitalClient.number(body["amount_sol"]) ?? 0
+            let slippageBps = Int(CapitalClient.number(body["slippage_bps"]) ?? 300)
+            let priorityFeeSOL = CapitalClient.number(body["priority_fee_sol"]) ?? 0.0001
+            let pool = (body["pool"] as? String) ?? "auto"
+            let raw = try await wallet.buildPumpTransaction(mint: mint, action: side, amountSOL: amountSOL, slippageBps: slippageBps, priorityFeeSOL: priorityFeeSOL, pool: pool)
+            let url = try wallet.signURL(transactionB58: Base58.encode(raw))
+            let approval = Task { try await wallet.waitForRedirect() }
+            await Task.yield()
+            await MainActor.run {
+                if let link = URL(string: url) { UIApplication.shared.open(link) }
+            }
+            let signed = try await approval.value
+            let signedTx = (signed["transaction"] as? String) ?? ""
+            let signedRaw = try Base58.decode(signedTx)
+            let signature = try await wallet.sendRaw(transactionB64: signedRaw.base64EncodedString())
+            return ["signature": signature]
         case "autoSwap":
             let inputMint = (body["input_mint"] as? String) ?? ""
             var amount = Int(CapitalClient.number(body["amount"]) ?? 0)

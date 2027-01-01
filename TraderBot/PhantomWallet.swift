@@ -226,6 +226,41 @@ final class PhantomWallet {
         return ["swap_transaction": tx, "out_amount": quote["outAmount"] ?? "", "in_amount": quote["inAmount"] ?? "", "price_impact_pct": impactPct]
     }
 
+    func buildPumpTransaction(mint: String, action: String, amountSOL: Double, slippageBps: Int, priorityFeeSOL: Double, pool: String) async throws -> Data {
+        let address = currentAddress()
+        guard !address.isEmpty else { throw err("conecte a Phantom antes de operar pump.fun") }
+        let tokenMint = mint.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !tokenMint.isEmpty, action == "buy" || action == "sell" else { throw err("ordem pump.fun inválida") }
+        if action == "buy" && (!amountSOL.isFinite || amountSOL <= 0 || amountSOL > 5) { throw err("valor de compra pump.fun inválido") }
+        let allowedPools = ["pump", "pump-amm", "auto"]
+        let selectedPool = allowedPools.contains(pool) ? pool : "auto"
+        let slippage = min(max(Double(slippageBps) / 100.0, 0.1), 15.0)
+        let priority = min(max(priorityFeeSOL, 0.00001), 0.01)
+        let body: [String: Any] = [
+            "publicKey": address,
+            "action": action,
+            "mint": tokenMint,
+            "amount": action == "sell" ? ("100%" as Any) : (amountSOL as Any),
+            "denominatedInSol": action == "buy" ? "true" : "false",
+            "slippage": slippage,
+            "priorityFee": priority,
+            "pool": selectedPool
+        ]
+        guard let url = URL(string: "https://pumpportal.fun/api/trade-local") else { throw err("URL da PumpPortal inválida") }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let (data, response) = try await sessionHTTP.data(for: req)
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard code == 200, data.count > 80 else {
+            let detail = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])
+            let message = (detail?["error"] as? String) ?? (detail?["message"] as? String) ?? "transação pump.fun recusada (HTTP \(code))"
+            throw err(message)
+        }
+        return data
+    }
+
     func signDedicated(transactionB64: String) throws -> String {
         lock.lock()
         let secret = dedicatedSecret
