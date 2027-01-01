@@ -367,17 +367,7 @@
     padding: 8px 9px; display: flex; flex-direction: column; gap: 6px;
   }
   .pair-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; }
-  .pair-tabs { display: flex; gap: 3px; flex-wrap: wrap; max-width: 72%; }
-  .pair-tab {
-    font-family: var(--mono); font-size: 10px; font-weight: 700; color: var(--muted);
-    background: var(--bg); border: 1px solid var(--border);
-    padding: 3px 6px; border-radius: 6px; cursor: pointer;
-    display: flex; align-items: center; gap: 4px;
-  }
-  .pair-tab.active { color: #fff; background: #14202e; border-color: #2e4560; }
-  .pair-tab.holding { border-color: var(--green-bd); color: var(--green); }
-  .pair-tab.blocked { border-color: rgba(239, 68, 68, 0.35); color: #f87171; }
-  .hold-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--green); display: inline-block; }
+  .active-pair-name { font: 800 12px var(--mono); color: #e2e8f0; padding: 3px 2px; min-height: 20px; }
   .pair-price-box { text-align: right; flex-shrink: 0; }
   .pair-price { font-family: var(--mono); font-size: 14px; font-weight: 800; color: #fff; }
   .pair-delta { font-family: var(--mono); font-size: 10px; font-weight: 700; }
@@ -540,7 +530,6 @@
   .btn-test-buy, .btn-close { min-height: 34px; }
   .btn-reset { min-height: 30px; padding: 5px 9px; }
   .btn-update { min-height: 30px; padding: 5px 8px; }
-  .pair-tab { min-height: 28px; padding: 5px 8px; }
   button { -webkit-appearance: none; appearance: none; }
   .feed-list { max-height: 220px; -webkit-overflow-scrolling: touch; }
   .toast { bottom: calc(14px + env(safe-area-inset-bottom, 0px)); max-width: 92vw; }
@@ -711,7 +700,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-  <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v4.21.0</span>
+  <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v5.0.0</span>
       <span class="pill-paper" id="modePill">PAPER</span>
     </div>
     <div class="top-right">
@@ -864,7 +853,7 @@
     </div>
     <div id="oppRadar" class="dex-radar show"><div class="dex-radar-row"><span class="dex-radar-title">Radar de oportunidades</span><button type="button" class="seg-btn radar-chip active" data-venue="">Todas</button><button type="button" class="seg-btn radar-chip" data-venue="capital">Capital</button><button type="button" class="seg-btn radar-chip" data-venue="dex">DEX</button><button type="button" class="seg-btn radar-chip" data-venue="phantom">Phantom</button><button type="button" class="seg-btn radar-chip" data-venue="pump.fun">pump.fun</button></div><div id="oppRadarList" class="mexc-note">Aguardando o primeiro ciclo.</div></div>
     <div class="pair-header">
-      <div id="pairTabs" class="pair-tabs"></div>
+      <div id="activePairName" class="active-pair-name">Selecione um ativo no Radar</div>
       <div class="pair-price-box">
         <div id="pairPrice" class="pair-price">--</div>
         <div id="pairDelta" class="pair-delta">0.00%</div>
@@ -3763,7 +3752,7 @@
     if (paperWSFeed.candles.length > 300) paperWSFeed.candles.splice(0, paperWSFeed.candles.length - 300);
     paperWSFeed.price = price;
     var sym = paperWSFeed.target.symbol, ps = E.pairs[sym];
-    if (ps) { ps.price = price; ps.candles = paperWSFeed.candles.slice(-90); ps.live_timeframe = "1s WS"; ps.live_source = "WebSocket"; ps.signal_note = "WebSocket real · gráfico de 1s · Simulação"; }
+    if (ps) { ps.price = price; ps.candles = paperWSFeed.candles.slice(-90); ps.chart_error = ""; ps.live_timeframe = "1s WS"; ps.live_source = "WebSocket"; ps.signal_note = "WebSocket real · gráfico de 1s · Simulação"; }
     if (E.running && E.positions.some(function (p) { return p.symbol === sym; })) {
       var livePrices = {}; livePrices[sym] = price; updatePositionsMark(livePrices);
       if (!paperWSFeed.exitBusy) {
@@ -5928,17 +5917,14 @@
       if (heldInUniv) selectedSymbol = state.positions[0].symbol;
     }
 
-    var activePair = pairs[0] || null;
-    var tabsHtml = "";
-    for (var i = 0; i < pairs.length; i++) {
-      var p = pairs[i];
-      if (p.symbol === selectedSymbol) activePair = p;
-      var cls = "pair-tab" + (p.symbol === selectedSymbol ? " active" : "") +
-        (p.has_position ? " holding" : (p.spread_blocked ? " blocked" : ""));
-      tabsHtml += '<button class="' + cls + '" data-sym="' + esc(p.symbol) + '">' +
-        (p.has_position ? '<span class="hold-dot"></span>' : '') + '$' + esc(p.symbol) + '</button>';
+    var radarTarget = state.selected_asset && state.selected_asset.symbol;
+    var activePair = pairs.find(function (p) { return p.symbol === radarTarget; }) ||
+      pairs.find(function (p) { return p.symbol === selectedSymbol; }) || pairs[0] || null;
+    if (activePair) {
+      selectedSymbol = activePair.symbol;
+      if (radarTarget === activePair.symbol) userPinnedSymbol = true;
+      if ($("activePairName")) $("activePairName").textContent = "$" + activePair.symbol;
     }
-    $("pairTabs").innerHTML = tabsHtml;
     renderDexRadarIOS(state, activePair);
     renderOppRadarIOS(state);
 
@@ -6489,7 +6475,7 @@
     runCycle();
   });
 
-  var APP_VERSION = "4.21.0";
+  var APP_VERSION = "5.0.0";
   if ($("appVerPill")) $("appVerPill").textContent = "v" + APP_VERSION;
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
@@ -6596,6 +6582,7 @@
     if (!tok || !tok.symbol) { showToast("Não consegui carregar esse ativo do radar"); return; }
     E.selectedAsset = tok;
     selectedSymbol = tok.symbol;
+    if (E.pairs[tok.symbol] && !(E.pairs[tok.symbol].candles || []).length) E.pairs[tok.symbol].chart_error = "WebSocket 1s conectando para $" + tok.symbol;
     userPinnedSymbol = true;
     saveState(); changed();
     if (!E.running && viewMode === "paper" && normalizeProfile(E.profile) === "super_risky") {
@@ -7018,14 +7005,6 @@
     userPinnedSymbol = false;
     render();
     showToast("Saldo resetado para " + fmtUSD(startingUSDNow(), false));
-  });
-
-  $("pairTabs").addEventListener("click", function (ev) {
-    var b = ev.target.closest("button[data-sym]");
-    if (!b) return;
-    selectedSymbol = b.getAttribute("data-sym");
-    userPinnedSymbol = true;
-    render();
   });
 
   $("posStrip").addEventListener("click", async function (ev) {

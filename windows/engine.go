@@ -676,6 +676,9 @@ func (e *Engine) SelectRadarAsset(symbol, venue, mint string) (TokenConfig, erro
 	}
 	target := tok
 	e.selectedAsset = &target
+	if ps := e.pairs[tok.Symbol]; ps != nil && len(ps.Candles) == 0 {
+		ps.ChartError = "WebSocket 1s conectando para $" + tok.Symbol
+	}
 	e.pushFeedLocked("SCAN", displaySymbol(tok.Symbol), "Ativo selecionado no radar - somente este ativo sera varrido", "ATIVO", "blue")
 	e.saveStateLocked()
 	paper := !e.realModeLocked()
@@ -715,6 +718,7 @@ func (e *Engine) ApplyPaperLiveTick(symbol, mint string, price float64, candles 
 	}
 	ps.Price = price
 	ps.UpdatedAt = nowUnix()
+	ps.ChartError = ""
 	if len(candles) > 90 { candles = candles[len(candles)-90:] }
 	if len(candles) > 0 { ps.Candles = append([]Candle(nil), candles...); ps.SignalNote = "WebSocket ao vivo · candles de 1s · Simulação" }
 	if len(candles) > 0 { ps.LiveTimeframe = "1s WS" }
