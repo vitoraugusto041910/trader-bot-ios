@@ -702,7 +702,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-  <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v5.0.4</span>
+  <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v5.0.5</span>
       <span class="pill-paper" id="modePill">PAPER</span>
     </div>
     <div class="top-right">
@@ -6482,7 +6482,7 @@
     runCycle();
   });
 
-  var APP_VERSION = "5.0.4";
+  var APP_VERSION = "5.0.5";
   if ($("appVerPill")) $("appVerPill").textContent = "v" + APP_VERSION;
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
@@ -6651,10 +6651,11 @@
     if (!q) return;
     try {
       var cand = await watchPumpIOS(q);
-      selectedSymbol = cand.symbol; userPinnedSymbol = true;
+      var attrs = { "data-sym": cand.symbol, "data-venue": "pump.fun", "data-mint": cand.mint, "data-pool": cand.pool || "", "data-decimals": cand.decimals || 6, "data-stage": cand.stage || "curva" };
+      await selectRadarAssetIOS({ getAttribute: function (name) { return attrs[name] || ""; } });
       $("dexSearch").value = "";
       state = Engine.status(); render();
-      showToast("pump.fun: " + cand.symbol + " · " + (cand.note || "adicionado"));
+      showToast("pump.fun: " + cand.symbol + " selecionada para operar · " + (cand.note || "adicionada"));
     } catch (e) { showToast("Radar: " + e.message); }
   }
   if ($("btnDexWatch")) $("btnDexWatch").addEventListener("click", watchDexClick);

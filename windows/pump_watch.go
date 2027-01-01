@@ -101,8 +101,8 @@ func (e *Engine) WatchPumpQuery(ctx context.Context, query string) (DexCandidate
 		return DexCandidate{}, err
 	}
 	e.mu.Lock()
-	defer e.mu.Unlock()
 	if core, ok := findTokenByMint(cand.Mint); ok {
+		e.mu.Unlock()
 		return cand, fmt.Errorf("%s já está na lista principal", core.Symbol)
 	}
 	cand.Symbol = e.uniqueSymbolLocked(cand.Symbol, cand.Mint)
@@ -125,12 +125,33 @@ func (e *Engine) WatchPumpQuery(ctx context.Context, query string) (DexCandidate
 	}
 	e.dexMeta[cand.Symbol] = cand
 	e.ensurePairLocked(tok, cand, true)
+	target := tok
+	e.selectedAsset = &target
+	if ps := e.pairs[tok.Symbol]; ps != nil && len(ps.Candles) == 0 {
+		ps.ChartError = "WebSocket 1s conectando para $" + tok.Symbol
+	}
 	stage := "curva"
 	if cand.Stage == "graduated" {
 		stage = "graduada"
 	}
 	e.pushFeedLocked("SCAN", "$"+cand.Symbol, fmt.Sprintf("pump.fun: %s · %s · mcap $%.0f · curva %.0f%% · %s", cand.Symbol, stage, cand.MarketCapUSD, cand.CurvePct, cand.RugLabel), "OK", "blue")
 	e.saveStateLocked()
+	paper := !e.realModeLocked()
+	armLivePaper := paper && normalizeProfile(e.profile) == ProfileSuperRisk
+	if armLivePaper {
+		e.paperWSArmed = true
+	}
+	running := e.running
+	e.mu.Unlock()
+
+	if paper && !armLivePaper {
+		e.Start()
+	} else if running {
+		select {
+		case e.wakeCh <- struct{}{}:
+		default:
+		}
+	}
 	return cand, nil
 }
 

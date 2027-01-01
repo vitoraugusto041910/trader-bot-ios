@@ -640,7 +640,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v5.0.4</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v5.0.5</span>
       <span class="pill-paper" id="modePill">PAPER</span>
     </div>
     <div class="top-right">
@@ -1921,8 +1921,10 @@
       var out = await api("/api/pump/watch", "POST", { q: q });
       state = out.state || state;
       if (out.token && out.token.symbol) { selectedSymbol = out.token.symbol; userPinnedSymbol = true; }
+      winPaperWSArmed = state.trade_mode === "paper" && state.profile === "super_risky" && !state.running;
       $("dexSearch").value = "";
       render();
+      syncWinPaperWS();
       var tok = out.token || {};
       var stage = tok.stage === "graduated" ? "graduada" : "curva";
       showToast("pump.fun: " + (tok.symbol || q) + " · " + stage + " · mcap $" + Math.round(tok.market_cap_usd || 0) + " · curva " + Math.round(tok.curve_pct || 0) + "% · " + (tok.rug_label || "RugCheck"));
@@ -2131,7 +2133,7 @@
   if ($("btnUpdate")) $("btnUpdate").addEventListener("click", onUpdateClick);
 
   // ---------------- Botão ↻ Atualizar (auto-update do .exe via /api/update/*) ----------------
-  var APP_VERSION = "5.0.4";
+  var APP_VERSION = "5.0.5";
   if ($("appVerPill")) $("appVerPill").textContent = "v" + APP_VERSION;
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
