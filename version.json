@@ -1,6 +1,6 @@
 {
-  "version": "5.0.5",
-  "notes": "v5.0.5: adding a pump.fun mint or link selects it as the bot target on iPhone and Windows.",
+  "version": "5.0.6",
+  "notes": "v5.0.6: pump.fun mint and link additions now select the token as the bot target on iPhone and Windows; PumpPortal transaction building simplified.",
   "ios_html_url": "https://raw.githubusercontent.com/vitoraugusto041910/trader-bot-ios/main/TraderBot/Resources/index.html",
   "windows_exe_url": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/SolanaTrader.exe",
   "updated_at": "2027-01-01T00:00:00Z"

@@ -236,12 +236,21 @@ final class PhantomWallet {
         let selectedPool = allowedPools.contains(pool) ? pool : "auto"
         let slippage = min(max(Double(slippageBps) / 100.0, 0.1), 15.0)
         let priority = min(max(priorityFeeSOL, 0.00001), 0.01)
+        let amountValue: Any
+        let denominatedInSol: String
+        if action == "sell" {
+            amountValue = "100%"
+            denominatedInSol = "false"
+        } else {
+            amountValue = amountSOL
+            denominatedInSol = "true"
+        }
         let body: [String: Any] = [
             "publicKey": address,
             "action": action,
             "mint": tokenMint,
-            "amount": action == "sell" ? ("100%" as Any) : (amountSOL as Any),
-            "denominatedInSol": action == "buy" ? "true" : "false",
+            "amount": amountValue,
+            "denominatedInSol": denominatedInSol,
             "slippage": slippage,
             "priorityFee": priority,
             "pool": selectedPool
@@ -254,8 +263,9 @@ final class PhantomWallet {
         let (data, response) = try await sessionHTTP.data(for: req)
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard code == 200, data.count > 80 else {
-            let detail = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])
-            let message = (detail?["error"] as? String) ?? (detail?["message"] as? String) ?? "transação pump.fun recusada (HTTP \(code))"
+            let parsed = try? JSONSerialization.jsonObject(with: data)
+            let detail = parsed as? [String: Any]
+            let message = (detail?["error"] as? String) ?? (detail?["message"] as? String) ?? "pump.fun transaction rejected (HTTP \(code))"
             throw err(message)
         }
         return data

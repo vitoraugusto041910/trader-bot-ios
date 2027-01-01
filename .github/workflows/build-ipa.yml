@@ -81,17 +81,24 @@ jobs:
       - name: Compilar (Release, iphoneos, sem assinatura)
         run: |
           VERSION="$(python3 -c 'import json;print(json.load(open("version.json"))["version"])')"
-          xcodebuild -project TraderBot.xcodeproj \
-            -scheme TraderBot \
-            -configuration Release \
-            -sdk iphoneos \
-            -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
-            MARKETING_VERSION="$VERSION" \
-            CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
-            build
+          build_ipa() {
+            xcodebuild -project TraderBot.xcodeproj \
+              -scheme TraderBot \
+              -configuration Release \
+              -sdk iphoneos \
+              -derivedDataPath build \
+              -jobs 1 \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGN_IDENTITY="" \
+              MARKETING_VERSION="$VERSION" \
+              CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+              build
+          }
+          if ! build_ipa; then
+            echo "Xcode build failed; retrying once to recover from a transient build service crash."
+            build_ipa
+          fi
 
       - name: Empacotar TraderBot.ipa
         run: |
