@@ -216,7 +216,7 @@ func TestMEXCStatusMasksSecret(t *testing.T) {
 	}
 	resp2.Body.Close()
 	st := desk.real.MEXCStatus()
-	if !st.HasSecret || !st.LiveEnabled || st.MarginPct != 25 {
-		t.Fatalf("secret deveria permanecer salva: %+v", st)
+	if !st.HasSecret || st.LiveEnabled || st.MarginPct != 25 {
+		t.Fatalf("secret deve permanecer salva e execu????o MEXC deve ficar desativada: %+v", st)
 	}
 }

@@ -731,7 +731,7 @@ func (e *Engine) SaveMEXCConfig(in MEXCConfig) MEXCStatus {
 	if strings.TrimSpace(in.Symbol) != "" {
 		next.Symbol = in.Symbol
 	}
-	next.LiveEnabled = in.LiveEnabled
+	next.LiveEnabled = false // MEXC is retained only for legacy credential migration; live orders are disabled.
 	if in.MarginPct > 0 {
 		next.MarginPct = in.MarginPct
 	}
@@ -739,21 +739,15 @@ func (e *Engine) SaveMEXCConfig(in MEXCConfig) MEXCStatus {
 		next.MaxDailyLossPct = in.MaxDailyLossPct
 	}
 	e.mexcCfg = normalizeMEXCConfig(next)
-	if e.mexcCfg.LiveEnabled && e.mexcCfg.APIKey != "" && e.mexcCfg.SecretKey != "" {
-		e.tradeMode = TradeModeReal
-	} else if !e.mexcCfg.LiveEnabled {
-		e.tradeMode = TradeModePaper
-	}
+	// MEXC credentials can still be masked and migrated, but never activate real trading.
+	e.mexcCfg.LiveEnabled = false
 	if e.mexcClient == nil {
 		e.mexcClient = NewMEXCClient(e.mexcCfg.APIKey, e.mexcCfg.SecretKey)
 	} else {
 		e.mexcClient.APIKey = e.mexcCfg.APIKey
 		e.mexcClient.SecretKey = e.mexcCfg.SecretKey
 	}
-	mode := "PAPER"
-	if e.mexcCfg.LiveEnabled {
-		mode = "AO VIVO"
-	}
+	mode := "DESATIVADA"
 	e.pushMEXCLogLocked("ok", fmt.Sprintf("Configuração MEXC salva · %s · %s · margem %.0f%%", e.mexcCfg.Symbol, mode, e.mexcCfg.MarginPct))
 	e.saveStateLocked()
 	return e.mexcStatusLocked()
