@@ -215,6 +215,7 @@ func TestForexProfileLeverageAndMT5Endpoints(t *testing.T) {
 	}
 
 	e := &Engine{
+		clock:         func() time.Time { return time.Date(2026, 12, 21, 15, 0, 0, 0, time.UTC) },
 		market:        NewMarketClient(),
 		statePath:     filepath.Join(t.TempDir(), "state.json"),
 		universe:      "forex",
@@ -417,6 +418,7 @@ func TestXAUUSDRegimeBacktest(t *testing.T) {
 
 func newMT5MirrorEngine() *Engine {
 	return &Engine{
+		clock:    func() time.Time { return time.Date(2026, 12, 21, 15, 0, 0, 0, time.UTC) },
 		market:   NewMarketClient(),
 		universe: "forex",
 		mode:     ChartMode,

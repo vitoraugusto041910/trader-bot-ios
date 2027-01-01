@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"net/http"
+	"time"
 )
 
 // MT5SignalPayload is served at GET /api/mt5/signal for TraderBotXAUUSD.mq5.
@@ -74,7 +75,7 @@ func (e *Engine) BuildMT5Signal() MT5SignalPayload {
 	}
 	e.mu.RUnlock()
 
-	now := nowUnix()
+	now := e.currentTime().Unix()
 	closed := isForexMarketClosed(now)
 	payload := MT5SignalPayload{
 		Symbol:      "XAUUSD",
@@ -172,6 +173,13 @@ func (e *Engine) BuildMT5Signal() MT5SignalPayload {
 		payload.SignalID = fmt.Sprintf("xau-%s-%s-%d", profID, payload.Action, bucket)
 	}
 	return payload
+}
+
+func (e *Engine) currentTime() time.Time {
+	if e.clock != nil {
+		return e.clock()
+	}
+	return time.Now()
 }
 
 // fillMirroredXAUEntry copies an active paper XAUUSD position into an MT5 entry signal.
@@ -285,7 +293,7 @@ func (e *Engine) BuildMT5Status() MT5StatusPayload {
 		Symbol:          "XAUUSD",
 		Profile:         profID,
 		Running:         running,
-		ForexClosed:     isForexMarketClosed(nowUnix()),
+		ForexClosed:     isForexMarketClosed(e.currentTime().Unix()),
 		LastUpdate:      lastUpd,
 		HasOpenPosition: hasPos,
 		OpenSide:        openSide,

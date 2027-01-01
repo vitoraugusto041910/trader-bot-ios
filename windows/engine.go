@@ -15,6 +15,7 @@ import (
 
 type Engine struct {
 	mu             sync.RWMutex
+	clock          func() time.Time // injectable clock for deterministic time-sensitive signals
 	market         *MarketClient
 	statePath      string
 	serverURL      string
