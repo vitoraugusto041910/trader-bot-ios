@@ -102,6 +102,9 @@ func (e *Engine) priceTokens() []TokenConfig {
 	for _, t := range e.watchedTokens {
 		add(t)
 	}
+	if e.selectedAsset != nil {
+		add(*e.selectedAsset)
+	}
 	for _, spec := range capitalWatchlist {
 		add(capitalToken(spec))
 	}

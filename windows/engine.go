@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -82,6 +83,7 @@ type Engine struct {
 	dexRadar      DexRadarStatus
 	dexScanAt     time.Time
 	radar         []RadarRow
+	selectedAsset *TokenConfig
 	universeAt    time.Time
 
 	dailyProfitTarget float64
@@ -283,6 +285,11 @@ func (e *Engine) applyPersistedState(ps PersistedState) {
 		e.mexcClient.SecretKey = e.mexcCfg.SecretKey
 	}
 	e.watchedTokens = nil
+	if ps.SelectedAsset != nil && ps.SelectedAsset.Symbol != "" {
+		target := *ps.SelectedAsset
+		e.selectedAsset = &target
+		e.ensurePairLocked(target, e.dexMeta[target.Symbol], target.Venue == "dex" || target.Venue == "pump.fun" || target.Venue == "phantom")
+	}
 	if e.dexMeta == nil {
 		e.dexMeta = map[string]DexCandidate{}
 	}
@@ -343,6 +350,7 @@ func (e *Engine) persistedSnapshotLocked() PersistedState {
 		Universe:                 e.universe,
 		Mode:                     ChartMode,
 		Profile:                  normalizeProfile(e.profile),
+		SelectedAsset:            e.selectedAsset,
 		Positions:                e.positions,
 		Trades:                   e.trades,
 		Feed:                     e.feed,
@@ -547,6 +555,140 @@ func (e *Engine) SetUniverse(univ string) error {
 	default:
 	}
 	return nil
+}
+
+// SelectRadarAsset locks the scanner to one explicitly selected radar asset.
+func (e *Engine) SelectRadarAsset(symbol, venue, mint string) (TokenConfig, error) {
+	symbol = strings.ToUpper(strings.TrimSpace(symbol))
+	venue = strings.ToLower(strings.TrimSpace(venue))
+	mint = strings.TrimSpace(mint)
+	if symbol == "" || (venue != "capital" && venue != "dex" && venue != "phantom" && venue != "pump.fun") {
+		return TokenConfig{}, fmt.Errorf("invalid asset or venue")
+	}
+
+	e.mu.RLock()
+	var row RadarRow
+	found := false
+	for _, candidate := range e.radar {
+		if strings.EqualFold(candidate.Symbol, symbol) && candidate.Venue == venue && (mint == "" || candidate.Mint == mint) {
+			row, found = candidate, true
+			break
+		}
+	}
+	e.mu.RUnlock()
+	if !found {
+		return TokenConfig{}, fmt.Errorf("asset not found in radar")
+	}
+	if row.RugStatus == "danger" {
+		return TokenConfig{}, fmt.Errorf("RugCheck bloqueou este ativo")
+	}
+	if mint != "" && row.Mint != "" && mint != row.Mint {
+		return TokenConfig{}, fmt.Errorf("o mint do ativo mudou; atualize o radar")
+	}
+	if venue == "dex" && row.Mint == "" {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		matches, err := e.dexClient().Search(ctx, symbol)
+		cancel()
+		if err != nil || len(matches) == 0 {
+			return TokenConfig{}, fmt.Errorf("could not resolve DEX asset mint")
+		}
+		best := matches[0]
+		row.Mint, row.Pool, row.Decimals, row.RugStatus = best.Mint, best.PairAddress, best.Decimals, best.RugStatus
+		if row.RugStatus == "danger" {
+			return TokenConfig{}, fmt.Errorf("RugCheck bloqueou este ativo")
+		}
+	}
+	if venue != "capital" && row.RugStatus == "" && row.Mint != "" {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		rug := e.dexClient().RugSummary(ctx, row.Mint)
+		cancel()
+		row.RugStatus = rug.Level
+		if row.RugStatus == "danger" {
+			return TokenConfig{}, fmt.Errorf("RugCheck bloqueou este ativo")
+		}
+	}
+	if venue != "capital" && row.Mint != "" && row.Pool == "" {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		matches, err := e.dexClient().Search(ctx, row.Mint)
+		cancel()
+		if err == nil && len(matches) > 0 {
+			row.Pool, row.Decimals = matches[0].PairAddress, matches[0].Decimals
+		}
+	}
+
+	var tok TokenConfig
+	if venue == "capital" {
+		spec := capitalSpec{Epic: row.Epic, Symbol: symbol}
+		for _, item := range capitalWatchlist {
+			if item.Symbol == symbol || (row.Epic != "" && item.Epic == row.Epic) {
+				spec = item
+				break
+			}
+		}
+		if spec.Epic == "" {
+			return TokenConfig{}, fmt.Errorf("Capital instrument not found")
+		}
+		tok = capitalToken(spec)
+	} else {
+		if row.Mint == "" {
+			return TokenConfig{}, fmt.Errorf("asset mint not found")
+		}
+		decimals := row.Decimals
+		if decimals <= 0 {
+			decimals = 6
+		}
+		tok = TokenConfig{Symbol: symbol, Mint: row.Mint, Decimals: decimals, Pool: row.Pool, Group: "memecoins", AssetClass: AssetClassSolana, Venue: venue}
+	}
+
+	e.mu.Lock()
+	if e.dexMeta == nil {
+		e.dexMeta = map[string]DexCandidate{}
+	}
+	if venue != "capital" {
+		var meta DexCandidate
+		for _, candidate := range e.dexMeta {
+			if candidate.Mint == tok.Mint {
+				meta = candidate
+				break
+			}
+		}
+		if existing, ok := e.lookupTokenLocked(tok.Symbol); ok && existing.Mint != tok.Mint {
+			tok.Symbol = e.uniqueSymbolLocked(tok.Symbol, tok.Mint)
+		}
+		if meta.RugStatus == "danger" {
+			e.mu.Unlock()
+			return TokenConfig{}, fmt.Errorf("RugCheck bloqueou este ativo")
+		}
+		if tok.Pool == "" {
+			tok.Pool = meta.PairAddress
+		}
+		if meta.Symbol == "" {
+			meta = DexCandidate{Symbol: tok.Symbol, Mint: tok.Mint, PairAddress: tok.Pool, Decimals: tok.Decimals, Venue: venue, Stage: row.Category, RugStatus: row.RugStatus}
+		} else {
+			meta.Symbol = tok.Symbol
+		}
+		e.dexMeta[tok.Symbol] = meta
+		e.dynTokens = appendToken(e.dynTokens, tok)
+		e.watchedTokens = appendToken(e.watchedTokens, tok)
+		e.ensurePairLocked(tok, meta, true)
+	}
+	target := tok
+	e.selectedAsset = &target
+	e.pushFeedLocked("SCAN", displaySymbol(tok.Symbol), "Ativo selecionado no radar - somente este ativo sera varrido", "ATIVO", "blue")
+	e.saveStateLocked()
+	paper := !e.realModeLocked()
+	running := e.running
+	e.mu.Unlock()
+
+	if paper {
+		e.Start()
+	} else if running {
+		select {
+		case e.wakeCh <- struct{}{}:
+		default:
+		}
+	}
+	return tok, nil
 }
 
 func (e *Engine) Reset() {
@@ -866,6 +1008,9 @@ func (e *Engine) RunCycle() {
 			}
 		}
 	}
+	if e.selectedAsset != nil {
+		scanTokens = []TokenConfig{*e.selectedAsset}
+	}
 	e.mu.Unlock()
 
 	if px := prices["XAUUSD"]; px > 0 {
@@ -882,7 +1027,7 @@ func (e *Engine) RunCycle() {
 	for _, tok := range scanTokens {
 		e.setStage("Filter")
 		data := e.fetchTokenChartData(tok)
-		syntheticPumpEntry := false
+		syntheticManualEntry := false
 		if !data.haveData {
 			e.mu.RLock()
 			explicitPump := false
@@ -892,6 +1037,7 @@ func (e *Engine) RunCycle() {
 					break
 				}
 			}
+			selectedPaperTarget := e.selectedAsset != nil && e.selectedAsset.Symbol == tok.Symbol && e.selectedAsset.Mint == tok.Mint && prof.ID == ProfileSuperRisk && !e.realModeLocked()
 			meta := e.dexMeta[tok.Symbol]
 			spotPx := prices[tok.Symbol]
 			if spotPx <= 0 {
@@ -901,9 +1047,9 @@ func (e *Engine) RunCycle() {
 			}
 			paperSuperRisk := prof.ID == ProfileSuperRisk && !e.realModeLocked()
 			e.mu.RUnlock()
-			if explicitPump && paperSuperRisk && spotPx > 0 && meta.RugStatus != "danger" {
-				// Manual Pump.fun targets can be entered from the live quote even before candles exist.
-				syntheticPumpEntry = true
+			if (explicitPump || selectedPaperTarget) && paperSuperRisk && spotPx > 0 && meta.RugStatus != "danger" {
+				// Explicit targets can be entered from the live quote even before candles exist.
+				syntheticManualEntry = true
 				data.haveData = true
 				data.spreadPct = prof.MaxSpreadPct
 				data.spreadOK = true
@@ -933,13 +1079,18 @@ func (e *Engine) RunCycle() {
 			held = now - autoPos.OpenedAt
 		}
 		an := analyzeTokenChart(tok, data, now, prof, hasPos, posSide, unPct, held)
-		if syntheticPumpEntry {
+		if syntheticManualEntry {
+			slPct := prof.SLMinPct
+			trailAct, trailDist := prof.TrailActPct, prof.TrailDistPct
+			if tok.IsForex() {
+				slPct, trailAct, trailDist = prof.ForexSLMinPct, prof.ForexTrailActPct, prof.ForexTrailDistPct
+			}
 			an = ChartAnalysis{
 				Score: 0, Verdict: VerdictBuy, Trend1h: TrendFlat, Structure15m: TrendFlat,
-				Pattern: "Entrada manual Pump.fun", SpreadPct: data.spreadPct, SpreadOK: true,
-				Reason: "Entrada imediata · Pump.fun enviado manualmente · stop individual mantido",
-				ShouldBuy: true, SLPct: prof.SLMinPct, TPPct: takeProfitPct(prof.SLMinPct, prof),
-				TrailActPct: prof.TrailActPct, TrailDistPct: prof.TrailDistPct, MaxHoldMin: prof.MaxHoldMin,
+				Pattern: "Entrada manual pelo Radar", SpreadPct: data.spreadPct, SpreadOK: true,
+				Reason: "Entrada imediata: ativo selecionado no Radar; stop individual mantido",
+				ShouldBuy: true, SLPct: slPct, TPPct: takeProfitPct(slPct, prof),
+				TrailActPct: trailAct, TrailDistPct: trailDist, MaxHoldMin: prof.MaxHoldMin,
 			}
 		}
 		e.mu.Unlock()
@@ -1899,6 +2050,7 @@ func (e *Engine) Status() StatusResponse {
 		Capital:          e.capitalStatusLocked(),
 		DexRadar:         e.dexRadar,
 		Radar:            append([]RadarRow(nil), e.radar...),
+		SelectedAsset:    e.selectedAsset,
 	}
 	st.DailyProfitTargetUSD, st.DailyPnLUSD, st.ProfitLocked = e.profitStatusLocked()
 	st.DailyProfitSmartTrailing = e.profitSmart

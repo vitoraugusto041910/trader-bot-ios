@@ -1,7 +1,7 @@
 {
-  "version": "4.19.0",
-  "notes": "v4.19.0: mint/link Pump.fun adicionado é priorizado na varredura em todas as categorias; Super arriscado em Simulação pode entrar sem candles, com cotação atual, stop por operação e limite diário.",
+  "version": "4.20.0",
+  "notes": "v4.20.0: radar clicável seleciona um único ativo de qualquer plataforma e inicia a operação em Simulação; filtro do perfil é substituído para o ativo escolhido, com stop, limite diário e bloqueio RugCheck preservados.",
   "ios_html_url": "https://raw.githubusercontent.com/vitoraugusto041910/trader-bot-ios/main/TraderBot/Resources/index.html",
   "windows_exe_url": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/SolanaTrader.exe",
-  "updated_at": "2026-12-31T21:09:02Z"
+  "updated_at": "2027-01-01T17:09:16Z"
 }

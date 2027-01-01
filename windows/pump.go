@@ -310,7 +310,7 @@ func (e *Engine) refreshPumpRadar(profile string) []RadarRow {
 		pot := potentialScore(8, 1, 1.5, "breakout")
 		ev := expectedValue(pot, risk, 1.2, 60, profile)
 		rows = append(rows, RadarRow{
-			Symbol: c.Symbol, Venue: "pump.fun", Category: c.Stage, RiskScore: risk, RiskLevel: riskLevelOf(risk),
+			Symbol: c.Symbol, Venue: "pump.fun", Mint: c.Mint, Pool: c.Pool, Decimals: 6, Category: c.Stage, RiskScore: risk, RiskLevel: riskLevelOf(risk),
 			Opportunity: 60, Potential: pot, EV: ev, RankScore: ev, Picked: ok, Why: why, Liquidity: c.Liquidity, AgeHours: c.AgeMin / 60,
 		})
 		e.mu.Lock()
@@ -335,7 +335,7 @@ func (e *Engine) refreshPumpRadar(profile string) []RadarRow {
 			stage = "curve"
 		}
 		ok, why := pumpProfileAllows(profile, stage)
-		rows = append(rows, RadarRow{Symbol: tok.Symbol, Venue: "pump.fun", Category: stage, RiskLevel: "alto", Picked: ok, Why: why, Liquidity: c.LiquidityUSD})
+		rows = append(rows, RadarRow{Symbol: tok.Symbol, Venue: "pump.fun", Mint: tok.Mint, Pool: tok.Pool, Decimals: tok.Decimals, Category: stage, RiskLevel: "alto", Picked: ok, Why: why, Liquidity: c.LiquidityUSD})
 		e.mu.Lock()
 		e.dynTokens = appendToken(e.dynTokens, tok)
 		e.mu.Unlock()

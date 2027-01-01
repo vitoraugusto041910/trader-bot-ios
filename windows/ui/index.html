@@ -249,6 +249,9 @@
   .dex-radar-title { font-family: var(--mono); font-size: 10px; font-weight: 800; color: #e0f2fe; }
   .opp-list { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; max-height: 280px; overflow: auto; }
   .opp-card { border: 1px solid rgba(148,163,184,.18); border-radius: 8px; padding: 6px 7px; background: rgba(2,6,23,.35); }
+  .opp-card.selectable { cursor: pointer; text-align: left; color: inherit; width: 100%; font: inherit; }
+  .opp-card.selectable:hover, .opp-card.selectable:focus-visible { border-color: rgba(56,189,248,.7); outline: none; }
+  .opp-card.selected { border-color: rgba(34,197,94,.8); background: rgba(20,83,45,.18); }
   .opp-top { display: flex; align-items: center; gap: 6px; }
   .opp-sym { font-family: var(--mono); font-size: 12px; font-weight: 800; color: #f8fafc; }
   .opp-chip, .opp-risk, .opp-status { font-family: var(--mono); font-size: 9px; font-weight: 800; padding: 1px 6px; border-radius: 999px; }
@@ -645,7 +648,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v4.19.0</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v4.20.0</span>
       <span class="pill-paper" id="modePill">PAPER</span>
     </div>
     <div class="top-right">
@@ -1844,10 +1847,32 @@
     box.className = "opp-list";
     box.innerHTML = rows.slice(0, 24).map(function (r) {
       var status = r.status || (r.picked ? "escolhido" : "filtrado");
-      var label = status === "escolhido" ? "Escolhido" : (status === "observando" ? "Observando" : "Filtrado");
+      var selected = st && st.selected_asset && st.selected_asset.venue === r.venue && ((r.mint && st.selected_asset.mint === r.mint) || (!r.mint && st.selected_asset.symbol === r.symbol));
+      var label = selected ? "Selecionado" : (status === "escolhido" ? "Escolhido" : (status === "observando" ? "Observando" : "Filtrado"));
       var nums = (String(r.why || "").indexOf("sem dados") === 0) ? "<span>sem dados</span>" : "<span>Pot " + Number(r.potential || 0).toFixed(1) + "%</span><span>EV " + Number(r.ev || 0).toFixed(2) + "</span>";
-      return '<div class="opp-card"><div class="opp-top"><span class="opp-sym">' + esc(r.symbol) + '</span><span class="opp-chip">' + esc(r.venue || "") + '</span><span class="opp-risk">' + esc(r.risk_level || "") + '</span><span class="opp-status ' + esc(status) + '">' + label + '</span></div><div class="opp-nums">' + nums + '</div><div class="opp-why">' + esc(r.why || "") + "</div></div>";
+      return '<div class="opp-card selectable' + (selected ? ' selected' : '') + '" role="button" tabindex="0" data-radar-asset="1" data-sym="' + esc(r.symbol) + '" data-venue="' + esc(r.venue || '') + '" data-mint="' + esc(r.mint || '') + '" data-pool="' + esc(r.pool || '') + '" data-epic="' + esc(r.epic || '') + '" data-decimals="' + Number(r.decimals || 0) + '"><div class="opp-top"><span class="opp-sym">' + esc(r.symbol) + '</span><span class="opp-chip">' + esc(r.venue || "") + '</span><span class="opp-risk">' + esc(r.risk_level || "") + '</span><span class="opp-status ' + (selected ? 'escolhido' : esc(status)) + '">' + label + '</span></div><div class="opp-nums">' + nums + '</div><div class="opp-why">' + esc(selected ? 'Alvo atual do bot' : 'Clique para operar · ' + (r.why || '')) + "</div></div>";
     }).join("");
+  }
+  async function selectRadarAssetCard(card) {
+    if (!card) return;
+    try {
+      state = await api("/api/radar/select", "POST", {
+        symbol: card.getAttribute("data-sym"), venue: card.getAttribute("data-venue"), mint: card.getAttribute("data-mint") || ""
+      });
+      render();
+      showToast((state.selected_asset && state.selected_asset.symbol || card.getAttribute("data-sym")) + " selecionado para operar" + (state.trade_mode === "real" && !state.running ? " · confirme em Iniciar bot" : ""));
+    } catch (e) { showToast("Radar: " + (e.message || e)); }
+  }
+  if ($("oppRadarList")) {
+    $("oppRadarList").addEventListener("click", function (ev) {
+      var card = ev.target.closest ? ev.target.closest("[data-radar-asset]") : null;
+      if (card) selectRadarAssetCard(card);
+    });
+    $("oppRadarList").addEventListener("keydown", function (ev) {
+      if (ev.key !== "Enter" && ev.key !== " ") return;
+      var card = ev.target.closest ? ev.target.closest("[data-radar-asset]") : null;
+      if (card) { ev.preventDefault(); selectRadarAssetCard(card); }
+    });
   }
   function renderDexRadar(st, pair) {
     var radar = $("dexRadar");
@@ -2088,7 +2113,7 @@
   if ($("btnUpdate")) $("btnUpdate").addEventListener("click", onUpdateClick);
 
   // ---------------- Botão ↻ Atualizar (auto-update do .exe via /api/update/*) ----------------
-  var APP_VERSION = "4.19.0";
+  var APP_VERSION = "4.20.0";
   if ($("appVerPill")) $("appVerPill").textContent = "v" + APP_VERSION;
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";

@@ -15,6 +15,11 @@ const universeRefreshTTL = 12 * time.Minute
 type RadarRow struct {
 	Symbol      string  `json:"symbol"`
 	Venue       string  `json:"venue"`
+	Mint        string  `json:"mint,omitempty"`
+	Pool        string  `json:"pool,omitempty"`
+	Epic        string  `json:"epic,omitempty"`
+	Decimals    int     `json:"decimals,omitempty"`
+	RugStatus   string  `json:"rug_status,omitempty"`
 	RiskLevel   string  `json:"risk_level"`
 	RiskScore   float64 `json:"risk_score"`
 	Opportunity float64 `json:"opportunity"`
@@ -317,7 +322,7 @@ func (e *Engine) buildRadar(profile string, capitalOK bool, client *CapitalClien
 		if ok && !evOK {
 			ok, why = false, evWhy
 		}
-		rows = append(rows, RadarRow{Symbol: tok.Symbol, Venue: venue, Category: kind, RiskScore: risk, RiskLevel: riskLevelOf(risk), Opportunity: 50, Potential: pot, EV: ev, RankScore: ev, Picked: ok, Why: why, Liquidity: liq, AgeHours: age})
+		rows = append(rows, RadarRow{Symbol: tok.Symbol, Venue: venue, Mint: tok.Mint, Pool: tok.Pool, Epic: tok.Epic, Decimals: tok.Decimals, Category: kind, RiskScore: risk, RiskLevel: riskLevelOf(risk), Opportunity: 50, Potential: pot, EV: ev, RankScore: ev, Picked: ok, Why: why, Liquidity: liq, AgeHours: age})
 	}
 	if e.dex != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
@@ -335,7 +340,7 @@ func (e *Engine) buildRadar(profile string, capitalOK bool, client *CapitalClien
 			if ok && !evOK {
 				ok, why = false, evWhy
 			}
-			rows = append(rows, RadarRow{Symbol: c.Symbol, Venue: "dex", Category: "memecoins", RiskScore: risk, RiskLevel: riskLevelOf(risk), Opportunity: c.Score, Potential: pot, EV: ev, RankScore: ev, Picked: ok, Why: why, Liquidity: c.LiquidityUSD, AgeHours: age})
+			rows = append(rows, RadarRow{Symbol: c.Symbol, Venue: "dex", Mint: c.Mint, Pool: c.PairAddress, Decimals: c.Decimals, RugStatus: c.RugStatus, Category: "memecoins", RiskScore: risk, RiskLevel: riskLevelOf(risk), Opportunity: c.Score, Potential: pot, EV: ev, RankScore: ev, Picked: ok, Why: why, Liquidity: c.LiquidityUSD, AgeHours: age})
 		}
 		e.mergeGeckoTrending(&rows, profile)
 	}
@@ -389,7 +394,7 @@ func (e *Engine) buildRadar(profile string, capitalOK bool, client *CapitalClien
 			why = "preço público · Capital desconectada"
 			e.ensureCapitalPair(spec, CapitalMarket{})
 		}
-		rows = append(rows, RadarRow{Symbol: spec.Symbol, Venue: "capital", Category: spec.Kind, RiskLevel: "baixo", Opportunity: 0, Picked: ok, Status: "observando", Why: why, Liquidity: 20_000_000})
+		rows = append(rows, RadarRow{Symbol: spec.Symbol, Venue: "capital", Mint: spec.Symbol, Epic: spec.Epic, Decimals: 2, Category: spec.Kind, RiskLevel: "baixo", Opportunity: 0, Picked: ok, Status: "observando", Why: why, Liquidity: 20_000_000})
 		_ = spread
 	}
 	cancelCap()
@@ -454,7 +459,7 @@ func (e *Engine) mergeGeckoTrending(rows *[]RadarRow, profile string) {
 		age := 72.0
 		ok, why := profileAllows(profile, "dex", "memecoins", liq, age, false)
 		risk := riskScore(4, liq, 0.25, age, 18, "unknown", 1)
-		*rows = append(*rows, RadarRow{Symbol: sym, Venue: "dex", RiskScore: risk, RiskLevel: riskLevelOf(risk), Opportunity: 40, RankScore: rankScore(40, risk, profile), Picked: ok, Why: "GeckoTerminal · " + why, Liquidity: liq, AgeHours: age})
+		*rows = append(*rows, RadarRow{Symbol: sym, Venue: "dex", Pool: item.Attributes.Address, RiskScore: risk, RiskLevel: riskLevelOf(risk), Opportunity: 40, RankScore: rankScore(40, risk, profile), Picked: ok, Why: "GeckoTerminal · " + why, Liquidity: liq, AgeHours: age})
 		seen[sym] = true
 	}
 }
@@ -503,7 +508,7 @@ func (e *Engine) addPhantomHoldings(rows *[]RadarRow, profile string) {
 		if ok && !evOK {
 			ok, why = false, evWhy
 		}
-		*rows = append(*rows, RadarRow{Symbol: sym, Venue: "phantom", Category: "wallet", RiskScore: risk, RiskLevel: riskLevelOf(risk), Opportunity: 50, Potential: pot, EV: ev, RankScore: ev, Picked: ok, Why: why, Liquidity: liq})
+		*rows = append(*rows, RadarRow{Symbol: sym, Venue: "phantom", Mint: mint, Pool: pool, Decimals: 6, Category: "wallet", RiskScore: risk, RiskLevel: riskLevelOf(risk), Opportunity: 50, Potential: pot, EV: ev, RankScore: ev, Picked: ok, Why: why, Liquidity: liq})
 		if pool != "" {
 			e.mu.Lock()
 			e.dynTokens = append(e.dynTokens, TokenConfig{Symbol: sym, Mint: mint, Decimals: 6, Pool: pool, Group: "memecoins", AssetClass: AssetClassSolana, Venue: "phantom"})
@@ -565,6 +570,13 @@ func (e *Engine) fetchCapitalChart(tok TokenConfig) chartFetchResult {
 func (e *Engine) radarRiskLocked(sym string) float64 {
 	e.mu.RLock()
 	defer e.mu.RUnlock()
+	if e.selectedAsset != nil && e.selectedAsset.Symbol == sym {
+		for _, row := range e.radar {
+			if row.Mint == e.selectedAsset.Mint && row.Venue == e.selectedAsset.Venue {
+				return row.RiskScore
+			}
+		}
+	}
 	for _, row := range e.radar {
 		if row.Symbol == sym {
 			return row.RiskScore

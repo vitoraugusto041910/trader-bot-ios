@@ -164,6 +164,27 @@ func startHTTPServer(desk *Desk, port int) (string, *http.Server, error) {
 		writeJSON(w, http.StatusOK, desk.Status())
 	})
 
+	mux.HandleFunc("/api/radar/select", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		var body struct {
+			Symbol string `json:"symbol"`
+			Venue  string `json:"venue"`
+			Mint   string `json:"mint"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "json invÃ¡lido"})
+			return
+		}
+		if _, err := desk.Active().SelectRadarAsset(body.Symbol, body.Venue, body.Mint); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, desk.Status())
+	})
+
 	mux.HandleFunc("/api/run-now", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)

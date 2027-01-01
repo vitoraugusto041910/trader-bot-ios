@@ -200,6 +200,7 @@ type PersistedState struct {
 	Mode                     string           `json:"mode,omitempty"`     // "chart"
 	Strategy                 string           `json:"strategy,omitempty"` // legacy field ignored on load
 	Profile                  string           `json:"profile,omitempty"`  // "conservative", "medium", "aggressive"
+	SelectedAsset            *TokenConfig     `json:"selected_asset,omitempty"`
 	Positions                []Position       `json:"positions"`
 	Trades                   []TradeRecord    `json:"trades"`
 	Feed                     []FeedEvent      `json:"feed"`
@@ -266,6 +267,7 @@ type StatusResponse struct {
 	RealBroker               string         `json:"real_broker,omitempty"`
 	DexRadar                 DexRadarStatus `json:"dex_radar"`
 	Radar                    []RadarRow     `json:"radar,omitempty"`
+	SelectedAsset            *TokenConfig   `json:"selected_asset,omitempty"`
 	DailyProfitTargetUSD     float64        `json:"daily_profit_target_usd"`
 	DailyProfitSmartTrailing bool           `json:"daily_profit_smart_trailing"`
 	DailyPnLUSD              float64        `json:"daily_pnl_usd"`
