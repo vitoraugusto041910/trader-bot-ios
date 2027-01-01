@@ -20,7 +20,7 @@ func (e *Engine) capitalExecutesLocked() bool {
 }
 
 func (e *Engine) realBrokerReadyLocked() bool {
-	return e.capitalConfiguredLocked() || e.mexcConfiguredLocked() || phantomWallet.ready()
+	return e.capitalConfiguredLocked() || phantomWallet.ready()
 }
 
 func (e *Engine) capitalClientSnapshotLocked() *CapitalClient {
@@ -194,7 +194,7 @@ func (e *Engine) noteCapitalAccountLocked(acc CapitalAccount) {
 	e.capitalBalance = acc.Balance
 	e.capitalEquity = acc.Equity
 	e.capitalCurrency = acc.Currency
-	if e.realModeLocked() && (e.capitalCfg.LiveEnabled || !e.mexcConfiguredLocked()) {
+	if e.realModeLocked() && e.capitalConfiguredLocked() {
 		if capitalBaselineMismatch(e.realStartUSD, acc.Equity) {
 			e.realStartUSD = acc.Equity
 			e.realDayKey = localDayKey(profitNow())

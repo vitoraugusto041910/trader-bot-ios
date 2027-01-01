@@ -1739,8 +1739,6 @@ func (e *Engine) executeOpen(tok TokenConfig, side string, amountUSD float64, st
 		e.mu.RUnlock()
 		if useCapital {
 			e.mirrorCapitalOpen(pos)
-		} else {
-			e.mirrorMEXCOpen(pos)
 		}
 	}
 	return &pos, nil
@@ -1924,8 +1922,6 @@ func (e *Engine) executeClose(posID, exitReason string, fallbackSpot float64) (*
 		e.mu.RUnlock()
 		if useCapital {
 			e.mirrorCapitalCloseEpic(pos.Epic)
-		} else {
-			e.mirrorMEXCClose()
 		}
 	}
 	return &tr, nil

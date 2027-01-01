@@ -78,12 +78,12 @@ func (e *Engine) noteRealEquityLocked(equity float64) {
 
 func (e *Engine) refreshRealBalance(force bool) {
 	e.mu.Lock()
-	if e.realModeLocked() && e.capitalConfiguredLocked() && (e.capitalCfg.LiveEnabled || !e.mexcConfiguredLocked()) {
+	if e.realModeLocked() && e.capitalConfiguredLocked() {
 		e.mu.Unlock()
 		e.refreshCapitalBalance(force)
 		return
 	}
-	if !e.realModeLocked() || !e.mexcConfiguredLocked() {
+	if !e.realModeLocked() || !e.capitalConfiguredLocked() {
 		e.mu.Unlock()
 		return
 	}

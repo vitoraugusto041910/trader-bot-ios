@@ -640,7 +640,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v5.0.2</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v5.0.3</span>
       <span class="pill-paper" id="modePill">PAPER</span>
     </div>
     <div class="top-right">
@@ -879,31 +879,7 @@
       </div>
       <div id="phantomScan" class="mexc-log">Memecoins em destaque aparecem no radar DEX.</div>
     </div>
-    <div id="mexcCard" class="mexc-card">
-      <div class="mexc-head">
-        <span class="mexc-title">MEXC Futuros · Ouro até 1000x</span>
-        <span id="mexcPill" class="mexc-pill off">DESCONECTADA</span>
-      </div>
-      <div id="mexcBal" class="mexc-bal">Saldo MEXC: --</div>
-      <div class="mexc-grid">
-        <label>API Key<input id="mexcApiKey" autocomplete="off" spellcheck="false"></label>
-        <label>Secret Key<input id="mexcSecret" type="password" autocomplete="off" placeholder="cole a secret"></label>
-        <label>Contrato
-          <select id="mexcSymbol"><option value="XAU_USDT">XAU_USDT</option><option value="XAUT_USDT">XAUT_USDT</option></select>
-        </label>
-        <label>Margem % por trade<input id="mexcMargin" type="number" min="1" max="100" step="1" value="30"></label>
-      </div>
-      <label class="mexc-live" title="Desligado por padrão. Ligado, cada abertura e fechamento de XAUUSD no PAPER é espelhado na MEXC com dinheiro real.">
-        <input id="mexcLive" type="checkbox"> Execução Real na MEXC
-      </label>
-      <div class="mexc-note">A simulação PAPER e a ponte MT5 continuam iguais. A ordem real só sai com este interruptor ligado.</div>
-      <div class="mexc-actions">
-        <button type="button" id="btnMexcSave">Salvar</button>
-        <button type="button" id="btnMexcTest">Testar Conexão</button>
-        <button type="button" id="btnMexcClose" class="danger" hidden>Fechar Posição MEXC</button>
-      </div>
-      <div id="mexcLog" class="mexc-log">Nenhum evento MEXC ainda.</div>
-    </div>
+
     <div id="mt5Strip" class="mt5-strip">
       <div class="mt5-row">
         <span class="mt5-title">🔌 Simulação PAPER ativa · Ponte MT5 pronta</span>
@@ -1505,7 +1481,6 @@
     }
     if ($("capitalCard")) $("capitalCard").className = "mexc-card" + (isForexUniv ? " show" : "");
     renderCapitalCard(isForexUniv, state.capital);
-    renderMexcCard(isForexUniv, state.mexc);
 
     // Banner
     var bEl = $("statusBanner");
@@ -1964,13 +1939,13 @@
     if (st && (st.real_broker === "capital" || (st.capital && st.capital.live_enabled))) {
       return capitalUsesDemo(st) ? "SALDO DEMO (CAPITAL.COM)" : "SALDO REAL (CAPITAL.COM)";
     }
-    return "SALDO REAL (MEXC)";
+    return "SALDO REAL (CAPITAL.COM)";
   }
   function realModePill(st) {
     if (st && (st.real_broker === "capital" || (st.capital && st.capital.live_enabled))) {
       return capitalUsesDemo(st) ? "DEMO · CAPITAL.COM" : "REAL · CAPITAL.COM";
     }
-    return "REAL · MEXC";
+    return "REAL · CAPITAL.COM";
   }
   var capitalFormDirty = false;
   function renderCapitalCard(show, cap) {
@@ -2156,7 +2131,7 @@
   if ($("btnUpdate")) $("btnUpdate").addEventListener("click", onUpdateClick);
 
   // ---------------- Botão ↻ Atualizar (auto-update do .exe via /api/update/*) ----------------
-  var APP_VERSION = "5.0.2";
+  var APP_VERSION = "5.0.3";
   if ($("appVerPill")) $("appVerPill").textContent = "v" + APP_VERSION;
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";

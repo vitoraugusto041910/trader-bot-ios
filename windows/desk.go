@@ -199,10 +199,10 @@ func (d *Desk) Status() StatusResponse {
 		st.Capital = d.real.CapitalStatus()
 		st.Capital.LiveEnabled = false
 	}
-	if st.Capital.LiveEnabled {
+	if st.Capital.Configured {
 		st.RealBroker = "capital"
-	} else if st.MEXC.Configured {
-		st.RealBroker = "mexc"
+	} else if st.RealBroker == "mexc" {
+		st.RealBroker = ""
 	}
 	return st
 }

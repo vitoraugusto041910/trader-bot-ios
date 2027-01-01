@@ -1,7 +1,7 @@
 {
-  "version": "5.0.2",
-  "notes": "v5.0.2: Gráfico de velas e painel visual de análise ocultos nas interfaces Windows e iOS. O preço do ativo selecionado e os dados internos usados pelo motor permanecem disponíveis.",
+  "version": "5.0.3",
+  "notes": "v5.0.3: XAUUSD uses the Capital.com connection on Windows and iPhone. The MEXC panel is removed and forex orders are no longer sent to MEXC.",
   "ios_html_url": "https://raw.githubusercontent.com/vitoraugusto041910/trader-bot-ios/main/TraderBot/Resources/index.html",
   "windows_exe_url": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/SolanaTrader.exe",
-  "updated_at": "2027-01-01T19:15:34Z"
+  "updated_at": "2027-01-01T00:00:00Z"
 }
