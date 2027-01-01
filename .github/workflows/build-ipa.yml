@@ -39,8 +39,9 @@ jobs:
     name: Compilar TraderBot.ipa (iOS, sem assinatura)
     if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
     needs: [check-tweetnacl]
-    # macos-latest (arm64) ficou sem runner e cancelou o job. macos-26-intel usa outro pool e o mesmo Xcode 26.6.
-    runs-on: macos-26-intel
+    # Xcode 26.6 no runner macos-26-intel está encerrando o SwiftDriver sem erro de compilação.
+    # Usar a imagem estável macOS 15/Xcode 16.4 para validar e publicar a compilação iOS.
+    runs-on: macos-15
     steps:
       - name: Baixar o código
         uses: actions/checkout@v4
