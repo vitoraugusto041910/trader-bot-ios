@@ -1674,7 +1674,14 @@ func (e *Engine) executeOpen(tok TokenConfig, side string, amountUSD float64, st
 		return e.phantomOpen(tok, strategy, reason, slPct, tpPct, trailAct, trailDist, maxHoldMin, fallbackSpot)
 	}
 	var q QuoteResult
-	if liveSpot := e.selectedPaperLivePrice(tok); liveSpot > 0 {
+	liveSpot := e.selectedPaperLivePrice(tok)
+	e.mu.RLock()
+	requiresLiveMemeFeed := !realMeme && tok.Mint != "" && normalizeProfile(e.profile) == ProfileSuperRisk
+	e.mu.RUnlock()
+	if requiresLiveMemeFeed && liveSpot <= 0 {
+		return nil, fmt.Errorf("WS 1s disconnected for $%s; entry blocked until live price arrives", tok.Symbol)
+	}
+	if liveSpot > 0 {
 		q = QuoteResult{Price: liveSpot, Route: "WebSocket 1s (PAPER)"}
 	} else if side == SideShort {
 		q = e.market.GetSellQuote(tok, 1.0, fallbackSpot)

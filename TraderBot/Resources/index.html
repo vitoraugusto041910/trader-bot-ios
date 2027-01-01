@@ -702,7 +702,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-  <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v5.0.7</span>
+  <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v5.0.8</span>
       <span class="pill-paper" id="modePill">PAPER</span>
     </div>
     <div class="top-right">
@@ -4525,6 +4525,7 @@
     var isFx = isForexToken(tok);
     if (!isFx) side = "LONG";
     var livePaperPrice = paperLiveSelectedPrice(tok);
+    if (normalizeProfile(E.profile) === "super_risky" && tok.mint && !livePaperPrice) throw new Error("WS 1s desconectado para $" + tok.symbol + " - entrada bloqueada ate chegar preco ao vivo");
     var q = livePaperPrice > 0 ? { price: livePaperPrice, route: "WebSocket 1s (PAPER)" } : ((side === "SHORT") ? await getSellQuote(tok, 1.0, fallbackSpot) : await getBuyQuote(tok, amountUSD, fallbackSpot));
     if (!q.price || q.price <= 0) throw new Error("cotação inválida para " + tok.symbol);
 
@@ -4642,7 +4643,9 @@
       if (isForexToken(tok)) throw new Error("Operação Real de XAUUSD usa a Capital.com.");
       return phantomBuy(tok, strategy, reason, slPct, tpPct, trailAct, trailDist, maxHoldMin, fallbackSpot);
     }
-    var q = await getBuyQuote(tok, amountUSD, fallbackSpot);
+    var livePaperPrice = paperLiveSelectedPrice(tok);
+    if (normalizeProfile(E.profile) === "super_risky" && tok.mint && !livePaperPrice) throw new Error("WS 1s desconectado para $" + tok.symbol + " - entrada bloqueada ate chegar preco ao vivo");
+    var q = livePaperPrice > 0 ? { price: livePaperPrice, route: "WebSocket 1s (PAPER)" } : await getBuyQuote(tok, amountUSD, fallbackSpot);
     if (!q.price || q.price <= 0) throw new Error("cotação inválida para " + tok.symbol);
     if (E.cashUSD < amountUSD + SOLANA_FEE_USD) throw new Error("saldo insuficiente");
     var qty = amountUSD / q.price;
@@ -6525,7 +6528,7 @@
     runCycle();
   });
 
-  var APP_VERSION = "5.0.7";
+  var APP_VERSION = "5.0.8";
   if ($("appVerPill")) $("appVerPill").textContent = "v" + APP_VERSION;
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
