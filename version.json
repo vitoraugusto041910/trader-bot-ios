@@ -1,7 +1,7 @@
 {
-  "version": "5.0.0",
-  "notes": "v5.0.0: O ativo clicado no Radar passa a ser o ativo exibido no gráfico e usado pelo bot. Removidos os atalhos de símbolos abaixo do Radar. Seleção e operação disponíveis para Capital, DEX, Phantom e pump.fun em Windows e iOS.",
+  "version": "5.0.1",
+  "notes": "v5.0.1: Corrige o gráfico no Windows ao selecionar ativos filtrados no Radar. O alvo selecionado permanece no estado de pares em qualquer universo para atualizar o gráfico e a cotação do ativo clicado.",
   "ios_html_url": "https://raw.githubusercontent.com/vitoraugusto041910/trader-bot-ios/main/TraderBot/Resources/index.html",
   "windows_exe_url": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/SolanaTrader.exe",
-  "updated_at": "2027-01-01T18:16:36Z"
+  "updated_at": "2027-01-01T19:01:01Z"
 }

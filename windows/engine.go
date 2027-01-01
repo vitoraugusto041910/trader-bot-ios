@@ -673,6 +673,8 @@ func (e *Engine) SelectRadarAsset(symbol, venue, mint string) (TokenConfig, erro
 		e.dynTokens = appendToken(e.dynTokens, tok)
 		e.watchedTokens = appendToken(e.watchedTokens, tok)
 		e.ensurePairLocked(tok, meta, true)
+	} else {
+		e.ensurePairLocked(tok, DexCandidate{}, false)
 	}
 	target := tok
 	e.selectedAsset = &target
@@ -2053,6 +2055,11 @@ func (e *Engine) Status() StatusResponse {
 	defer e.mu.RUnlock()
 
 	tokens := e.universeTokensLocked()
+	// A selected Radar asset may be filtered out of the active scan universe,
+	// but its snapshot must still be sent so the chart follows that selection.
+	if e.selectedAsset != nil {
+		tokens = appendToken(tokens, *e.selectedAsset)
+	}
 	pairs := make([]PairSnapshot, 0, len(tokens))
 	for _, t := range tokens {
 		if ps, ok := e.pairs[t.Symbol]; ok {
