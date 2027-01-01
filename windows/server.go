@@ -185,6 +185,28 @@ func startHTTPServer(desk *Desk, port int) (string, *http.Server, error) {
 		writeJSON(w, http.StatusOK, desk.Status())
 	})
 
+	mux.HandleFunc("/api/market/live-tick", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		var body struct {
+			Symbol string   `json:"symbol"`
+			Mint   string   `json:"mint"`
+			Price  float64  `json:"price"`
+			Candles []Candle `json:"candles"`
+		}
+		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&body); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON"})
+			return
+		}
+		if err := desk.Active().ApplyPaperLiveTick(body.Symbol, body.Mint, body.Price, body.Candles); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, desk.Status())
+	})
+
 	mux.HandleFunc("/api/run-now", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)

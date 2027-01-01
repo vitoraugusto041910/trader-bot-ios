@@ -40,6 +40,7 @@ type MarketClient struct {
 	priceMu        sync.Mutex
 	priceAt        time.Time
 	priceCache     map[string]float64
+	livePriceAt    map[string]time.Time
 
 	capitalMu      sync.Mutex
 	capitalClient  *CapitalClient
@@ -167,6 +168,14 @@ func (m *MarketClient) GetPrices(tokens []TokenConfig) (map[string]float64, erro
 	m.priceMu.Unlock()
 
 	prices, err := m.fetchPrices(tokens)
+	m.priceMu.Lock()
+	if m.livePriceAt != nil {
+		for _, t := range tokens {
+			if px := m.priceCacheLiveLocked(t.Symbol); px > 0 { prices[t.Symbol] = px }
+		}
+	}
+	m.priceMu.Unlock()
+	if err != nil && len(prices) > 0 { err = nil }
 	if err == nil && len(prices) > 0 {
 		m.priceMu.Lock()
 		if m.priceCache == nil {
@@ -179,6 +188,21 @@ func (m *MarketClient) GetPrices(tokens []TokenConfig) (map[string]float64, erro
 		m.priceMu.Unlock()
 	}
 	return prices, err
+}
+
+func (m *MarketClient) SetLivePrice(symbol string, price float64) {
+	if m == nil || strings.TrimSpace(symbol) == "" || price <= 0 { return }
+	m.priceMu.Lock()
+	if m.priceCache == nil { m.priceCache = map[string]float64{} }
+	if m.livePriceAt == nil { m.livePriceAt = map[string]time.Time{} }
+	m.priceCache[symbol] = price
+	m.livePriceAt[symbol] = time.Now()
+	m.priceMu.Unlock()
+}
+
+func (m *MarketClient) priceCacheLiveLocked(symbol string) float64 {
+	if time.Since(m.livePriceAt[symbol]) > 5*time.Second { return 0 }
+	return m.priceCache[symbol]
 }
 
 func (m *MarketClient) fetchPrices(tokens []TokenConfig) (map[string]float64, error) {

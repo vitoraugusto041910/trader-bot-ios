@@ -84,6 +84,7 @@ type Engine struct {
 	dexScanAt     time.Time
 	radar         []RadarRow
 	selectedAsset *TokenConfig
+	paperWSArmed  bool
 	universeAt    time.Time
 
 	dailyProfitTarget float64
@@ -508,6 +509,7 @@ func (e *Engine) Start() {
 
 func (e *Engine) Stop() {
 	e.mu.Lock()
+	e.paperWSArmed = false
 	if e.running {
 		e.running = false
 		e.activeStage = "Idle"
@@ -677,10 +679,12 @@ func (e *Engine) SelectRadarAsset(symbol, venue, mint string) (TokenConfig, erro
 	e.pushFeedLocked("SCAN", displaySymbol(tok.Symbol), "Ativo selecionado no radar - somente este ativo sera varrido", "ATIVO", "blue")
 	e.saveStateLocked()
 	paper := !e.realModeLocked()
+	armLivePaper := paper && normalizeProfile(e.profile) == ProfileSuperRisk
+	if armLivePaper { e.paperWSArmed = true }
 	running := e.running
 	e.mu.Unlock()
 
-	if paper {
+	if paper && !armLivePaper {
 		e.Start()
 	} else if running {
 		select {
@@ -689,6 +693,56 @@ func (e *Engine) SelectRadarAsset(symbol, venue, mint string) (TokenConfig, erro
 		}
 	}
 	return tok, nil
+}
+
+// ApplyPaperLiveTick accepts only the currently selected Paper target. It updates
+// the 1s chart and evaluates existing protective exits on each real market tick.
+func (e *Engine) ApplyPaperLiveTick(symbol, mint string, price float64, candles []Candle) error {
+	symbol = strings.ToUpper(strings.TrimSpace(symbol))
+	if symbol == "" || price <= 0 || math.IsNaN(price) || math.IsInf(price, 0) {
+		return fmt.Errorf("invalid live price")
+	}
+	e.mu.Lock()
+	if e.realModeLocked() || e.selectedAsset == nil || e.selectedAsset.Symbol != symbol || (e.selectedAsset.Mint != "" && e.selectedAsset.Mint != mint) {
+		e.mu.Unlock()
+		return fmt.Errorf("live tick is not for the selected Paper asset")
+	}
+	tok := *e.selectedAsset
+	ps := e.pairs[symbol]
+	if ps == nil {
+		ps = &PairSnapshot{Symbol: symbol, Mint: tok.Mint, Group: tok.Group, AssetClass: tok.AssetClass}
+		e.pairs[symbol] = ps
+	}
+	ps.Price = price
+	ps.UpdatedAt = nowUnix()
+	if len(candles) > 90 { candles = candles[len(candles)-90:] }
+	if len(candles) > 0 { ps.Candles = append([]Candle(nil), candles...); ps.SignalNote = "WebSocket ao vivo · candles de 1s · Simulação" }
+	if len(candles) > 0 { ps.LiveTimeframe = "1s WS" }
+	running := e.running
+	prof := normalizeProfile(e.profile)
+	armed := e.paperWSArmed
+	open := false
+	for _, pos := range e.positions { if pos.Symbol == symbol { open = true; break } }
+	e.updatePositionsMarkLocked(map[string]float64{symbol: price})
+	e.mu.Unlock()
+	e.market.SetLivePrice(symbol, price)
+	e.mu.RLock()
+	paperStillActive := !e.realModeLocked()
+	e.mu.RUnlock()
+	if paperStillActive && running && open {
+		e.checkExits(map[string]float64{symbol: price})
+		e.enforceDailyLossLimit()
+	}
+	if paperStillActive && running && !open && prof == ProfileSuperRisk {
+		select { case e.wakeCh <- struct{}{}: default: }
+	}
+	if paperStillActive && !running && !open && armed && prof == ProfileSuperRisk {
+		e.mu.Lock()
+		if e.selectedAsset != nil && e.selectedAsset.Symbol == symbol && (e.selectedAsset.Mint == "" || e.selectedAsset.Mint == mint) { e.paperWSArmed = false }
+		e.mu.Unlock()
+		e.Start()
+	}
+	return nil
 }
 
 func (e *Engine) Reset() {
@@ -1026,8 +1080,17 @@ func (e *Engine) RunCycle() {
 	now := nowUnix()
 	for _, tok := range scanTokens {
 		e.setStage("Filter")
-		data := e.fetchTokenChartData(tok)
 		syntheticManualEntry := false
+		e.mu.RLock()
+		liveSelectedTarget := e.selectedAsset != nil && e.selectedAsset.Symbol == tok.Symbol && e.selectedAsset.Mint == tok.Mint && prof.ID == ProfileSuperRisk && !e.realModeLocked()
+		e.mu.RUnlock()
+		var data chartFetchResult
+		if liveSelectedTarget && prices[tok.Symbol] > 0 {
+			data = chartFetchResult{haveData: true, spreadPct: prof.MaxSpreadPct, spreadOK: true}
+			syntheticManualEntry = true
+		} else {
+			data = e.fetchTokenChartData(tok)
+		}
 		if !data.haveData {
 			e.mu.RLock()
 			explicitPump := false

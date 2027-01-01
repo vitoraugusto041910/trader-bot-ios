@@ -648,7 +648,7 @@
   <header class="topbar">
     <div class="brand">
       <span id="pulseDot" class="pulse-dot paused"></span>
-      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v4.20.0</span>
+      <span class="brand-name">Trader Bot</span><span class="pill-paper" style="opacity:.85" id="appVerPill">v4.21.0</span>
       <span class="pill-paper" id="modePill">PAPER</span>
     </div>
     <div class="top-right">
@@ -1456,6 +1456,7 @@
         rightParts.push(esc(state.sol_gate_note));
       }
       rightParts.push("RSI " + (activePair.rsi ? activePair.rsi.toFixed(1) : "--"));
+      if (activePair.live_timeframe) rightParts.push('<span class="spread-tag">' + esc(activePair.live_timeframe) + '</span>');
       $("pairRightMeta").innerHTML = rightParts.join(" ");
       var isFx = activePair.symbol === "XAUUSD" || activePair.asset_class === "forex";
       $("btnTestBuy").textContent = isFx ? "⚡ Comprar XAU" : ("⚡ Comprar $" + activePair.symbol);
@@ -1859,9 +1860,60 @@
       state = await api("/api/radar/select", "POST", {
         symbol: card.getAttribute("data-sym"), venue: card.getAttribute("data-venue"), mint: card.getAttribute("data-mint") || ""
       });
+      winPaperWSArmed = state.trade_mode === "paper" && state.profile === "super_risky" && !state.running;
       render();
-      showToast((state.selected_asset && state.selected_asset.symbol || card.getAttribute("data-sym")) + " selecionado para operar" + (state.trade_mode === "real" && !state.running ? " · confirme em Iniciar bot" : ""));
+      syncWinPaperWS();
+      showToast(winPaperWSArmed ? "WebSocket 1s conectando · Simulação inicia no primeiro tick" : ((state.selected_asset && state.selected_asset.symbol || card.getAttribute("data-sym")) + " selecionado para operar" + (state.trade_mode === "real" && !state.running ? " · confirme em Iniciar bot" : "")));
     } catch (e) { showToast("Radar: " + (e.message || e)); }
+  }
+  var winPaperWSArmed = false;
+  var winPaperWS = { key: "", socket: null, solSocket: null, price: 0, solUSD: 0, lastBucket: 0, lastSentBucket: 0, lastPostAt: 0, lastTxAt: 0, candles: [], target: null, busyTx: "" };
+  function winPaperWSTick(price, ts, sourceKey) {
+    if (!(price > 0) || !winPaperWS.target || (sourceKey && sourceKey !== winPaperWS.key)) return;
+    var bucket = Math.floor(Number(ts || Date.now()) / 1000), last = winPaperWS.candles[winPaperWS.candles.length - 1];
+    if (!last) winPaperWS.candles.push({ ts: bucket, open: price, high: price, low: price, close: price, volume: 0 });
+    else if (bucket > winPaperWS.lastBucket) {
+      for (var b = winPaperWS.lastBucket + 1; b < bucket; b++) winPaperWS.candles.push({ ts: b, open: last.close, high: last.close, low: last.close, close: last.close, volume: 0 });
+      winPaperWS.candles.push({ ts: bucket, open: last.close, high: price, low: price, close: price, volume: 0 });
+    } else { last.high = Math.max(last.high, price); last.low = Math.min(last.low, price); last.close = price; }
+    winPaperWS.lastBucket = bucket; winPaperWS.price = price;
+    if (winPaperWS.candles.length > 90) winPaperWS.candles.splice(0, winPaperWS.candles.length - 90);
+    var now = Date.now();
+    if (bucket !== winPaperWS.lastSentBucket || now - winPaperWS.lastPostAt >= 250) {
+      winPaperWS.lastSentBucket = bucket; winPaperWS.lastPostAt = now;
+      api("/api/market/live-tick", "POST", { symbol: winPaperWS.target.symbol, mint: winPaperWS.target.mint || "", price: price, candles: winPaperWS.candles }).then(function (next) { state = next; if (state.running) winPaperWSArmed = false; render(); }).catch(function () {});
+    }
+  }
+  function winPaperWSSolanaPrice(tx, mint) {
+    var meta = tx && tx.meta, msg = tx && tx.transaction && tx.transaction.message;
+    if (!meta || !msg) return 0;
+    var keys = (msg.accountKeys || []).map(function (k) { return typeof k === "string" ? k : k.pubkey; });
+    var pre = meta.preTokenBalances || [], post = meta.postTokenBalances || [], a = 0, b = 0, owner = "";
+    pre.forEach(function (x) { if (x.mint === mint) { a += Number(x.uiTokenAmount && (x.uiTokenAmount.uiAmount || x.uiTokenAmount.uiAmountString) || 0); owner = x.owner || owner; } });
+    post.forEach(function (x) { if (x.mint === mint) { b += Number(x.uiTokenAmount && (x.uiTokenAmount.uiAmount || x.uiTokenAmount.uiAmountString) || 0); owner = x.owner || owner; } });
+    var td = b - a, ix = keys.indexOf(owner); if (!owner || !td) return 0;
+    if (ix >= 0) { var sd = (Number(meta.preBalances[ix] || 0) - Number(meta.postBalances[ix] || 0)) / 1e9; if (ix === 0) sd += sd > 0 ? -Number(meta.fee || 0) / 1e9 : Number(meta.fee || 0) / 1e9; if (Math.abs(sd) > 0.0000001 && winPaperWS.solUSD > 0) return Math.abs(sd / td) * winPaperWS.solUSD; }
+    var q = 0, seen = {}; pre.concat(post).forEach(function (x) { if (x.owner !== owner || seen[x.accountIndex] || (x.mint !== "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v" && x.mint !== "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB")) return; seen[x.accountIndex] = true; var pa = pre.find(function (z) { return z.accountIndex === x.accountIndex; }), po = post.find(function (z) { return z.accountIndex === x.accountIndex; }); q += Number(po && po.uiTokenAmount && (po.uiTokenAmount.uiAmount || po.uiTokenAmount.uiAmountString) || 0) - Number(pa && pa.uiTokenAmount && (pa.uiTokenAmount.uiAmount || pa.uiTokenAmount.uiAmountString) || 0); });
+    return Math.abs(q / td);
+  }
+  function stopWinPaperWS() { [winPaperWS.socket, winPaperWS.solSocket].forEach(function (w) { try { if (w) w.close(); } catch (e) {} }); winPaperWS.socket = null; winPaperWS.solSocket = null; winPaperWS.key = ""; winPaperWS.target = null; winPaperWS.candles = []; winPaperWS.lastBucket = 0; winPaperWS.price = 0; winPaperWS.solUSD = 0; }
+  function syncWinPaperWS() {
+    var target = state && state.selected_asset;
+    if (!target || (!state.running && !winPaperWSArmed) || state.trade_mode !== "paper") { if (winPaperWS.key) stopWinPaperWS(); return; }
+    var key = [target.venue, target.symbol, target.mint, target.epic].join("|"); if (winPaperWS.key === key || typeof WebSocket === "undefined") return;
+    stopWinPaperWS(); winPaperWS.key = key; winPaperWS.target = target;
+    var sym = String(target.symbol || "").toUpperCase(), binance = { BTC: "btcusdt", ETH: "ethusdt", SOL: "solusdt", BNB: "bnbusdt", XRP: "xrpusdt", DOGE: "dogeusdt", ADA: "adausdt", AVAX: "avaxusdt", LINK: "linkusdt" }[sym];
+    try {
+      if (binance) { winPaperWS.socket = new WebSocket("wss://stream.binance.com:9443/ws/" + binance + "@trade"); winPaperWS.socket.onmessage = function (ev) { try { var d = JSON.parse(ev.data); winPaperWSTick(Number(d.p), Number(d.T), key); } catch (e) {} }; }
+      else if (target.venue === "capital" || sym === "XAUUSD") { winPaperWS.socket = new WebSocket("wss://ws.okx.com:8443/ws/v5/public"); winPaperWS.socket.onopen = function () { winPaperWS.socket.send(JSON.stringify({ op: "subscribe", args: [{ channel: "trades", instId: "XAUT-USDT" }] })); }; winPaperWS.socket.onmessage = function (ev) { try { (JSON.parse(ev.data).data || []).forEach(function (t) { winPaperWSTick(Number(t.px), Number(t.ts), key); }); } catch (e) {} }; }
+      else if (target.mint) {
+        winPaperWS.socket = new WebSocket("wss://stream.binance.com:9443/ws/solusdt@trade"); winPaperWS.socket.onmessage = function (ev) { if (winPaperWS.key !== key) return; try { winPaperWS.solUSD = Number(JSON.parse(ev.data).p); } catch (e) {} };
+        winPaperWS.solSocket = new WebSocket("wss://api.mainnet.solana.com");
+        winPaperWS.solSocket.onopen = function () { winPaperWS.solSocket.send(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "logsSubscribe", params: [{ mentions: [target.mint] }, { commitment: "confirmed" }] })); };
+        winPaperWS.solSocket.onmessage = async function (ev) { if (winPaperWS.key !== key) return; var n; try { n = JSON.parse(ev.data); } catch (e) { return; } var sig = n && n.params && n.params.result && n.params.result.value && n.params.result.value.signature; if (!sig || winPaperWS.busyTx === sig || Date.now() - winPaperWS.lastTxAt < 250) return; winPaperWS.busyTx = sig; winPaperWS.lastTxAt = Date.now(); try { var r = await fetch("https://api.mainnet.solana.com", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getTransaction", params: [sig, { encoding: "jsonParsed", commitment: "confirmed", maxSupportedTransactionVersion: 0 }] }) }); var tx = await r.json(), px = winPaperWSSolanaPrice(tx && tx.result, target.mint); if (px > 0) winPaperWSTick(px, Date.now(), key); } catch (e) {} finally { winPaperWS.busyTx = ""; } };
+      }
+      [winPaperWS.socket, winPaperWS.solSocket].forEach(function (ws) { if (ws) ws.onclose = function () { if (winPaperWS.key === key) { winPaperWS.key = ""; setTimeout(syncWinPaperWS, 700); } }; });
+    } catch (e) { stopWinPaperWS(); }
   }
   if ($("oppRadarList")) {
     $("oppRadarList").addEventListener("click", function (ev) {
@@ -2113,7 +2165,7 @@
   if ($("btnUpdate")) $("btnUpdate").addEventListener("click", onUpdateClick);
 
   // ---------------- Botão ↻ Atualizar (auto-update do .exe via /api/update/*) ----------------
-  var APP_VERSION = "4.20.0";
+  var APP_VERSION = "4.21.0";
   if ($("appVerPill")) $("appVerPill").textContent = "v" + APP_VERSION;
   var updateBusy = false;
   var UPDATE_LABEL = "↻ Atualizar";
@@ -2730,6 +2782,7 @@
   setInterval(updateClock, 1000);
   poll();
   setInterval(poll, 2500);
+  setInterval(syncWinPaperWS, 1000);
   setTimeout(silentUpdateCheck, 2500);
 })();
 </script>
