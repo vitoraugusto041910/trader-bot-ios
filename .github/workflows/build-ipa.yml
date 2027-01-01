@@ -73,7 +73,7 @@ jobs:
 
       - name: Versão e build do IPA
         run: |
-          VERSION="$(python3 -c 'import json;print(json.load(open("version.json"))["version"])')"
+          VERSION="$(python3 -c 'import json;print(json.load(open("release-version.json"))["version"])')"
           /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" TraderBot/Info.plist
           /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${{ github.run_number }}" TraderBot/Info.plist
           /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" TraderBot/Info.plist
@@ -81,7 +81,7 @@ jobs:
 
       - name: Compilar (Release, iphoneos, sem assinatura)
         run: |
-          VERSION="$(python3 -c 'import json;print(json.load(open("version.json"))["version"])')"
+          VERSION="$(python3 -c 'import json;print(json.load(open("release-version.json"))["version"])')"
           build_ipa() {
             xcodebuild -project TraderBot.xcodeproj \
               -scheme TraderBot \
@@ -139,8 +139,26 @@ jobs:
       - name: Testes
         working-directory: windows
         run: |
-          go vet ./...
-          go test ./...
+          set +e
+          go vet ./... > go-vet.log 2>&1
+          vet_status=$?
+          cat go-vet.log
+          go test ./... > go-test.log 2>&1
+          test_status=$?
+          cat go-test.log
+          if [ "$vet_status" -ne 0 ] || [ "$test_status" -ne 0 ]; then
+            exit 1
+          fi
+
+      - name: Anexar logs dos testes
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-test-logs
+          path: |
+            windows/go-vet.log
+            windows/go-test.log
+          if-no-files-found: ignore
 
       - name: Compilar SolanaTrader.exe
         working-directory: windows
@@ -175,8 +193,8 @@ jobs:
         run: |
           ls -la dist-win
           test -f dist-win/SolanaTrader.exe
-          VERSION="$(python3 -c 'import json;print(json.load(open("version.json"))["version"])')"
-          NOTES="$(python3 -c 'import json;print(json.load(open("version.json")).get("notes",""))')"
+          VERSION="$(python3 -c 'import json;print(json.load(open("release-version.json"))["version"])')"
+          NOTES="$(python3 -c 'import json;print(json.load(open("release-version.json")).get("notes",""))')"
           publish_windows() {
             if gh release view latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
               gh release upload latest dist-win/SolanaTrader.exe --repo "$GITHUB_REPOSITORY" --clobber
@@ -191,6 +209,33 @@ jobs:
             publish_windows
           fi
           gh release view latest --repo "$GITHUB_REPOSITORY"
+
+  publish-version-manifest:
+    name: Anunciar versão publicada do Windows
+    runs-on: ubuntu-latest
+    needs: [publish-windows]
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+
+      - name: Atualizar manifesto publicado
+        run: cp release-version.json version.json
+
+      - name: Publicar manifesto
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add version.json
+          if git diff --cached --quiet; then
+            echo "manifesto já corresponde ao executável publicado"
+          else
+            git commit -m "chore: announce published Windows version [skip ci]"
+            git pull --rebase origin main
+            git push origin HEAD:main
+          fi
 
   publish-ios:
     name: Publicar TraderBot.ipa na release "latest"
@@ -213,8 +258,8 @@ jobs:
         run: |
           ls -la dist-ipa
           test -f dist-ipa/TraderBot.ipa
-          VERSION="$(python3 -c 'import json;print(json.load(open("version.json"))["version"])')"
-          NOTES="$(python3 -c 'import json;print(json.load(open("version.json")).get("notes",""))')"
+          VERSION="$(python3 -c 'import json;print(json.load(open("release-version.json"))["version"])')"
+          NOTES="$(python3 -c 'import json;print(json.load(open("release-version.json")).get("notes",""))')"
           publish_ios() {
             if gh release view latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
               gh release upload latest dist-ipa/TraderBot.ipa --repo "$GITHUB_REPOSITORY" --clobber
@@ -236,8 +281,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VERSION="$(python3 -c 'import json;print(json.load(open("version.json"))["version"])')"
-          NOTES="$(python3 -c 'import json;print(json.load(open("version.json")).get("notes",""))')"
+          VERSION="$(python3 -c 'import json;print(json.load(open("release-version.json"))["version"])')"
+          NOTES="$(python3 -c 'import json;print(json.load(open("release-version.json")).get("notes",""))')"
           SIZE="$(stat -c%s dist-ipa/TraderBot.ipa)"
           BUILD="${{ github.run_number }}"
           DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
