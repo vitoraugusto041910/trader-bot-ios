@@ -19,6 +19,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "5.0.2",
+          "buildVersion": "83",
+          "date": "2027-01-01T19:19:59Z",
+          "localizedDescription": "v5.0.2: Gráfico de velas e painel visual de análise ocultos nas interfaces Windows e iOS. O preço do ativo selecionado e os dados internos usados pelo motor permanecem disponíveis.",
+          "downloadURL": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/TraderBot-5.0.2.ipa",
+          "size": 560969,
+          "minOSVersion": "15.0"
+        },
+        {
           "version": "5.0.1",
           "buildVersion": "82",
           "date": "2027-01-01T19:05:02Z",
@@ -79,15 +88,6 @@
           "localizedDescription": "v4.17.0: corrige a indicação repetida de atualização e organiza os quatro perfis em uma linha, com destaque visível para Super arriscado.",
           "downloadURL": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/TraderBot-4.17.0.ipa",
           "size": 556224,
-          "minOSVersion": "15.0"
-        },
-        {
-          "version": "4.16.0",
-          "buildVersion": "75",
-          "date": "2026-12-31T20:37:16Z",
-          "localizedDescription": "v4.16.0: adiciona o perfil Super arriscado apenas na Simulação, com entradas imediatas, stops individuais e limite diário de perda configurável.",
-          "downloadURL": "https://github.com/vitoraugusto041910/trader-bot-ios/releases/download/latest/TraderBot-4.16.0.ipa",
-          "size": 556041,
           "minOSVersion": "15.0"
         }
       ],
